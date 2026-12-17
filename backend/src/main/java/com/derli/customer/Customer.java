@@ -1,0 +1,28 @@
+package com.derli.customer;
+
+import com.derli.common.BaseEntity;
+import jakarta.persistence.Entity;
+import java.math.BigDecimal;
+import lombok.Getter;
+import lombok.Setter;
+
+@Getter
+@Setter
+@Entity
+public class Customer extends BaseEntity {
+    private String title;
+    private String taxNo;
+    private String taxOffice;
+    private String phone;
+    private String email;
+    private String city;
+    private String address;
+    private String note;
+    /** GİB tevkifat kodu; hizmet ve sözleşme faturalarında varsayılan olarak uygulanır. Boşsa tevkifat yok. */
+    private String withholdingCode;
+    private int paymentDays = 30;
+    /** Risk limiti. Boşsa sınırsız; aşımı engellemez, uyarır. */
+    private BigDecimal creditLimit;
+    private Long groupId;
+    private boolean active = true;
+}

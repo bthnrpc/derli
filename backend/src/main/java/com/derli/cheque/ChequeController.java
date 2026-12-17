@@ -1,0 +1,82 @@
+package com.derli.cheque;
+
+import com.derli.common.ApiException;
+import com.derli.customer.CustomerRepository;
+import com.derli.customer.LedgerEntry;
+import com.derli.customer.LedgerService;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.*;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Set;
+import lombok.RequiredArgsConstructor;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/cheques")
+@RequiredArgsConstructor
+@Transactional
+public class ChequeController {
+    private final ChequeRepository cheques;
+    private final CustomerRepository customers;
+    private final LedgerService ledger;
+
+    public record ChequeInput(@NotNull Long customerId, @NotNull Cheque.Kind kind, @NotBlank @Size(max = 60) String serialNo,
+                              @Size(max = 120) String bank, @Size(max = 200) String drawer,
+                              @NotNull @Positive @Digits(integer = 13, fraction = 2) BigDecimal amount,
+                              @NotNull @PastOrPresent LocalDate receivedOn, @NotNull LocalDate dueOn, @Size(max = 500) String note) {}
+    public record MoveInput(@NotNull Cheque.Status status, @Size(max = 200) String endorsedTo) {}
+    public record ChequeDto(Long id, Long customerId, String customerTitle, Cheque.Kind kind, String serialNo, String bank,
+                            String drawer, BigDecimal amount, LocalDate receivedOn, LocalDate dueOn, Cheque.Status status,
+                            String endorsedTo, String note, Set<Cheque.Status> next) {
+        static ChequeDto of(Cheque c) {
+            return new ChequeDto(c.getId(), c.getCustomer().getId(), c.getCustomer().getTitle(), c.getKind(), c.getSerialNo(),
+                    c.getBank(), c.getDrawer(), c.getAmount(), c.getReceivedOn(), c.getDueOn(), c.getStatus(),
+                    c.getEndorsedTo(), c.getNote(), c.getStatus().next());
+        }
+    }
+
+    @GetMapping
+    List<ChequeDto> list(@RequestParam(defaultValue = "0") long customerId) {
+        return cheques.list(customerId).stream().map(ChequeDto::of).toList();
+    }
+
+    /** Alınan çek portföye girer ve müşterinin borcundan düşer. */
+    @PostMapping
+    ChequeDto receive(@Valid @RequestBody ChequeInput in) {
+        Cheque c = new Cheque();
+        c.setCustomer(customers.findById(in.customerId()).orElseThrow(() -> ApiException.notFound("Müşteri")));
+        c.setKind(in.kind());
+        c.setSerialNo(in.serialNo().trim());
+        c.setBank(in.bank());
+        c.setDrawer(in.drawer());
+        c.setAmount(in.amount());
+        c.setReceivedOn(in.receivedOn());
+        c.setDueOn(in.dueOn());
+        c.setNote(in.note());
+        cheques.save(c);
+        ledger.credit(c.getCustomer(), LedgerEntry.Type.CHEQUE, c.getReceivedOn(), c.getAmount(), c.getSerialNo(), null);
+        return ChequeDto.of(c);
+    }
+
+    @PutMapping("/{id}/status")
+    ChequeDto move(@PathVariable Long id, @Valid @RequestBody MoveInput in) {
+        Cheque c = cheques.findById(id).orElseThrow(() -> ApiException.notFound("Çek/senet"));
+        Cheque.Status from = c.getStatus();
+        if (!from.next().contains(in.status())) throw ApiException.rule("Bu durum değişikliği yapılamaz");
+        if (in.status() == Cheque.Status.ENDORSED) {
+            if (in.endorsedTo() == null || in.endorsedTo().isBlank()) throw ApiException.rule("Kime ciro edildiğini yazın");
+            c.setEndorsedTo(in.endorsedTo().trim());
+        }
+        c.setStatus(in.status());
+        LocalDate today = LocalDate.now();
+        if (from.settlesDebt() && !in.status().settlesDebt())
+            ledger.debit(c.getCustomer(), LedgerEntry.Type.CHEQUE_RETURN, today, c.getAmount(), c.getSerialNo(),
+                    in.status() == Cheque.Status.BOUNCED ? "Karşılıksız" : "İade");
+        else if (!from.settlesDebt() && in.status().settlesDebt())
+            ledger.credit(c.getCustomer(), LedgerEntry.Type.CHEQUE, today, c.getAmount(), c.getSerialNo(), "Sonradan tahsil");
+        return ChequeDto.of(c);
+    }
+}

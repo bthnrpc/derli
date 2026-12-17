@@ -1,0 +1,83 @@
+package com.derli.settings;
+
+import com.derli.common.ApiException;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.*;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.*;
+
+/** Müşterinin kendi düzenlediği listeler: ürün türü, birim, servis türü, ödeme yöntemi, müşteri grubu. */
+@RestController
+@RequestMapping("/api")
+@RequiredArgsConstructor
+@Transactional
+public class Definitions {
+    public enum Kind { PRODUCT_TYPE, UNIT, TICKET_TYPE, PAYMENT_METHOD, CUSTOMER_GROUP }
+
+    private final JdbcClient jdbc;
+
+    /** used: en az bir kayıtta kullanılıyor; silinemez, yalnızca pasife alınır. */
+    public record Definition(Long id, Kind kind, String name, String behavior, int sort, boolean active, boolean used) {}
+    public record Input(@NotNull Kind kind, @NotBlank @Size(max = 80) String name, @Pattern(regexp = "REPAIR|MAINTENANCE|OTHER") String behavior,
+                        @Min(0) @Max(10000) int sort, boolean active) {}
+
+    /** Formlardaki seçimler için; teknisyen de okuyabilir. */
+    @GetMapping("/lookup/definitions")
+    public List<Definition> all() {
+        return jdbc.sql("""
+                select d.id, d.kind, d.name, d.behavior, d.sort, d.active, case d.kind
+                    when 'PRODUCT_TYPE' then exists (select 1 from product x where x.type_id = d.id)
+                    when 'UNIT' then exists (select 1 from product x where x.unit = d.name)
+                    when 'TICKET_TYPE' then exists (select 1 from ticket x where x.type_id = d.id)
+                    when 'CUSTOMER_GROUP' then exists (select 1 from customer x where x.group_id = d.id)
+                    else false end as used
+                from definition d order by d.kind, d.sort, d.id
+                """).query(Definition.class).list();
+    }
+
+    public Map<Long, String> names() {
+        return jdbc.sql("select id, name from definition").query((rs, i) -> Map.entry(rs.getLong(1), rs.getString(2))).list().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+    }
+
+    /** Türü tutmayan veya pasif tanım yeni kayıtta kullanılamaz. */
+    public Definition require(Kind kind, Long id, String what) {
+        return all().stream().filter(d -> d.kind() == kind && d.id().equals(id)).findFirst().orElseThrow(() -> ApiException.notFound(what));
+    }
+
+    @PostMapping("/definitions")
+    Definition create(@Valid @RequestBody Input in) {
+        Long id = jdbc.sql("insert into definition (kind, name, behavior, sort, active) values (:k, :n, :b, :s, :a) returning id")
+                .param("k", in.kind().name()).param("n", in.name().trim()).param("b", behavior(in)).param("s", in.sort()).param("a", in.active())
+                .query(Long.class).single();
+        return require(in.kind(), id, "Tanım");
+    }
+
+    @PutMapping("/definitions/{id}")
+    Definition update(@PathVariable Long id, @Valid @RequestBody Input in) {
+        Definition old = require(in.kind(), id, "Tanım");
+        // Birim adı üründe metin olarak durur, birlikte değişir
+        if (in.kind() == Kind.UNIT) jdbc.sql("update product set unit = :n where unit = :o").param("n", in.name().trim()).param("o", old.name()).update();
+        if (old.used() && in.kind() == Kind.TICKET_TYPE && !behavior(in).equals(old.behavior()))
+            throw ApiException.rule("Kullanılmış servis türünün davranışı değiştirilemez, yeni bir tür ekleyin");
+        jdbc.sql("update definition set name = :n, behavior = :b, sort = :s, active = :a where id = :id").param("n", in.name().trim())
+                .param("b", behavior(in)).param("s", in.sort()).param("a", in.active()).param("id", id).update();
+        return require(in.kind(), id, "Tanım");
+    }
+
+    @DeleteMapping("/definitions/{id}")
+    void delete(@PathVariable Long id) {
+        Definition d = all().stream().filter(x -> x.id().equals(id)).findFirst().orElseThrow(() -> ApiException.notFound("Tanım"));
+        if (d.used()) throw ApiException.rule("Bu tanım kayıtlarda kullanılıyor, silmek yerine pasife alın");
+        jdbc.sql("delete from definition where id = :id").param("id", id).update();
+    }
+
+    private static String behavior(Input in) {
+        return in.kind() != Kind.TICKET_TYPE ? null : in.behavior() == null ? "OTHER" : in.behavior();
+    }
+}

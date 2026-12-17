@@ -1,0 +1,20 @@
+# Geliştirme veritabanı. Uygulama IntelliJ'den veya jar olarak çalışır.
+name: derli
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: derli
+      POSTGRES_USER: derli
+      POSTGRES_PASSWORD: ${DERLI_DB_PASSWORD:-derli}
+    ports:
+      - "127.0.0.1:5460:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U derli"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+volumes:
+  db-data:

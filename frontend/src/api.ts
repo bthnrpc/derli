@@ -1,0 +1,148 @@
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { toast } from './toast';
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+const cookie = (name: string) =>
+  document.cookie.split('; ').find((c) => c.startsWith(name + '='))?.slice(name.length + 1);
+
+export async function api<T = unknown>(path: string, method = 'GET', body?: unknown): Promise<T> {
+  if (method !== 'GET' && !cookie('XSRF-TOKEN')) await fetch('/api/auth/csrf');
+  let res: Response;
+  try {
+    res = await fetch('/api' + path, {
+      method,
+      headers: {
+        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        ...(method === 'GET' ? {} : { 'X-XSRF-TOKEN': decodeURIComponent(cookie('XSRF-TOKEN') ?? '') }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError(0, 'Sunucuya ulaşılamadı. Bağlantınızı kontrol edip tekrar deneyin.');
+  }
+  const text = await res.text();
+  if (!res.ok) {
+    let message = res.status === 403 ? 'Bu işlem için yetkiniz yok' : 'İşlem tamamlanamadı';
+    try {
+      message = JSON.parse(text).message || message;
+    } catch {
+      /* gövde JSON değil, genel mesaj kalır */
+    }
+    throw new ApiError(res.status, message);
+  }
+  return (text ? JSON.parse(text) : undefined) as T;
+}
+
+export const useGet = <T,>(path: string, enabled = true) =>
+  useQuery({ queryKey: [path], queryFn: () => api<T>(path), enabled });
+
+/** Yazma işlemi: hata mesajını gösterir, başarıda verileri tazeler. */
+export function useSend<R = unknown>(success?: string) {
+  return useMutation({
+    mutationFn: ({ path, method = 'POST', body = {} }: { path: string; method?: string; body?: unknown }) =>
+      api<R>(path, method, body),
+    onSuccess: () => success && toast(success),
+    onError: (e) => toast(e.message, true),
+  });
+}
+
+// ---- Tipler
+export type Role = 'ADMIN' | 'OFFICE' | 'TECHNICIAN';
+export interface Me { id: number; username: string; fullName: string; role: Role; modules: string[] }
+export interface Option { id: number; label: string }
+export interface DeviceOption extends Option { customerId: number }
+export interface ProductOption extends Option { unit: string; stockQty: number; salePrice: number }
+export interface CodeOption { code: string; name: string; tenths: number }
+export type TicketStatus = 'OPEN' | 'IN_PROGRESS' | 'WAITING_PART' | 'COMPLETED' | 'CANCELLED';
+export interface TicketRow {
+  id: number; no: string; customerId: number; customerTitle: string; deviceId: number | null; deviceLabel: string | null;
+  type: 'REPAIR' | 'MAINTENANCE' | 'OTHER'; typeId: number; priority: 'NORMAL' | 'URGENT'; status: TicketStatus; complaint: string;
+  technicianId: number | null; technicianName: string | null; coverage: 'NONE' | 'WARRANTY' | 'CONTRACT';
+  openedAt: string; completedAt: string | null; invoiced: boolean; toInvoice: boolean;
+}
+export interface TicketDetail {
+  ticket: TicketRow; customerPhone: string | null; customerAddress: string | null; deviceLocation: string | null;
+  deviceColor: boolean; resolution: string | null; laborCovered: boolean; partsCovered: boolean; laborRate: number;
+  invoiceId: number | null; totalMinutes: number; billableNet: number;
+  parts: { id: number; name: string; qty: number; unit: string; unitPrice: number; net: number }[];
+  work: { id: number; userId: number; userName: string; date: string; minutes: number; note: string | null }[];
+  events: { at: string; by: string; message: string }[];
+}
+export interface Customer {
+  id: number; title: string; taxNo: string | null; taxOffice: string | null; phone: string | null; email: string | null;
+  city: string | null; address: string | null; note: string | null; withholdingCode: string | null; paymentDays: number;
+  creditLimit: number | null; groupId: number | null; active: boolean; balance: number; overdue: number;
+}
+export interface LedgerRow {
+  id: number; date: string; type: string; method: string | null; debit: number; credit: number; balance: number; reference: string | null; note: string | null;
+}
+export interface Device {
+  id: number; customerId: number; customerTitle: string; brand: string; model: string; serialNo: string; color: boolean;
+  location: string | null; warrantyUntil: string | null; maintenanceMonths: number | null; nextMaintenanceOn: string | null; active: boolean;
+}
+export interface Reading { id: number; readOn: string; bw: number; color: number; createdBy: string }
+export interface Product {
+  id: number; sku: string; name: string; typeId: number; unit: string; salePrice: number; vatRate: number; stockQty: number;
+  avgCost: number; minStock: number | null; maxStock: number; active: boolean; warnAt: number; low: boolean;
+}
+export interface StockMove {
+  id: number; type: string; qty: number; unitCost: number; balanceAfter: number; reference: string | null; note: string | null;
+  createdAt: string; createdBy: string;
+}
+export interface Contract {
+  id: number; deviceId: number; deviceLabel: string; customerId: number; customerTitle: string; startOn: string; endOn: string;
+  monthlyFee: number; includedBw: number; includedColor: number; bwPrice: number; colorPrice: number; vatRate: number;
+  coversLabor: boolean; coversParts: boolean; active: boolean; lastPeriod: string | null;
+}
+export interface BillingPreview {
+  period: string; readOn: string; fromBw: number; toBw: number; fromColor: number; toColor: number; net: number;
+  bw: { used: number; billable: number }; color: { used: number; billable: number };
+}
+export interface Invoice {
+  id: number; no: string | null; customerId: number; customerTitle: string; customerTaxNo: string | null; customerTaxOffice: string | null;
+  customerAddress: string | null; status: 'DRAFT' | 'ISSUED' | 'CANCELLED'; source: string; sourceRef: string | null;
+  issueDate: string | null; dueDate: string | null; withholdingCode: string | null; withholdingTenths: number; net: number;
+  vat: number; withheld: number; payable: number; openAmount: number;
+  lines: { description: string; qty: number; unit: string; unitPrice: number; vatRate: number; net: number }[];
+}
+export interface Cheque {
+  id: number; customerId: number; customerTitle: string; kind: 'CHEQUE' | 'NOTE'; serialNo: string; bank: string | null;
+  drawer: string | null; amount: number; receivedOn: string; dueOn: string; status: string; endorsedTo: string | null;
+  note: string | null; next: string[];
+}
+export interface User { id: number; username: string; fullName: string; role: Role; active: boolean }
+export interface Dashboard {
+  open: number; unassigned: number; urgent: number; waitingPart: number;
+  maintenance: { deviceId: number; customerId: number; customerTitle: string; device: string; dueOn: string }[];
+  office: null | {
+    toInvoice: number; draftInvoices: number; contractsToBill: number; receivable: number; overdue: number;
+    lowStock: { id: number; name: string; stockQty: number; minStock: number; suggested: number }[];
+    lowStockCount: number; sales: { month: string; amount: number }[]; customers: number; products: number; plans: number;
+    cheques: { id: number; customerTitle: string; serialNo: string; amount: number; dueOn: string }[];
+  };
+}
+export interface Given {
+  date: string; source: 'SALE' | 'SERVICE' | 'CONTRACT' | 'FREE'; document: string; invoiceId: number | null; ticketId: number | null;
+  name: string; qty: number; unit: string; amount: number;
+}
+export type DefinitionKind = 'PRODUCT_TYPE' | 'UNIT' | 'TICKET_TYPE' | 'PAYMENT_METHOD' | 'CUSTOMER_GROUP';
+export interface Definition { id: number; kind: DefinitionKind; name: string; behavior: string | null; sort: number; active: boolean; used: boolean }
+export interface Settings {
+  companyName: string; hourlyRate: number; laborVatRate: number; lowStockDefault: number; maintenanceNoticeDays: number; chequeNoticeDays: number; paymentDays: number;
+}
+
+/** Müşterinin tanımladığı liste. options: formda seçilebilecekler, name: eski kayıtlarda pasif olanın da adı. */
+export function useDefs(kind: DefinitionKind) {
+  const q = useGet<Definition[]>('/lookup/definitions');
+  const all = (q.data ?? []).filter((d) => d.kind === kind);
+  return {
+    ready: q.isSuccess, all, active: all.filter((d) => d.active),
+    options: all.filter((d) => d.active).map((d) => ({ value: String(d.id), label: d.name })),
+    name: (id: number | null) => all.find((d) => d.id === id)?.name ?? '',
+  };
+}

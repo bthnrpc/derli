@@ -1,0 +1,30 @@
+package com.derli.customer;
+
+import com.derli.common.BaseEntity;
+import jakarta.persistence.*;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import lombok.Getter;
+import lombok.Setter;
+
+@Getter
+@Setter
+@Entity
+public class LedgerEntry extends BaseEntity {
+    public enum Type {
+        INVOICE, INVOICE_CANCEL, PAYMENT, CHEQUE, CHEQUE_RETURN
+    }
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    private Customer customer;
+    private LocalDate entryDate;
+    @Enumerated(EnumType.STRING)
+    private Type type;
+    private BigDecimal debit = BigDecimal.ZERO;
+    private BigDecimal credit = BigDecimal.ZERO;
+    /** Tahsilatta ödeme yönteminin o günkü adı. */
+    private String method;
+    private String reference;
+    private String note;
+    private String createdBy;
+}

@@ -1,0 +1,112 @@
+package com.derli.billing;
+
+import com.derli.common.ApiException;
+import com.derli.common.DocumentNumbers;
+import com.derli.customer.Customer;
+import com.derli.customer.LedgerEntry;
+import com.derli.customer.LedgerService;
+import com.derli.stock.Product;
+import com.derli.stock.StockMove;
+import com.derli.stock.StockService;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@Transactional
+@RequiredArgsConstructor
+public class InvoiceService {
+    private final InvoiceRepository invoices;
+    private final LedgerService ledger;
+    private final StockService stock;
+    private final DocumentNumbers numbers;
+    private final JdbcClient jdbc;
+    private final ApplicationEventPublisher events;
+
+    public record NewLine(Product product, String description, BigDecimal qty, String unit, BigDecimal unitPrice,
+                          int vatRate, boolean movesStock) {}
+
+    /** Müşterinin tevkifat kodu hizmet faturalarına otomatik uygulanır, mal satışına uygulanmaz. */
+    public Invoice createDraft(Customer customer, Invoice.Source source, String ref, List<NewLine> lines) {
+        if (lines.isEmpty()) throw ApiException.rule("Faturalanacak kalem yok");
+        Invoice inv = new Invoice();
+        inv.setCustomer(customer);
+        inv.setSource(source);
+        inv.setSourceRef(ref);
+        applyWithholding(inv, source == Invoice.Source.SALE ? null : customer.getWithholdingCode());
+        for (NewLine n : lines) {
+            InvoiceLine l = new InvoiceLine();
+            l.setInvoice(inv);
+            l.setProduct(n.product());
+            l.setDescription(n.description());
+            l.setQty(n.qty());
+            l.setUnit(n.unit());
+            l.setUnitPrice(n.unitPrice());
+            l.setVatRate(n.vatRate());
+            l.setNet(InvoiceTotals.lineNet(n.qty(), n.unitPrice()));
+            l.setMovesStock(n.movesStock());
+            inv.getLines().add(l);
+        }
+        inv.recalculate();
+        return invoices.saveAndFlush(inv);
+    }
+
+    public Invoice setWithholding(Long id, String code) {
+        Invoice inv = find(id);
+        requireDraft(inv);
+        applyWithholding(inv, code == null || code.isBlank() ? null : code);
+        inv.recalculate();
+        return inv;
+    }
+
+    /** Kesinleştirir: numara verir, satış satırlarını stoktan düşer, cariye borç yazar. */
+    public Invoice issue(Long id) {
+        Invoice inv = find(id);
+        requireDraft(inv);
+        inv.setNo(numbers.next("FTR"));
+        inv.setIssueDate(LocalDate.now());
+        inv.setDueDate(inv.getIssueDate().plusDays(inv.getCustomer().getPaymentDays()));
+        inv.setStatus(Invoice.Status.ISSUED);
+        for (InvoiceLine l : inv.getLines())
+            if (l.isMovesStock())
+                l.setUnitCost(stock.issue(l.getProduct().getId(), l.getQty(), StockMove.Type.SALE, inv.getNo()));
+        ledger.debit(inv.getCustomer(), LedgerEntry.Type.INVOICE, inv.getIssueDate(), inv.getPayable(), inv.getNo(), null);
+        return inv;
+    }
+
+    /** Kesilmiş faturada stok ve cari ters kayıtla düzeltilir, hiçbir kayıt silinmez. */
+    public Invoice cancel(Long id) {
+        Invoice inv = find(id);
+        if (inv.getStatus() == Invoice.Status.CANCELLED) throw ApiException.rule("Fatura zaten iptal edilmiş");
+        if (inv.getStatus() == Invoice.Status.ISSUED) {
+            for (InvoiceLine l : inv.getLines())
+                if (l.isMovesStock())
+                    stock.giveBack(l.getProduct().getId(), l.getQty(), l.getUnitCost(), inv.getNo());
+            ledger.credit(inv.getCustomer(), LedgerEntry.Type.INVOICE_CANCEL, LocalDate.now(), inv.getPayable(), inv.getNo(), null);
+        }
+        inv.setStatus(Invoice.Status.CANCELLED);
+        events.publishEvent(new InvoiceCancelled(id));
+        return inv;
+    }
+
+    @Transactional(readOnly = true)
+    public Invoice find(Long id) {
+        return invoices.findById(id).orElseThrow(() -> ApiException.notFound("Fatura"));
+    }
+
+    private void applyWithholding(Invoice inv, String code) {
+        inv.setWithholdingCode(code);
+        inv.setWithholdingTenths(code == null ? 0 : jdbc.sql("select tenths from withholding_code where code = :c")
+                .param("c", code).query(Integer.class).optional()
+                .orElseThrow(() -> ApiException.notFound("Tevkifat kodu")));
+    }
+
+    private static void requireDraft(Invoice inv) {
+        if (inv.getStatus() != Invoice.Status.DRAFT) throw ApiException.rule("Bu işlem yalnızca taslak faturada yapılabilir");
+    }
+}

@@ -1,0 +1,25 @@
+spring:
+  application:
+    name: derli
+  datasource:
+    url: ${DERLI_DB_URL:jdbc:postgresql://localhost:5460/derli}
+    username: ${DERLI_DB_USER:derli}
+    password: ${DERLI_DB_PASSWORD:derli}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate.default_batch_fetch_size: 50
+server:
+  port: ${DERLI_PORT:8095}
+  servlet:
+    session:
+      timeout: 8h
+      cookie:
+        http-only: true
+        same-site: lax
+        secure: ${DERLI_COOKIE_SECURE:false}   # HTTPS arkasında true yapılmalı
+derli:
+  admin-password: ${DERLI_ADMIN_PASSWORD:}     # boşsa ilk açılışta rastgele üretilir ve loga yazılır
+  modules: ${DERLI_MODULES:servis,stok,satis,proje}   # müşteriyle anlaşılan modüller
