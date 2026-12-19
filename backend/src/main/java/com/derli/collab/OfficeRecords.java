@@ -12,7 +12,9 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 @Configuration
 @RequiredArgsConstructor
 class OfficeRecords {
-    private static final Map<String, String> TABLE = Map.of("PURCHASE", "purchase", "CUSTOMER", "customer", "PERSON", "person");
+    private static final Map<String, String> TABLE = Map.of("PURCHASE", "purchase", "CUSTOMER", "customer", "PERSON", "person", "SALE", "sale_order", "INVOICE", "invoice");
+    /** Bildirimde ve geçmişte görünen ad sütunu ile kaydın sayfası. */
+    private static final Map<String, String[]> SHOWN = Map.of("PURCHASE", new String[] {"no", "/alislar/"}, "CUSTOMER", new String[] {"title", "/musteriler/"}, "SALE", new String[] {"no", "/satislar/"}, "INVOICE", new String[] {"coalesce(no, 'Fatura taslağı')", "/faturalar/"});
     private final JdbcClient jdbc;
     private final ProjectService projects;
 
@@ -31,6 +33,16 @@ class OfficeRecords {
         return office("PERSON");
     }
 
+    @Bean
+    RecordAccess saleRecord() {
+        return office("SALE");
+    }
+
+    @Bean
+    RecordAccess invoiceRecord() {
+        return office("INVOICE");
+    }
+
     private RecordAccess office(String entity) {
         return new RecordAccess() {
             @Override
@@ -42,6 +54,24 @@ class OfficeRecords {
             public void read(Long id) {
                 projects.requireManager();
                 if (jdbc.sql("select count(*) from " + TABLE.get(entity) + " where id = :i").param("i", id).query(Long.class).single() == 0) throw ApiException.notFound("Kayıt");
+            }
+
+            /** Not düşülebilen kayıtlar; çalışan kartına not düşülmez. */
+            @Override
+            public boolean comments() {
+                return SHOWN.containsKey(entity);
+            }
+
+            @Override
+            public String title(Long id) {
+                String[] shown = SHOWN.get(entity);
+                return shown == null ? "Kayıt" : jdbc.sql("select " + shown[0] + " from " + TABLE.get(entity) + " where id = :i").param("i", id).query(String.class).optional().orElse("Kayıt");
+            }
+
+            @Override
+            public String link(Long id) {
+                String[] shown = SHOWN.get(entity);
+                return shown == null ? "/" : shown[1] + id;
             }
         };
     }

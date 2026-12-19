@@ -10,6 +10,7 @@ import { DeviceTable } from './Devices';
 import { InvoiceTable } from './Invoices';
 import { isOpen, TicketTable } from './Tickets';
 import { linkOf, useCustomerDocs } from './customerDocs';
+import { RecordPanel } from './Collab';
 
 export function Customers() {
   const [params, setParams] = useSearchParams();
@@ -118,7 +119,7 @@ export function CustomerPage({ me }: { me: Me }) {
             <Card title="Verilen ve alınan" sub="Son 12 ay: kesilen faturalar ve yapılan ödemeler"><Loaded q={ledger}>{(l) => <Flow rows={l} />}</Loaded></Card>
             <TopGiven rows={given.data ?? []} />
           </div>
-          <div className="stack"><ExtraCard entity="CUSTOMER" id={c.id} /><Card title="Bilgiler"><Facts items={[['Telefon', c.phone], ['E-posta', c.email], ['Adres', c.address], ['Vergi no', c.taxNo], ['Vergi dairesi', c.taxOffice], ['Vade', `${c.paymentDays} gün`], ['Tevkifat kodu', c.withholdingCode], ['Cari kodu', c.accountingCode], ['Not', c.note]]} /></Card></div>
+          <div className="stack"><ExtraCard entity="CUSTOMER" id={c.id} /><RecordPanel entity="CUSTOMER" id={c.id} /><Card title="Bilgiler"><Facts items={[['Telefon', c.phone], ['E-posta', c.email], ['Adres', c.address], ['Vergi no', c.taxNo], ['Vergi dairesi', c.taxOffice], ['Vade', `${c.paymentDays} gün`], ['Tevkifat kodu', c.withholdingCode], ['Cari kodu', c.accountingCode], ['Not', c.note]]} /></Card></div>
         </div>
       )}
       {tab === 'verilen' && <Loaded q={given}>{(r) => <GivenList rows={r} />}</Loaded>}

@@ -69,6 +69,7 @@ public class MailController {
     private final InvoiceService invoices;
     private final SaleService sales;
     private final CustomerRepository customers;
+    private final com.derli.collab.Activity activity;
 
     public record Settings(boolean ready, String host, Integer port, String security, String username, boolean hasPassword, String fromAddress, String fromName) {}
     public record SettingsInput(@NotBlank @Size(max = 200) String host, @NotNull @Min(1) @Max(65535) Integer port, @NotNull @Pattern(regexp = "STARTTLS|SSL|NONE") String security,
@@ -129,7 +130,7 @@ public class MailController {
     }
 
     @PostMapping("/send")
-    @Transactional(readOnly = true)
+    @Transactional
     public void send(@Valid @RequestBody SendInput in) {
         Doc d = doc(in.kind(), in.id());
         String company = settings.get().companyName();
@@ -137,6 +138,7 @@ public class MailController {
         String body = in.message() != null && !in.message().isBlank() ? in.message().trim() : "Merhaba,\n\n" + d.no() + " numaralı " + d.kind().toLowerCase(new Locale("tr")) + " ektedir.\n\nİyi çalışmalar." + (company.isBlank() ? "" : "\n" + company);
         deliver(in.to(), subject, body, d.no() + ".pdf", render(d, in.theme() == null ? "sade" : in.theme()));
         log(in.kind(), in.id(), in.to(), subject);
+        activity.log(in.kind(), in.id(), "E-postayla gönderildi: " + in.to());
     }
 
     private void log(String kind, Long id, String to, String subject) {

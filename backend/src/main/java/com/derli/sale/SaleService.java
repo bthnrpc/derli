@@ -42,6 +42,7 @@ public class SaleService {
     private final CurrentUser currentUser;
     private final com.derli.customer.LedgerService ledger;
     private final com.derli.customer.Balances balances;
+    private final com.derli.collab.Activity activity;
 
     public record LineInput(Long productId, String description, BigDecimal qty, BigDecimal unitPrice, Integer vatRate) {}
     public record Line(Long id, Long productId, String description, BigDecimal qty, String unit, BigDecimal unitPrice, int vatRate, BigDecimal net, BigDecimal unitCost) {}
@@ -92,6 +93,7 @@ public class SaleService {
         for (Ready r : ready)
             jdbc.sql("insert into sale_order_line (order_id, product_id, description, qty, unit, unit_price, vat_rate, net) values (:o, :p, :d, :q, :u, :pr, :v, :n)").param("o", id).param("p", r.productId(), Types.BIGINT)
                     .param("d", r.description().length() > 300 ? r.description().substring(0, 300) : r.description()).param("q", r.qty()).param("u", r.unit()).param("pr", r.price()).param("v", r.vat()).param("n", r.net()).update();
+        activity.log("SALE", id, quote ? "Teklif oluşturuldu" : "Satış kaydedildi" + (done ? ", fatura kesilmeyecek" : ""));
         if (!quote && moveStock) moveStock(id);
         if (!quote && done) debt(id, false);
         return get(id);
@@ -103,6 +105,7 @@ public class SaleService {
         if (!s.status().equals("CONFIRMED")) throw ApiException.rule("Yalnızca onaylı satış tamamlandı olarak kapatılabilir");
         if (s.invoiceId() != null && !"CANCELLED".equals(s.invoiceStatus())) throw ApiException.rule("Bu satışın faturası var, zaten faturalandı");
         jdbc.sql("update sale_order set status = 'DONE' where id = :id").param("id", id).update();
+        activity.log("SALE", id, "Faturasız tamamlandı, müşteriye borç yazıldı");
         debt(id, false);
         return get(id);
     }
@@ -112,6 +115,7 @@ public class SaleService {
         if (!get(id).sale().status().equals("DONE")) throw ApiException.rule("Yalnızca tamamlanmış satış yeniden açılabilir");
         debt(id, true);
         jdbc.sql("update sale_order set status = 'CONFIRMED' where id = :id").param("id", id).update();
+        activity.log("SALE", id, "Yeniden açıldı, borç geri alındı");
         return get(id);
     }
 
@@ -128,6 +132,7 @@ public class SaleService {
         Sale s = get(id).sale();
         if (!s.status().equals("QUOTE")) throw ApiException.rule("Yalnızca teklif onaylanabilir");
         jdbc.sql("update sale_order set status = 'CONFIRMED' where id = :id").param("id", id).update();
+        activity.log("SALE", id, "Teklif onaylandı, satışa döndü");
         if (moveStock) moveStock(id);
         return get(id);
     }
@@ -138,6 +143,7 @@ public class SaleService {
             if (l.productId() != null)
                 jdbc.sql("update sale_order_line set unit_cost = :c where id = :id").param("c", stock.issue(l.productId(), l.qty(), StockMove.Type.SALE, d.sale().no())).param("id", l.id()).update();
         jdbc.sql("update sale_order set moved_stock = true where id = :id").param("id", id).update();
+        activity.log("SALE", id, "Ürünler stoktan düşüldü");
     }
 
     /** Satıştan taslak fatura üretir. Stok satışta düştüğü (ya da bilerek düşmediği) için fatura stoğa dokunmaz. */
@@ -152,6 +158,7 @@ public class SaleService {
         List<InvoiceLine> made = inv.getLines();
         for (int i = 0; i < made.size() && i < d.lines().size(); i++) if (d.lines().get(i).unitCost() != null) made.get(i).setUnitCost(d.lines().get(i).unitCost());
         jdbc.sql("update sale_order set invoice_id = :i where id = :id").param("i", inv.getId()).param("id", id).update();
+        activity.log("SALE", id, "Fatura taslağı oluşturuldu");
         return inv.getId();
     }
 
@@ -164,6 +171,7 @@ public class SaleService {
             for (Line l : d.lines())
                 if (l.productId() != null) stock.giveBack(l.productId(), l.qty(), l.unitCost() == null ? BigDecimal.ZERO : l.unitCost(), d.sale().no());
         jdbc.sql("update sale_order set status = 'CANCELLED', moved_stock = false where id = :id").param("id", id).update();
+        activity.log("SALE", id, "İptal edildi" + (d.sale().movedStock() ? ", ürünler stoğa geri eklendi" : ""));
         return get(id);
     }
 }

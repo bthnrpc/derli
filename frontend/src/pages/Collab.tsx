@@ -52,15 +52,41 @@ export function Files({ entity, id, me }: { entity: 'TASK' | 'TICKET' | 'PURCHAS
 }
 
 /** Yorumlar. @kullanıcıadı yazılan kişiye bildirim gider. */
-export function Comments({ entity, id, me, names }: { entity: 'TASK' | 'TICKET'; id: number; me: Me; names?: { username: string; label: string }[] }) {
+/** Not düşülebilen ve geçmişi tutulan kayıtlar. */
+export type Noted = 'SALE' | 'INVOICE' | 'CUSTOMER' | 'CONTRACT' | 'PURCHASE';
+
+/**
+ * Kaydın yanındaki sekmeli bölüm: Geçmiş (kim ne zaman ne yaptı, program kendiliğinden yazar) ve Notlar (herkesin düşebildiği yorum).
+ * İleride aynı yere Bildirimler sekmesi gelecek (e-posta, Mattermost). Yeni kayıt sayfası yazarken sağ sütuna bu bölüm konur.
+ */
+export function RecordPanel({ entity, id }: { entity: Noted; id: number }) {
+  const me = useGet<Me>('/auth/me').data;
+  const history = useGet<{ id: number; at: string; byUser: string; message: string }[]>(`/activity/${entity}/${id}`);
+  const notes = useGet<CommentRow[]>(`/comments/${entity}/${id}`);
+  const [tab, setTab] = useState<'gecmis' | 'not'>('gecmis');
+  if (!me) return null;
+  return (
+    <section className="card record-panel">
+      <div className="viewtabs" role="group" aria-label="Kayıt bilgileri">
+        <button type="button" aria-pressed={tab === 'gecmis'} onClick={() => setTab('gecmis')}>Geçmiş{history.data && <i>{history.data.length}</i>}</button>
+        <button type="button" aria-pressed={tab === 'not'} onClick={() => setTab('not')}>Notlar{notes.data && notes.data.length > 0 && <i>{notes.data.length}</i>}</button>
+      </div>
+      {tab === 'gecmis' && <ol className="timeline">{(history.data ?? []).map((h) => <li key={h.id}>{h.message}<small>{h.byUser}, {moment(h.at)}</small></li>)}
+        {history.data && !history.data.length && <li className="muted">Bu kayıtta henüz bir işlem yok.</li>}</ol>}
+      {tab === 'not' && <Comments entity={entity} id={id} me={me} bare />}
+    </section>
+  );
+}
+
+export function Comments({ entity, id, me, names, bare }: { entity: 'TASK' | 'TICKET' | Noted; id: number; me: Me; names?: { username: string; label: string }[]; bare?: boolean }) {
   const list = useGet<CommentRow[]>(`/comments/${entity}/${id}`);
   const send = useSend();
   const [text, setText] = useState('');
   const box = useRef<HTMLTextAreaElement>(null);
   const typing = /@([\p{L}0-9._-]*)$/u.exec(text);
   const hits = typing && names ? names.filter((n) => `${n.username} ${n.label}`.toLocaleLowerCase('tr').includes(typing[1].toLocaleLowerCase('tr'))).slice(0, 5) : [];
-  return (
-    <Card title="Yorumlar">
+  const content = (
+    <>
       {(list.data ?? []).map((c) => (
         <div className="comment" key={c.id}>
           <Avatar name={c.userName} size={34} />
@@ -73,6 +99,9 @@ export function Comments({ entity, id, me, names }: { entity: 'TASK' | 'TICKET';
         {hits.length > 0 && <div className="chips">{hits.map((n) => <button key={n.username} type="button" className="chip" onClick={() => { setText(text.replace(/@[\p{L}0-9._-]*$/u, `@${n.username} `)); box.current?.focus(); }}>{n.label}</button>)}</div>}
         <div className="actions"><button className="btn primary" disabled={!text.trim() || send.isPending} onClick={() => send.mutate({ path: `/comments/${entity}/${id}`, body: { body: text } }, { onSuccess: () => setText('') })}>Gönder</button></div>
       </div>
-    </Card>
+    </>
+  );
+  return bare ? content : (
+    <Card title="Yorumlar">{content}    </Card>
   );
 }

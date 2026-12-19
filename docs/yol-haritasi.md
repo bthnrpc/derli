@@ -21,6 +21,8 @@
 15. **Kontakları birleştirme:** müşteri ve tedarikçi bugün ayrı kart; aynı firma ikisi birden olabiliyor (Odoo'daki Kontaklar gibi tek kart, iki rol)
 16. **Parametrik modüller (kullanıcının istediği yön):** sözleşme türleri ve türe bağlı alanlar; atölye aşamalarının tanımlanabilir olması; tanımlı alanların liste süzgecinde, sütunda ve raporda kullanılması
 17. **Odoo'dan alınabilecekler (menü karşılaştırması, 19 Aralık 2026):** satışta "faturalanacaklar" ayrı listesi (bizde süzgeç olarak var), müşteriye ve tedarikçiye iade / fiyat farkı faturası, fiyat listeleri (müşteri grubuna göre fiyat), ürün varyantları, satış temsilcisi ve ekibi bazında rapor, tedarikçi fiyat listesi ve alım teklif talebi, seri numarası ve parti takibi, stok hareket analizi ve konum (raf) raporu, otomatik tedarik önerisi (bizde azalan stok önerisi var), müşteri ve tedarikçi ödemeleri için ayrı liste, satış ve satınalma için ayrı raporlama sayfası
+18. **Kayıt geçmişinin kalanı:** Geçmiş ve Notlar bölümü satış, fatura, müşteri ve sözleşmede yapıldı (19 Aralık 2026). Kalan: alış ve cihaz sayfaları, servis kaydı ve işteki eski geçmişin aynı yapıya taşınması, Bildirimler sekmesi (o kayıt için e-posta ya da Mattermost iletisi gönderme ve gönderilenlerin listesi)
+19. **Servis bilgi defteri:** arıza grubu ve etiketi (tanım listesi), kayıt kapanırken "nasıl çözüldü" bilgisinin yapılı tutulması, yeni kayıtta aynı model ve benzer şikâyet için geçmiş çözümlerin önerilmesi; ayrı Bilgi defteri modülünde çözüm yazıları ve servis kaydına bağlama. Odoo'da karşılığı Yardım Masası ile Bilgi Birikimi uygulamalarıdır (ikisi de ücretli sürümde)
 
 Fotokopi firması denemeye başlarsa 2. madde öne alınır: onların ihtiyacı proje modülü değil, servis tarafıdır.
 

@@ -27,6 +27,7 @@ public class InvoiceService {
     private final DocumentNumbers numbers;
     private final JdbcClient jdbc;
     private final ApplicationEventPublisher events;
+    private final com.derli.collab.Activity activity;
 
     public record NewLine(Product product, String description, BigDecimal qty, String unit, BigDecimal unitPrice,
                           int vatRate, boolean movesStock) {}
@@ -53,7 +54,9 @@ public class InvoiceService {
             inv.getLines().add(l);
         }
         inv.recalculate();
-        return invoices.saveAndFlush(inv);
+        Invoice saved = invoices.saveAndFlush(inv);
+        activity.log("INVOICE", saved.getId(), "Taslak oluşturuldu" + (ref == null ? "" : " (" + ref + ")"));
+        return saved;
     }
 
     public Invoice setWithholding(Long id, String code) {
@@ -76,6 +79,7 @@ public class InvoiceService {
             if (l.isMovesStock())
                 l.setUnitCost(stock.issue(l.getProduct().getId(), l.getQty(), StockMove.Type.SALE, inv.getNo()));
         ledger.debit(inv.getCustomer(), LedgerEntry.Type.INVOICE, inv.getIssueDate(), inv.getPayable(), inv.getNo(), null);
+        activity.log("INVOICE", id, "Fatura kesildi: " + inv.getNo());
         return inv;
     }
 
@@ -92,6 +96,7 @@ public class InvoiceService {
             ledger.credit(inv.getCustomer(), LedgerEntry.Type.INVOICE_CANCEL, LocalDate.now(), inv.getPayable(), inv.getNo(), null);
         }
         inv.setStatus(Invoice.Status.CANCELLED);
+        activity.log("INVOICE", id, "İptal edildi");
         events.publishEvent(new InvoiceCancelled(id));
         return inv;
     }

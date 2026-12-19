@@ -5,6 +5,7 @@ import { type BillingPreview, type Contract, type DeviceOption, useDefs, useGet,
 import { ExtraCard, useExtraList } from './Extra';
 import { addYear, day, fold, money, num, today } from '../format';
 import { Card, ConfirmButton, Facts, FormPage, Loaded, Page, Table } from '../ui';
+import { RecordPanel } from './Collab';
 
 const due = (c: Contract) => { const m = today().slice(0, 7); return c.active && c.startOn.slice(0, 7) <= m && c.endOn.slice(0, 7) >= m && (c.lastPeriod ?? '') < m; };
 const soon = (c: Contract) => c.active && (Date.parse(c.endOn) - Date.parse(today())) / 86_400_000 <= 45;
@@ -67,6 +68,7 @@ export function ContractPage() {
         </Card>
       </div>
       <ExtraCard entity="CONTRACT" id={c.id} />
+      <RecordPanel entity="CONTRACT" id={c.id} />
       <div className="dock">
         {c.active && <ConfirmButton label="Sonlandır" question="Sözleşme pasife alınacak. Yeni servisler kapsam dışı sayılır." confirm="Sonlandır" onConfirm={() => send.mutate({ path: `/contracts/${c.id}/deactivate` })} />}
         <button className="btn primary" disabled={!preview.data || preview.isError || send.isPending} onClick={() => send.mutate({ path: `/contracts/${c.id}/bill` }, { onSuccess: (r) => navigate(`/faturalar/${r.invoiceId}`) })}>Fatura taslağı oluştur</button>

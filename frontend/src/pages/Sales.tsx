@@ -5,6 +5,7 @@ import { type DocData, PrintButton } from '../doc';
 import { FilterBox } from '../filter';
 import { day, editNumber, fold, money, num, parseNumber, today } from '../format';
 import { Card, ConfirmButton, Facts, Loaded, Page, Picker, Stat, Table } from '../ui';
+import { RecordPanel } from './Collab';
 
 export interface Sale {
   id: number; no: string; customerId: number; customerTitle: string; status: 'QUOTE' | 'CONFIRMED' | 'DONE' | 'CANCELLED'; orderDate: string; validUntil: string | null; note: string | null; movedStock: boolean;
@@ -131,7 +132,8 @@ export function SalePage() {
           phone={(l) => ({ title: l.description, sub: `${num(l.qty)} ${l.unit} × ${money(l.unitPrice)}`, right: money(l.net) })} />
         <div className="stack">
           <Card title="Bilgi"><Facts items={[['Müşteri', <Link key="c" className="link-text" to={`/musteriler/${s.customerId}`}>{s.customerTitle}</Link>], ['Kaydeden', s.createdBy], ['Ara toplam', money(s.net)], ['KDV', money(s.vat)], ['Genel toplam', <b key="t">{money(s.total)}</b>]]} /></Card>
-          {s.note && <Card title="Not"><p className="pre">{s.note}</p></Card>}
+          {s.note && <Card title="Belgedeki not"><p className="pre">{s.note}</p></Card>}
+          <RecordPanel entity="SALE" id={s.id} />
           {s.status !== 'CANCELLED' && <div className="actions">
             {s.status === 'QUOTE' && <button className="btn quiet" disabled={send.isPending} onClick={() => confirm(false)}>Stoktan düşmeden onayla</button>}
             <ConfirmButton className="btn danger" label={s.status === 'QUOTE' ? 'Teklifi iptal et' : 'Satışı iptal et'} confirm="İptal et" question={s.movedStock ? 'Satış iptal edilsin mi? Stoktan düşen ürünler geri eklenir.' : 'Kayıt iptal edilsin mi?'} onConfirm={() => send.mutate({ path: `/sales/${s.id}/cancel` })} disabled={send.isPending} />

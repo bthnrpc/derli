@@ -25,6 +25,7 @@ public class CustomerController {
     private final com.derli.finance.MoneyService money;
     private final Balances balances;
     private final JdbcClient jdbc;
+    private final com.derli.collab.Activity activity;
     private final Definitions definitions;
 
     public record CustomerInput(
@@ -123,6 +124,9 @@ public class CustomerController {
             ledger.payment(c, method, in.date(), in.amount(), no, in.note(), in.linkKind(), in.linkId());
         }
         money.post(money.accountOf(in.methodId()), in.date(), in.amount(), "CUSTOMER", c.getTitle(), null);
+        String paid = "Tahsilat: " + in.amount().toPlainString() + " ₺, " + method;
+        activity.log("CUSTOMER", id, paid);
+        if (in.linkKind() != null && in.linkId() != null && !in.linkKind().equals("TICKET")) activity.log(in.linkKind(), in.linkId(), paid);
         return CustomerDto.of(c, balances.of(id));
     }
 

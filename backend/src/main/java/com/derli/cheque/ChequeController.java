@@ -23,6 +23,7 @@ public class ChequeController {
     private final CustomerRepository customers;
     private final LedgerService ledger;
     private final com.derli.customer.Balances balances;
+    private final com.derli.collab.Activity activity;
     private final com.derli.finance.MoneyService money;
 
     public record ChequeInput(@NotNull Long customerId, @NotNull Cheque.Kind kind, @NotBlank @Size(max = 60) String serialNo,
@@ -67,6 +68,9 @@ public class ChequeController {
         }
         cheques.save(c);
         ledger.credit(c.getCustomer(), LedgerEntry.Type.CHEQUE, c.getReceivedOn(), c.getAmount(), c.getSerialNo(), doc, c.getLinkKind(), c.getLinkId());
+        String got = (c.getKind() == Cheque.Kind.CHEQUE ? "Çek alındı: " : "Senet alındı: ") + c.getSerialNo() + ", " + c.getAmount().toPlainString() + " ₺";
+        activity.log("CUSTOMER", c.getCustomer().getId(), got);
+        if (c.getLinkKind() != null && !c.getLinkKind().equals("TICKET")) activity.log(c.getLinkKind(), c.getLinkId(), got);
         return ChequeDto.of(c);
     }
 

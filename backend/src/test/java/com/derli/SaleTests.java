@@ -71,6 +71,11 @@ class SaleTests {
         assertThat(JsonPath.<Object>read(confirmed, "$.sale.invoiceId")).isNull();
         assertThat(JsonPath.<Number>read(ok(get("/api/customers/" + customer), null), "$.balance").doubleValue()).isZero();
 
+        // Geçmiş kendiliğinden yazılır, not düşülebilir
+        assertThat(JsonPath.<List<String>>read(ok(get("/api/activity/SALE/" + id), null), "$[*].message")).containsExactly("Ürünler stoktan düşüldü", "Teklif onaylandı, satışa döndü", "Teklif oluşturuldu");
+        assertThat(JsonPath.<String>read(ok(get("/api/activity/SALE/" + id), null), "$[0].byUser")).isEqualTo("Yönetici");
+        ok(post("/api/comments/SALE/" + id), "{\"body\":\"Müşteri teslimatı cuma istiyor\"}");
+        assertThat(JsonPath.<List<String>>read(ok(get("/api/comments/SALE/" + id), null), "$[*].body")).containsExactly("Müşteri teslimatı cuma istiyor");
         // Fatura ayrı adım: stoğa bir daha dokunmaz, kesilince cariye yazar
         long invoice = num(ok(post("/api/sales/" + id + "/invoice"), null), "$.invoiceId");
         assertThat(send(post("/api/sales/" + id + "/invoice"), null).getStatus()).as("ikinci fatura olmaz").isEqualTo(422);
@@ -112,6 +117,8 @@ class SaleTests {
         // Faturaya bağlı tahsilat faturayı kapatır
         ok(post("/api/customers/" + customer + "/payments"), pay.formatted(2500, ",\"linkKind\":\"INVOICE\",\"linkId\":" + invoice));
         assertThat(JsonPath.<Number>read(ok(get("/api/invoices/" + invoice), null), "$.openAmount").doubleValue()).isEqualTo(500);
+        assertThat(JsonPath.<List<String>>read(ok(get("/api/activity/INVOICE/" + invoice), null), "$[*].message")).first().asString().startsWith("Tahsilat: 2500");
+        assertThat(JsonPath.<List<String>>read(ok(get("/api/activity/CUSTOMER/" + customer), null), "$[*].message")).hasSize(2);
         // Bağlanmayan tahsilat en eski belgeden düşer: önce faturanın kalan 500'ü, sonra satış
         ok(post("/api/customers/" + customer + "/payments"), pay.formatted(700, ""));
         assertThat(JsonPath.<Number>read(ok(get("/api/invoices/" + invoice), null), "$.openAmount").doubleValue()).isZero();

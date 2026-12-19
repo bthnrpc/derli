@@ -7,6 +7,7 @@ import { Chart, monthLabel, seriesColor } from '../charts';
 import { day, fold, money, num, T, today } from '../format';
 import { Card, ConfirmButton, Facts, FormPage, Loaded, Page, Row, Stat, Table, usePeriod, useSub } from '../ui';
 import { PrintButton } from '../doc';
+import { RecordPanel } from './Collab';
 
 /** Ödeme durumu cari bakiyeden hesaplanır: tahsilat en eski faturadan düşülür. */
 const pay = (i: Invoice): [string, string] => {
@@ -77,6 +78,7 @@ export function InvoicePage() {
           </Card>
           <Card title="Bilgiler"><Row to={`/musteriler/${i.customerId}`} title={i.customerTitle} sub={[i.customerTaxOffice, i.customerTaxNo].filter(Boolean).join(', ') || 'Müşteri kartını aç'} /><Facts items={[['Kaynak', [T[i.source], i.sourceRef].filter(Boolean).join(', ')], ['Tarih', i.issueDate && day(i.issueDate)], ['Vade', i.dueDate && day(i.dueDate)], ['Kalan borç', i.status === 'ISSUED' && money(i.openAmount)]]} /></Card>
           <EInvoiceCard i={i} />
+          <RecordPanel entity="INVOICE" id={i.id} />
         </div>
       </div>
       {i.status !== 'CANCELLED' && <div className="dock">

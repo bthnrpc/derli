@@ -31,6 +31,21 @@ class ContractRecords {
             }
 
             @Override
+            public boolean comments() {
+                return true;
+            }
+
+            @Override
+            public String title(Long id) {
+                return "Sözleşme";
+            }
+
+            @Override
+            public String link(Long id) {
+                return "/sozlesmeler/" + id;
+            }
+
+            @Override
             public Long typeId(Long id) {
                 return contracts.findById(id).map(Contract::getTypeId).orElse(null);
             }

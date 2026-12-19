@@ -840,3 +840,8 @@ button.bar-search { cursor: pointer; font: inherit; }
 /* Firma kaydı */
 .login-box { width: 100%; max-width: 410px; display: grid; gap: 16px; padding: 36px 30px; border-radius: 4px; background: var(--surface); box-shadow: var(--lift); } .login-box .brand { font-size: 2.8rem; }
 .login small { color: var(--muted); font-size: 0.9rem; }
+
+/* Kaydın yanındaki Geçmiş / Notlar bölümü */
+.record-panel .viewtabs { padding: 0 10px; } .record-panel .timeline { margin: 0; max-height: 420px; overflow-y: auto; }
+.record-panel .timeline li { padding-left: 14px; border-left: 2px solid var(--line); line-height: 1.4; }
+.record-panel .comment:first-of-type { border-top: 0; }
