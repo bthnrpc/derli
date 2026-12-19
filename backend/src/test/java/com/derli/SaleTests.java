@@ -49,7 +49,7 @@ class SaleTests {
 
     @Test
     void teklifSatisaDonerFaturaAyriAdimdir() throws Exception {
-        long customer = num(ok(post("/api/customers"), "{\"title\":\"Satış Müşterisi\",\"withholdingCode\":null,\"paymentDays\":30,\"active\":true}"), "$.id");
+        final long customer = num(ok(post("/api/customers"), "{\"title\":\"Satış Müşterisi\",\"withholdingCode\":null,\"paymentDays\":30,\"active\":true}"), "$.id");
         long type = ((Number) JsonPath.<List<Object>>read(ok(get("/api/lookup/definitions"), null), "$[?(@.kind=='PRODUCT_TYPE')].id").get(0)).longValue();
         long product = num(ok(post("/api/products"), "{\"sku\":\"STS-1\",\"name\":\"Yazıcı Z\",\"typeId\":" + type + ",\"unit\":\"Adet\",\"salePrice\":1000,\"vatRate\":20,\"maxStock\":0,\"active\":true}"), "$.id");
         ok(post("/api/products/" + product + "/receive"), "{\"qty\":5,\"unitCost\":600}");
@@ -99,5 +99,41 @@ class SaleTests {
         assertThat(JsonPath.<String>read(ok(post("/api/sales/" + fourth + "/reopen"), null), "$.sale.status")).isEqualTo("CONFIRMED");
         assertThat(JsonPath.<String>read(ok(post("/api/sales/" + fourth + "/done"), null), "$.sale.status")).isEqualTo("DONE");
         assertThat(JsonPath.<List<Object>>read(ok(get("/api/sales?customerId=" + customer), null), "$[*].id")).hasSize(4);
+
+        // Faturasız tamamlanan satış müşteriye borç yazar: fatura 3000 + satış 3000
+        java.util.function.Supplier<Double> balance = () -> { try { return JsonPath.<Number>read(ok(get("/api/customers/" + customer), null), "$.balance").doubleValue(); } catch (Exception e) { throw new RuntimeException(e); } };
+        assertThat(balance.get()).isEqualTo(6000);
+        long method = ((Number) JsonPath.<List<Object>>read(ok(get("/api/lookup/definitions"), null), "$[?(@.name=='Nakit')].id").get(0)).longValue();
+        String pay = "{\"amount\":%s,\"methodId\":" + method + ",\"date\":\"" + java.time.LocalDate.now() + "\"%s}";
+        // Satışa bağlı tahsilat o satışı kapatır; eski tarihli fatura açık kalır
+        ok(post("/api/customers/" + customer + "/payments"), pay.formatted(1000, ",\"linkKind\":\"SALE\",\"linkId\":" + fourth));
+        assertThat(JsonPath.<Number>read(ok(get("/api/sales/" + fourth), null), "$.openAmount").doubleValue()).isEqualTo(2000);
+        assertThat(JsonPath.<Number>read(ok(get("/api/invoices/" + invoice), null), "$.openAmount").doubleValue()).isEqualTo(3000);
+        // Faturaya bağlı tahsilat faturayı kapatır
+        ok(post("/api/customers/" + customer + "/payments"), pay.formatted(2500, ",\"linkKind\":\"INVOICE\",\"linkId\":" + invoice));
+        assertThat(JsonPath.<Number>read(ok(get("/api/invoices/" + invoice), null), "$.openAmount").doubleValue()).isEqualTo(500);
+        // Bağlanmayan tahsilat en eski belgeden düşer: önce faturanın kalan 500'ü, sonra satış
+        ok(post("/api/customers/" + customer + "/payments"), pay.formatted(700, ""));
+        assertThat(JsonPath.<Number>read(ok(get("/api/invoices/" + invoice), null), "$.openAmount").doubleValue()).isZero();
+        assertThat(JsonPath.<Number>read(ok(get("/api/sales/" + fourth), null), "$.openAmount").doubleValue()).isEqualTo(1800);
+        assertThat(balance.get()).as("dağılımın toplamı bakiyeye eşittir").isEqualTo(1800);
+        // Başka müşterinin belgesine bağlanamaz
+        long other = num(ok(post("/api/customers"), "{\"title\":\"Başka Müşteri\",\"withholdingCode\":null,\"paymentDays\":30,\"active\":true}"), "$.id");
+        assertThat(send(post("/api/customers/" + other + "/payments"), pay.formatted(10, ",\"linkKind\":\"SALE\",\"linkId\":" + fourth)).getStatus()).isEqualTo(422);
+        // Satış yeniden açılınca borcu geri alınır
+        ok(post("/api/sales/" + fourth + "/reopen"), null);
+        assertThat(balance.get()).isEqualTo(-1200);
+
+        // Çek de belgeye bağlanır: satışı kapatır, karşılıksız çıkınca o satışın borcu yeniden açılır
+        long fifth = num(ok(post("/api/sales"), "{\"customerId\":" + other + ",\"quote\":false,\"moveStock\":false,\"done\":true,\"lines\":[{\"description\":\"Bakım\",\"qty\":1,\"unitPrice\":1000,\"vatRate\":20}]}"), "$.sale.id");
+        long sixth = num(ok(post("/api/sales"), "{\"customerId\":" + other + ",\"date\":\"2025-01-05\",\"quote\":false,\"moveStock\":false,\"done\":true,\"lines\":[{\"description\":\"Eski iş\",\"qty\":1,\"unitPrice\":500,\"vatRate\":20}]}"), "$.sale.id");
+        long cheque = num(ok(post("/api/cheques"), "{\"customerId\":" + other + ",\"kind\":\"CHEQUE\",\"serialNo\":\"CK-1\",\"amount\":1200,\"receivedOn\":\"" + java.time.LocalDate.now() + "\",\"dueOn\":\"" + java.time.LocalDate.now().plusDays(30)
+                + "\",\"linkKind\":\"SALE\",\"linkId\":" + fifth + "}"), "$.id");
+        assertThat(JsonPath.<Number>read(ok(get("/api/sales/" + fifth), null), "$.openAmount").doubleValue()).as("çek bağlandığı satışı kapatır").isZero();
+        assertThat(JsonPath.<Number>read(ok(get("/api/sales/" + sixth), null), "$.openAmount").doubleValue()).as("daha eski iş açık kalır").isEqualTo(600);
+        ok(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/cheques/" + cheque + "/status"), "{\"status\":\"BOUNCED\"}");
+        assertThat(JsonPath.<Number>read(ok(get("/api/sales/" + fifth), null), "$.openAmount").doubleValue()).as("karşılıksız çıkınca borç geri açılır").isEqualTo(1200);
+        // Gecikmiş borç: vadesi geçen belgelerin kalanı
+        assertThat(JsonPath.<Number>read(ok(get("/api/customers/" + other), null), "$.overdue").doubleValue()).isEqualTo(600);
     }
 }

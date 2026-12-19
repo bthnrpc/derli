@@ -40,12 +40,15 @@ public class SaleService {
     private final CustomerRepository customers;
     private final ProductRepository products;
     private final CurrentUser currentUser;
+    private final com.derli.customer.LedgerService ledger;
+    private final com.derli.customer.Balances balances;
 
     public record LineInput(Long productId, String description, BigDecimal qty, BigDecimal unitPrice, Integer vatRate) {}
     public record Line(Long id, Long productId, String description, BigDecimal qty, String unit, BigDecimal unitPrice, int vatRate, BigDecimal net, BigDecimal unitCost) {}
     public record Sale(Long id, String no, Long customerId, String customerTitle, String status, LocalDate orderDate, LocalDate validUntil, String note, boolean movedStock,
                        BigDecimal net, BigDecimal vat, BigDecimal total, Long invoiceId, String invoiceNo, String invoiceStatus, String createdBy, Long branchId) {}
-    public record Detail(Sale sale, List<Line> lines) {}
+    /** openAmount: faturasız tamamlanan satışın kalan borcu; diğer durumlarda sıfır (borç faturadadır ya da henüz yoktur). */
+    public record Detail(Sale sale, List<Line> lines, BigDecimal openAmount) {}
 
     private static final String SELECT = """
             select o.id, o.no, o.customer_id, c.title as customer_title, o.status, o.order_date, o.valid_until, o.note, o.moved_stock, o.net, o.vat, o.total,
@@ -63,7 +66,8 @@ public class SaleService {
     public Detail get(long id) {
         Sale s = jdbc.sql(SELECT + " where o.id = :id").param("id", id).query(Sale.class).optional().orElseThrow(() -> ApiException.notFound("Satış"));
         BranchScope.guard(s.branchId());
-        return new Detail(s, jdbc.sql("select id, product_id, description, qty, unit, unit_price, vat_rate, net, unit_cost from sale_order_line where order_id = :id order by id").param("id", id).query(Line.class).list());
+        return new Detail(s, jdbc.sql("select id, product_id, description, qty, unit, unit_price, vat_rate, net, unit_cost from sale_order_line where order_id = :id order by id").param("id", id).query(Line.class).list(),
+                s.status().equals("DONE") ? balances.open().sales().getOrDefault(s.id(), BigDecimal.ZERO) : BigDecimal.ZERO);
     }
 
     public Detail create(long customerId, LocalDate date, LocalDate validUntil, String note, boolean quote, boolean moveStock, boolean done, List<LineInput> lines) {
@@ -89,6 +93,7 @@ public class SaleService {
             jdbc.sql("insert into sale_order_line (order_id, product_id, description, qty, unit, unit_price, vat_rate, net) values (:o, :p, :d, :q, :u, :pr, :v, :n)").param("o", id).param("p", r.productId(), Types.BIGINT)
                     .param("d", r.description().length() > 300 ? r.description().substring(0, 300) : r.description()).param("q", r.qty()).param("u", r.unit()).param("pr", r.price()).param("v", r.vat()).param("n", r.net()).update();
         if (!quote && moveStock) moveStock(id);
+        if (!quote && done) debt(id, false);
         return get(id);
     }
 
@@ -98,14 +103,24 @@ public class SaleService {
         if (!s.status().equals("CONFIRMED")) throw ApiException.rule("Yalnızca onaylı satış tamamlandı olarak kapatılabilir");
         if (s.invoiceId() != null && !"CANCELLED".equals(s.invoiceStatus())) throw ApiException.rule("Bu satışın faturası var, zaten faturalandı");
         jdbc.sql("update sale_order set status = 'DONE' where id = :id").param("id", id).update();
+        debt(id, false);
         return get(id);
     }
 
     /** Tamamlandı diye kapatılan satışı yeniden açar; sonradan fatura kesilecekse kullanılır. */
     public Detail reopen(long id) {
         if (!get(id).sale().status().equals("DONE")) throw ApiException.rule("Yalnızca tamamlanmış satış yeniden açılabilir");
+        debt(id, true);
         jdbc.sql("update sale_order set status = 'CONFIRMED' where id = :id").param("id", id).update();
         return get(id);
+    }
+
+    /** Faturasız tamamlanan satış müşteriye borç yazar (kullanıcı kararı); yeniden açılır ya da iptal edilirse borç ters kayıtla geri alınır. */
+    private void debt(long id, boolean reverse) {
+        Sale s = jdbc.sql(SELECT + " where o.id = :id").param("id", id).query(Sale.class).single();
+        Customer c = customers.findById(s.customerId()).orElseThrow(() -> ApiException.notFound("Müşteri"));
+        if (reverse) ledger.credit(c, com.derli.customer.LedgerEntry.Type.SALE_CANCEL, LocalDate.now(), s.total(), s.no(), "Faturasız satış geri alındı");
+        else ledger.debit(c, com.derli.customer.LedgerEntry.Type.SALE, s.orderDate(), s.total(), s.no(), "Faturasız satış", "SALE", s.id());
     }
 
     /** Teklif satışa döner. */
@@ -144,6 +159,7 @@ public class SaleService {
         Detail d = get(id);
         if (d.sale().status().equals("CANCELLED")) throw ApiException.rule("Kayıt zaten iptal edilmiş");
         if (d.sale().invoiceId() != null && !"CANCELLED".equals(d.sale().invoiceStatus())) throw ApiException.rule("Bu satışın faturası var. Önce faturayı iptal edin");
+        if (d.sale().status().equals("DONE")) debt(id, true);
         if (d.sale().movedStock())
             for (Line l : d.lines())
                 if (l.productId() != null) stock.giveBack(l.productId(), l.qty(), l.unitCost() == null ? BigDecimal.ZERO : l.unitCost(), d.sale().no());

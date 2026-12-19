@@ -9,6 +9,7 @@ import { ExtraCard } from './Extra';
 import { DeviceTable } from './Devices';
 import { InvoiceTable } from './Invoices';
 import { isOpen, TicketTable } from './Tickets';
+import { linkOf, useCustomerDocs } from './customerDocs';
 
 export function Customers() {
   const [params, setParams] = useSearchParams();
@@ -75,16 +76,22 @@ export function CustomerPage({ me }: { me: Me }) {
   const invoices = useGet<Invoice[]>(`/invoices?customerId=${id}`, satis);
   const methods = useDefs('PAYMENT_METHOD');
   const groups = useDefs('CUSTOMER_GROUP');
+  const docs = useCustomerDocs(Number(id) || null);
   const [params, setParams] = useSearchParams();
   const [sub, open] = useSub();
   const send = useSend('Tahsilat kaydedildi');
   const c = q.data;
   if (!c) return <Page title="Müşteri" back="/musteriler"><Loaded q={q}>{() => null}</Loaded></Page>;
   if (sub === 'duzenle') return <CustomerForm customer={c} onClose={() => open(null)} onSaved={() => open(null)} />;
-  if (sub === 'tahsilat')
-    return <FormPage title="Tahsilat gir" sub={`${c.title}, bakiye ${money(c.balance)}`} busy={send.isPending} onClose={() => open(null)} initial={{ date: today(), amount: Number(params.get('tutar')) || (c.balance > 0 ? c.balance : null), note: params.get('is') ?? '' }}
-      fields={[{ name: 'amount', label: 'Tutar (₺)', type: 'number', required: true, half: true }, { name: 'date', label: 'Tarih', type: 'date', required: true, half: true }, { name: 'methodId', label: 'Ödeme yöntemi', type: 'select', required: true, options: methods.options, hint: 'Çek ve senedi Finans, Çek ve senet ekranından girin.' }, { name: 'note', label: 'Hangi iş için?', hint: 'Fatura, satış ya da servis numarası. Müşterinin hareketlerinde bu notla görünür.' }]}
-      onSubmit={(v) => send.mutate({ path: `/customers/${c.id}/payments`, body: { ...v, methodId: Number(v.methodId) } }, { onSuccess: () => open(null) })} />;
+  if (sub === 'tahsilat') {
+    const wanted = params.get('belge') ?? '';
+    return <FormPage key={docs.length} title="Tahsilat gir" sub={`${c.title}, bakiye ${money(c.balance)}`} busy={send.isPending} onClose={() => open(null)}
+      initial={{ date: today(), amount: Number(params.get('tutar')) || (c.balance > 0 ? c.balance : null), link: docs.some((x) => x.value === wanted) ? wanted : '' }}
+      fields={[{ name: 'amount', label: 'Tutar (₺)', type: 'number', required: true, half: true }, { name: 'date', label: 'Tarih', type: 'date', required: true, half: true }, { name: 'methodId', label: 'Ödeme yöntemi', type: 'select', required: true, options: methods.options },
+        { name: 'link', label: 'Hangi fatura ya da iş için?', type: 'select', options: docs, hint: 'Seçerseniz tahsilat o faturayı, satışı ya da servis işini kapatır. Henüz faturalanmamış iş seçilirse ön ödeme olur, fatura kesilince ona sayılır.' }, { name: 'note', label: 'Not' }]}
+      extra={<p className="muted">Çek ya da senet aldıysanız <Link className="link-text" to={`/cekler?s=yeni&musteri=${c.id}${wanted ? `&belge=${wanted}` : ''}`}>çek ve senet girişinden</Link> kaydedin; orada da aynı faturaya ya da işe bağlanır.</p>}
+      onSubmit={(v) => send.mutate({ path: `/customers/${c.id}/payments`, body: { amount: v.amount, date: v.date, note: v.note, methodId: Number(v.methodId), ...linkOf(v.link) } }, { onSuccess: () => open(null) })} />;
+  }
 
   const tab = (params.get('t') ?? 'ozet') as Tab;
   const tabs: [Tab, string, number?][] = [['ozet', 'Özet'], ['verilen', 'Verilenler', given.data?.length], ['alinan', 'Alınanlar', ledger.data?.filter((l) => l.credit > 0 && l.type !== 'INVOICE_CANCEL').length], ['hareket', 'Hesap hareketleri'],

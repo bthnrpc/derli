@@ -12,7 +12,7 @@ import lombok.Setter;
 @Entity
 public class LedgerEntry extends BaseEntity {
     public enum Type {
-        INVOICE, INVOICE_CANCEL, PAYMENT, CHEQUE, CHEQUE_RETURN
+        INVOICE, INVOICE_CANCEL, PAYMENT, CHEQUE, CHEQUE_RETURN, SALE, SALE_CANCEL
     }
 
     @ManyToOne(fetch = FetchType.LAZY)
@@ -27,4 +27,7 @@ public class LedgerEntry extends BaseEntity {
     private String reference;
     private String note;
     private String createdBy;
+    /** Kaydın bağlı olduğu belge: INVOICE, SALE ya da TICKET ve onun numarası. Tahsilatta isteğe bağlıdır. */
+    private String linkKind;
+    private Long linkId;
 }

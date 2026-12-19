@@ -50,7 +50,7 @@ public class CustomerController {
 
     public record PaymentInput(@NotNull @Positive @Digits(integer = 13, fraction = 2) BigDecimal amount,
                                @NotNull Long methodId, @NotNull @PastOrPresent LocalDate date,
-                               @Size(max = 500) String note) {}
+                               @Size(max = 500) String note, @jakarta.validation.constraints.Pattern(regexp = "INVOICE|SALE|TICKET") String linkKind, Long linkId) {}
 
     @GetMapping
     List<CustomerDto> list(@RequestParam(defaultValue = "") String q) {
@@ -110,7 +110,18 @@ public class CustomerController {
     @PostMapping("/{id}/payments")
     CustomerDto pay(@PathVariable Long id, @Valid @RequestBody PaymentInput in) {
         Customer c = find(id);
-        ledger.payment(c, definitions.require(Definitions.Kind.PAYMENT_METHOD, in.methodId(), "Ödeme yöntemi").name(), in.date(), in.amount(), in.note());
+        String method = definitions.require(Definitions.Kind.PAYMENT_METHOD, in.methodId(), "Ödeme yöntemi").name();
+        if (in.linkKind() == null || in.linkId() == null) ledger.payment(c, method, in.date(), in.amount(), in.note());
+        else {
+            // Belge bu müşterinin olmalı; numarası hareketlerde görünsün diye referansa yazılır
+            String sql = switch (in.linkKind()) {
+                case "INVOICE" -> "select coalesce(no, 'Taslak') from invoice where id = :i and customer_id = :c";
+                case "SALE" -> "select no from sale_order where id = :i and customer_id = :c";
+                default -> "select no from ticket where id = :i and customer_id = :c";
+            };
+            String no = jdbc.sql(sql).param("i", in.linkId()).param("c", id).query(String.class).optional().orElseThrow(() -> ApiException.rule("Seçilen belge bu müşteriye ait değil"));
+            ledger.payment(c, method, in.date(), in.amount(), no, in.note(), in.linkKind(), in.linkId());
+        }
         money.post(money.accountOf(in.methodId()), in.date(), in.amount(), "CUSTOMER", c.getTitle(), null);
         return CustomerDto.of(c, balances.of(id));
     }

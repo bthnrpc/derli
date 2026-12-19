@@ -22,12 +22,14 @@ public class ChequeController {
     private final ChequeRepository cheques;
     private final CustomerRepository customers;
     private final LedgerService ledger;
+    private final com.derli.customer.Balances balances;
     private final com.derli.finance.MoneyService money;
 
     public record ChequeInput(@NotNull Long customerId, @NotNull Cheque.Kind kind, @NotBlank @Size(max = 60) String serialNo,
                               @Size(max = 120) String bank, @Size(max = 200) String drawer,
                               @NotNull @Positive @Digits(integer = 13, fraction = 2) BigDecimal amount,
-                              @NotNull @PastOrPresent LocalDate receivedOn, @NotNull LocalDate dueOn, @Size(max = 500) String note) {}
+                              @NotNull @PastOrPresent LocalDate receivedOn, @NotNull LocalDate dueOn, @Size(max = 500) String note,
+                              @jakarta.validation.constraints.Pattern(regexp = "INVOICE|SALE|TICKET") String linkKind, Long linkId) {}
     public record MoveInput(@NotNull Cheque.Status status, @Size(max = 200) String endorsedTo, Long accountId) {}
     public record ChequeDto(Long id, Long customerId, String customerTitle, Cheque.Kind kind, String serialNo, String bank,
                             String drawer, BigDecimal amount, LocalDate receivedOn, LocalDate dueOn, Cheque.Status status,
@@ -57,8 +59,14 @@ public class ChequeController {
         c.setReceivedOn(in.receivedOn());
         c.setDueOn(in.dueOn());
         c.setNote(in.note());
+        String doc = null;
+        if (in.linkKind() != null && in.linkId() != null) {
+            doc = balances.documentNo(in.customerId(), in.linkKind(), in.linkId());
+            c.setLinkKind(in.linkKind());
+            c.setLinkId(in.linkId());
+        }
         cheques.save(c);
-        ledger.credit(c.getCustomer(), LedgerEntry.Type.CHEQUE, c.getReceivedOn(), c.getAmount(), c.getSerialNo(), null);
+        ledger.credit(c.getCustomer(), LedgerEntry.Type.CHEQUE, c.getReceivedOn(), c.getAmount(), c.getSerialNo(), doc, c.getLinkKind(), c.getLinkId());
         return ChequeDto.of(c);
     }
 
@@ -80,9 +88,9 @@ public class ChequeController {
                     c.getCustomer().getTitle() + ", " + c.getSerialNo(), null);
         if (from.settlesDebt() && !in.status().settlesDebt())
             ledger.debit(c.getCustomer(), LedgerEntry.Type.CHEQUE_RETURN, today, c.getAmount(), c.getSerialNo(),
-                    in.status() == Cheque.Status.BOUNCED ? "Karşılıksız" : "İade");
+                    in.status() == Cheque.Status.BOUNCED ? "Karşılıksız" : "İade", c.getLinkKind(), c.getLinkId());
         else if (!from.settlesDebt() && in.status().settlesDebt())
-            ledger.credit(c.getCustomer(), LedgerEntry.Type.CHEQUE, today, c.getAmount(), c.getSerialNo(), "Sonradan tahsil");
+            ledger.credit(c.getCustomer(), LedgerEntry.Type.CHEQUE, today, c.getAmount(), c.getSerialNo(), "Sonradan tahsil", c.getLinkKind(), c.getLinkId());
         return ChequeDto.of(c);
     }
 }

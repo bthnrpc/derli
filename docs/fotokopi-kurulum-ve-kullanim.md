@@ -139,7 +139,14 @@ Teklif, satış ve faturada **Yazdır / PDF** düğmesi bir pencere açar.
 
 ### 3.7 Tahsilat
 
-Müşterinin sayfasında, faturada ya da satışın sayfasında **Tahsilat gir**. Tutar, tarih, ödeme yöntemi ve "Hangi iş için?" notu yazılır; faturadan ya da satıştan açılırsa numara ve tutar kendiliğinden gelir. Tahsilat müşterinin borcundan düşer, ödeme yöntemine bağlı kasaya ya da bankaya işlenir; müşterinin hareketlerinde bu notla görünür. Çek alındıysa **Finans → Çek ve senet**.
+Müşterinin sayfasında, faturada ya da satışın sayfasında **Tahsilat gir**. Tutar, tarih ve ödeme yöntemi yazılır. "Hangi fatura ya da iş için?" alanında müşterinin açık faturası, satışı ya da servis kaydı seçilebilir; faturadan ya da satıştan açılırsa kendiliğinden seçili gelir.
+
+- Seçilirse tahsilat o faturanın ya da işin borcunu kapatır.
+- Henüz faturalanmamış bir satış ya da servis işi seçilirse ön ödeme olur; fatura kesilince ona sayılır.
+- Seçilmezse en eski borçtan düşülür.
+- Çek ya da senet aldıysanız aynı ekrandaki bağlantıdan çek girişine geçin; çek de aynı faturaya ya da işe bağlanır. Çek karşılıksız çıkarsa o borç yeniden açılır.
+
+Tahsilat ödeme yöntemine bağlı kasaya ya da bankaya işlenir. Faturasız tamamlanan satış da müşteriye borç yazar; tahsilatı girilince kapanır.
 
 ### 3.8 Bakım ve kopya başı sözleşmeleri
 

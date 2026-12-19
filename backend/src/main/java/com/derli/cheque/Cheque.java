@@ -58,5 +58,8 @@ public class Cheque extends BaseEntity {
     @Enumerated(EnumType.STRING)
     private Status status = Status.PORTFOLIO;
     private String endorsedTo;
+    /** Çekin karşılığı olan belge: INVOICE, SALE ya da TICKET; isteğe bağlı. */
+    private String linkKind;
+    private Long linkId;
     private String note;
 }

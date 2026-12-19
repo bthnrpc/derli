@@ -48,7 +48,7 @@ export const T: Record<string, string> = {
   NONE: 'Ücretli', WARRANTY: 'Garanti', CONTRACT: 'Sözleşme', SALE: 'Satış', SERVICE: 'Servis',
   FREE: 'Ücretsiz', PAYMENT: 'Tahsilat',
   PURCHASE: 'Alış', RETURN: 'İade', COUNT: 'Sayım', TRANSFER: 'Şube transferi',
-  INVOICE: 'Fatura', INVOICE_CANCEL: 'Fatura iptali',
+  INVOICE: 'Fatura', INVOICE_CANCEL: 'Fatura iptali', SALE_CANCEL: 'Faturasız satış geri alındı',
   CHEQUE: 'Çek', NOTE: 'Senet', CHEQUE_RETURN: 'Çek/senet iadesi',
   ADMIN: 'Yönetici', OFFICE: 'Ofis', TECHNICIAN: 'Teknisyen', MEMBER: 'Çalışan',
 };

@@ -11,7 +11,7 @@ export interface Sale {
   net: number; vat: number; total: number; invoiceId: number | null; invoiceNo: string | null; invoiceStatus: string | null; createdBy: string; branchId: number;
 }
 interface SaleLine { id: number; productId: number | null; description: string; qty: number; unit: string; unitPrice: number; vatRate: number; net: number }
-interface Detail { sale: Sale; lines: SaleLine[] }
+interface Detail { sale: Sale; lines: SaleLine[]; openAmount: number }
 
 const invoiced = (s: Sale) => s.invoiceId != null && s.invoiceStatus !== 'CANCELLED';
 /** Durum: teklif, fatura bekliyor, faturalandı, tamamlandı (fatura kesilmeyecek), iptal. */
@@ -121,10 +121,10 @@ export function SalePage() {
       {s.status === 'CONFIRMED' && !invoiced(s) && <ConfirmButton className="btn small" label="Faturasız tamamla" confirm="Tamamla" question="Bu satışa fatura kesilmeyecek ve fatura bekleyenler listesinden çıkacak. Stok ve müşteri hesabı değişmez." onConfirm={() => send.mutate({ path: `/sales/${s.id}/done` })} disabled={send.isPending} />}
       {s.status === 'DONE' && <button className="btn small" disabled={send.isPending} onClick={() => send.mutate({ path: `/sales/${s.id}/reopen` })}>Yeniden aç</button>}
       {invoiced(s) && <Link className="btn small" to={`/faturalar/${s.invoiceId}`}>Faturayı aç</Link>}
-      {s.status !== 'QUOTE' && s.status !== 'CANCELLED' && <Link className="btn small" to={`/musteriler/${s.customerId}?s=tahsilat&is=${encodeURIComponent(s.invoiceNo ?? s.no)}&tutar=${s.total}`}>Tahsilat gir</Link>}
+      {s.status !== 'QUOTE' && s.status !== 'CANCELLED' && <Link className="btn small" to={`/musteriler/${s.customerId}?s=tahsilat&${invoiced(s) ? `belge=INVOICE:${s.invoiceId}` : `belge=SALE:${s.id}&tutar=${s.status === 'DONE' ? d.openAmount : s.total}`}`}>Tahsilat gir</Link>}
     </>}>
       <div className="stats"><Stat label="Toplam" value={money(s.total)} hint={`KDV ${money(s.vat)}`} /><Stat label="Tarih" value={day(s.orderDate)} hint={s.validUntil ? `${day(s.validUntil)} tarihine kadar geçerli` : undefined} />
-        <Stat label="Stok" value={s.movedStock ? 'Düşüldü' : 'Düşülmedi'} hint={s.status === 'QUOTE' ? 'Onaylanınca düşer' : undefined} /><Stat label="Fatura" value={invoiced(s) ? s.invoiceNo ?? 'Taslak' : 'Yok'} hint={invoiced(s) ? undefined : s.status === 'CONFIRMED' ? 'Henüz oluşturulmadı' : s.status === 'DONE' ? 'Kesilmeyecek' : undefined} /></div>
+        <Stat label="Stok" value={s.movedStock ? 'Düşüldü' : 'Düşülmedi'} hint={s.status === 'QUOTE' ? 'Onaylanınca düşer' : undefined} /><Stat label="Fatura" value={invoiced(s) ? s.invoiceNo ?? 'Taslak' : 'Yok'} hint={invoiced(s) ? undefined : s.status === 'CONFIRMED' ? 'Henüz oluşturulmadı' : s.status === 'DONE' ? `Kesilmeyecek, kalan borç ${money(d.openAmount)}` : undefined} /></div>
       <div className="grid main">
         <Table rows={d.lines} rowKey={(l) => l.id} empty=""
           columns={[{ head: 'Kalem', cell: (l) => l.description }, { head: 'Miktar', num: true, cell: (l) => `${num(l.qty)} ${l.unit}` }, { head: 'Birim fiyat', num: true, cell: (l) => money(l.unitPrice) }, { head: 'KDV', num: true, cell: (l) => `%${l.vatRate}` }, { head: 'Tutar', num: true, cell: (l) => money(l.net) }]}
