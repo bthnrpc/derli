@@ -28,7 +28,7 @@ export function Signup({ info, onBack }: { info: SignupInfo; onBack: () => void 
   };
   if (done) return (
     <main className="login"><div className="login-box">
-      <p className="brand">derli</p>
+      <p className="brand">derlip</p>
       <h1>Firmanız hazır</h1>
       <p className="muted">Bundan sonra programa aşağıdaki adresten gireceksiniz. Adresi kaydedin; kullanıcı adınız ve şifreniz az önce yazdıklarınızdır.</p>
       <a className="btn primary" href={done}>{done.replace(/^https?:\/\//, '')}</a>
@@ -37,7 +37,7 @@ export function Signup({ info, onBack }: { info: SignupInfo; onBack: () => void 
   return (
     <main className="login">
       <form onSubmit={submit}>
-        <p className="brand">derli</p>
+        <p className="brand">derlip</p>
         <p className="muted">Yeni firma kaydı. Firmanızın verisi kendi ayrı veritabanında durur.</p>
         <div className="field"><label htmlFor="k-firma">Firma adı</label><input id="k-firma" value={v.company} onChange={set('company')} maxLength={200} required /></div>
         <div className="field"><label htmlFor="k-adres">Adresiniz</label><input id="k-adres" value={v.slug} onChange={(e) => { setTouched(true); setV({ ...v, slug: slugOf(e.target.value) || e.target.value.toLowerCase() }); }} pattern="[a-z][a-z0-9-]{2,39}" autoCapitalize="none" required />

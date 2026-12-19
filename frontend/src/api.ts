@@ -87,7 +87,7 @@ export interface TicketRow {
   technicianId: number | null; technicianName: string | null; coverage: 'NONE' | 'WARRANTY' | 'CONTRACT';
   openedAt: string; completedAt: string | null; invoiced: boolean; toInvoice: boolean;
   place: Place; custody: 'CUSTOMER' | 'WORKSHOP' | 'EXTERNAL' | 'DELIVERED'; itemName: string | null; promisedOn: string | null; receivedAt: string | null;
-  quoteStatus: 'NONE' | 'WAITING' | 'APPROVED' | 'REJECTED'; shelf: string | null; stageId: number | null;
+  quoteStatus: 'NONE' | 'WAITING' | 'APPROVED' | 'REJECTED'; shelf: string | null; stageId: number | null; faultGroupId: number | null;
 }
 export interface TicketDetail {
   ticket: TicketRow; customerPhone: string | null; customerAddress: string | null; deviceLocation: string | null;
@@ -159,7 +159,7 @@ export interface Given {
   date: string; source: 'SALE' | 'SERVICE' | 'CONTRACT' | 'FREE'; document: string; invoiceId: number | null; ticketId: number | null;
   name: string; qty: number; unit: string; amount: number;
 }
-export type DefinitionKind = 'PRODUCT_TYPE' | 'UNIT' | 'TICKET_TYPE' | 'PAYMENT_METHOD' | 'CUSTOMER_GROUP' | 'TASK_TYPE' | 'EXPENSE_TYPE' | 'LEAVE_TYPE' | 'DOCUMENT_TYPE' | 'EMPLOYMENT_TYPE' | 'CONTRACT_TYPE' | 'WORKSHOP_STAGE';
+export type DefinitionKind = 'PRODUCT_TYPE' | 'UNIT' | 'TICKET_TYPE' | 'PAYMENT_METHOD' | 'CUSTOMER_GROUP' | 'TASK_TYPE' | 'EXPENSE_TYPE' | 'LEAVE_TYPE' | 'DOCUMENT_TYPE' | 'EMPLOYMENT_TYPE' | 'CONTRACT_TYPE' | 'WORKSHOP_STAGE' | 'FAULT_GROUP';
 export interface Definition { id: number; kind: DefinitionKind; name: string; behavior: string | null; sort: number; active: boolean; used: boolean }
 export interface Settings {
   companyName: string; hourlyRate: number; laborVatRate: number; lowStockDefault: number; maintenanceNoticeDays: number; chequeNoticeDays: number; paymentDays: number;

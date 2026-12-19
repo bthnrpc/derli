@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 @Transactional
 public class Definitions {
-    public enum Kind { PRODUCT_TYPE, UNIT, TICKET_TYPE, PAYMENT_METHOD, CUSTOMER_GROUP, TASK_TYPE, EXPENSE_TYPE, LEAVE_TYPE, DOCUMENT_TYPE, EMPLOYMENT_TYPE, CONTRACT_TYPE, WORKSHOP_STAGE }
+    public enum Kind { PRODUCT_TYPE, UNIT, TICKET_TYPE, PAYMENT_METHOD, CUSTOMER_GROUP, TASK_TYPE, EXPENSE_TYPE, LEAVE_TYPE, DOCUMENT_TYPE, EMPLOYMENT_TYPE, CONTRACT_TYPE, WORKSHOP_STAGE, FAULT_GROUP }
 
     private final JdbcClient jdbc;
 
@@ -42,6 +42,7 @@ public class Definitions {
                     when 'CUSTOMER_GROUP' then exists (select 1 from customer x where x.group_id = d.id)
                     when 'CONTRACT_TYPE' then exists (select 1 from contract x where x.type_id = d.id)
                     when 'WORKSHOP_STAGE' then exists (select 1 from ticket x where x.stage_id = d.id)
+                    when 'FAULT_GROUP' then exists (select 1 from ticket x where x.fault_group_id = d.id) or exists (select 1 from kb_article x where x.fault_group_id = d.id)
                     else false end as used
                 from definition d order by d.kind, d.sort, d.id
                 """).query(Definition.class).list();

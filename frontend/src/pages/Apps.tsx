@@ -108,7 +108,7 @@ export function Apps({ me }: { me: Me }) {
             </section>
           ))}
           {!shown.length && <div className="card hint">Aramaya uyan kayıt yok.</div>}
-          <p className="muted">Açık olmayan bir uygulamayı ya da sektör paketini eklemek için Derli ile görüşün. "Yakında" yazanlar henüz hazır değildir.</p>
+          <p className="muted">Açık olmayan bir uygulamayı ya da sektör paketini eklemek için Derlip ile görüşün. "Yakında" yazanlar henüz hazır değildir.</p>
         </div>
       </div>
     </Page>

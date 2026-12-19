@@ -24,6 +24,7 @@ import { Finance } from './pages/Finance';
 import { Organization } from './pages/staff/Organization';
 import { Receipt } from './pages/Workshop';
 import { Signature } from './pages/Signature';
+import { ArticleForm, ArticlePage, Knowledge } from './pages/Knowledge';
 import { TemplatePage, Templates } from './pages/work/Templates';
 import { MyTime, NewStaff, Staff, StaffPage } from './pages/staff/Staff';
 import { NewProject, Projects } from './pages/work/Projects';
@@ -70,7 +71,7 @@ function Shell({ user }: { user: Me }) {
     <div className="shell" data-readonly={current?.area && user.access[current.area] === 'READ' ? '' : undefined} style={{ '--accent': current?.color ?? '#0f6a88' } as CSSProperties}>
       <header className="bar">
         <AppMenu modules={modules} />
-        {current ? <Link to={current.path} className="bar-module"><ModuleIcon m={current} size={30} />{current.name}</Link> : <Link to="/" className="brand">derli</Link>}
+        {current ? <Link to={current.path} className="bar-module"><ModuleIcon m={current} size={30} />{current.name}</Link> : <Link to="/" className="brand">derlip</Link>}
         <nav aria-label="Modül menüsü">{current && current.links.length > 1 && current.links.map(([to, label, sub]) => <NavItem key={to} to={to} label={label} sub={sub} />)}</nav>
         <button className="bar-search" aria-expanded={panel === 'ara'} onClick={() => setPanel(panel === 'ara' ? null : 'ara')}><Icon d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4" /><span>Ara</span></button>
         <BranchLabel onClick={() => setPanel(panel === 'hesap' ? null : 'hesap')} />
@@ -88,7 +89,7 @@ function Shell({ user }: { user: Me }) {
       {/* Telefonda üst çubuk; menü soldan açılır, modülün sayfaları ve alt sayfaları içindedir */}
       <header className="mbar">
         <button className="icon-btn" aria-label="Menü" aria-expanded={drawer} onClick={() => setDrawer(true)}><Icon d="M4 6h16M4 12h16M4 18h16" /></button>
-        {current ? <Link to={current.path} className="bar-module"><ModuleIcon m={current} size={26} />{current.name}</Link> : <Link to="/" className="brand">derli</Link>}
+        {current ? <Link to={current.path} className="bar-module"><ModuleIcon m={current} size={26} />{current.name}</Link> : <Link to="/" className="brand">derlip</Link>}
         <span className="mbar-right">
           <BranchLabel onClick={() => setPanel('hesap')} />
           <button className="icon-btn" aria-label="Ara" aria-expanded={panel === 'ara'} onClick={() => setPanel('ara')}><Icon d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4" /></button>
@@ -99,7 +100,7 @@ function Shell({ user }: { user: Me }) {
       {drawer && (
         <div className="drawer-back" onPointerDown={(e) => { if (e.target === e.currentTarget) setDrawer(false); }}>
           <nav className="drawer" aria-label="Menü" onClick={(e) => { if ((e.target as HTMLElement).closest('a')) setDrawer(false); }}>
-            <header><Link to="/" className="brand">derli</Link><button className="icon-btn" aria-label="Kapat" onClick={() => setDrawer(false)}><Icon d="M6 6l12 12M18 6L6 18" /></button></header>
+            <header><Link to="/" className="brand">derlip</Link><button className="icon-btn" aria-label="Kapat" onClick={() => setDrawer(false)}><Icon d="M6 6l12 12M18 6L6 18" /></button></header>
             <div className="drawer-body">
               <NavLink to="/" end className="drawer-link"><Icon d="M4 11l8-7 8 7v9h-5v-6H9v6H4z" />Ana ekran</NavLink>
               {current && current.links.length > 0 && (
@@ -129,6 +130,10 @@ function Shell({ user }: { user: Me }) {
             <Route path="/servis/:id/fis" element={<Receipt />} />
             <Route path="/servis/:id/imza" element={<Signature />} />
             <Route path="/atolye" element={<Workshop />} />
+            <Route path="/bilgi" element={<Knowledge />} />
+            <Route path="/bilgi/yeni" element={<ArticleForm />} />
+            <Route path="/bilgi/:id" element={<ArticlePage me={user} />} />
+            <Route path="/bilgi/:id/duzenle" element={<ArticleForm />} />
           </>
         )}
         {office && (
@@ -288,7 +293,7 @@ function Login() {
   return (
     <main className="login">
       <form onSubmit={submit}>
-        <p className="brand">derli</p>
+        <p className="brand">derlip</p>
         <p className="muted">Hesabınızla giriş yapın</p>
         <div className="field"><label htmlFor="u">Kullanıcı adı</label><input id="u" name="username" autoComplete="username" autoCapitalize="none" required /></div>
         <div className="field"><label htmlFor="p">Şifre</label><input id="p" name="password" type="password" autoComplete="current-password" required /></div>

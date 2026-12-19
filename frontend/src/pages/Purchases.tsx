@@ -6,6 +6,7 @@ import { Chart, monthLabel, seriesColor } from '../charts';
 import { day, fold, money, num, parseNumber, today } from '../format';
 import { Card, ConfirmButton, Facts, type FieldSpec, FormPage, Loaded, Page, Picker, Row, Search, Stat, Table, usePeriod, useSub } from '../ui';
 import { Files } from './Collab';
+import { RecordPanel } from './Collab';
 
 interface Supplier { id: number; title: string; taxNo: string | null; taxOffice: string | null; phone: string | null; email: string | null; city: string | null; address: string | null; note: string | null; paymentDays: number; accountingCode: string | null; active: boolean; balance: number; overdue: number }
 interface Purchase { id: number; no: string; supplierId: number; supplierTitle: string; status: 'POSTED' | 'CANCELLED'; docDate: string; dueDate: string; net: number; vat: number; total: number; openAmount: number; note: string | null; createdBy: string }
@@ -106,7 +107,7 @@ export function PurchasePage({ me }: { me: Me }) {
       <div className="grid main">
         <div className="stack"><Table rows={lines} rowKey={(l) => l.id} empty="" columns={[{ head: 'Kalem', cell: (l) => <>{l.description} {!l.productId && <span className="badge gray">Gider</span>}</> }, { head: 'Miktar', num: true, cell: (l) => `${num(l.qty)} ${l.unit}` }, { head: 'Birim fiyat', num: true, cell: (l) => `${num(l.unitPrice)} ₺` }, { head: 'KDV', num: true, cell: (l) => `%${l.vatRate}` }, { head: 'Tutar', num: true, cell: (l) => money(l.net) }]}
           phone={(l) => ({ title: l.description, sub: `${num(l.qty)} ${l.unit} × ${num(l.unitPrice)} ₺, KDV %${l.vatRate}`, right: money(l.net) })} /><Files entity="PURCHASE" id={p.id} me={me} /></div>
-        <div className="stack"><Card title="Toplam"><dl className="facts total"><div><dt>Ara toplam</dt><dd>{money(p.net)}</dd></div><div><dt>KDV</dt><dd>{money(p.vat)}</dd></div><div><dt>Toplam</dt><dd>{money(p.total)}</dd></div></dl></Card>
+        <div className="stack"><RecordPanelAfter id={p.id} /><Card title="Toplam"><dl className="facts total"><div><dt>Ara toplam</dt><dd>{money(p.net)}</dd></div><div><dt>KDV</dt><dd>{money(p.vat)}</dd></div><div><dt>Toplam</dt><dd>{money(p.total)}</dd></div></dl></Card>
           <Card title="Bilgiler"><Row to={`/tedarikciler/${p.supplierId}`} title={p.supplierTitle} sub="Tedarikçi kartını aç" right="›" /><Facts items={[['Tarih', day(p.docDate)], ['Vade', day(p.dueDate)], ['Kalan', money(p.openAmount)], ['Giren', p.createdBy], ['Not', p.note]]} /></Card>
           {p.status === 'POSTED' && <ConfirmButton className="btn danger" label="Alışı iptal et" confirm="İptal et" question="Gelen ürünler stoktan, tutar tedarikçi borcundan düşülecek." onConfirm={() => send.mutate({ path: `/purchases/${p.id}/cancel` })} />}</div>
       </div>
@@ -163,3 +164,6 @@ export function SupplierPage() {
     </Page>
   );
 }
+
+/** Alışın geçmişi ve notları. */
+const RecordPanelAfter = ({ id }: { id: number }) => <RecordPanel entity="PURCHASE" id={id} />;

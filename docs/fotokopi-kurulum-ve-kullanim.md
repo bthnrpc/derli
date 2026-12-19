@@ -1,4 +1,4 @@
-# Derli: kurulum ve kullanım kılavuzu
+# Derlip: kurulum ve kullanım kılavuzu
 
 Fotokopi, yazıcı satışı ve teknik servis yapan firma için hazırlanmıştır. İki bölümdür: kurulumu yapan kişi için **Kurulum**, firmada programı kullananlar için **Kullanım**.
 
@@ -29,7 +29,7 @@ Paket boş gelir: içinde örnek müşteri, ürün ya da kayıt yoktur. İlk ça
 
 ### 1.3 Adımlar
 
-1. Klasörü kalıcı bir yere kopyalayın, örneğin `C:\Derli`. Masaüstünde ya da İndirilenler'de bırakmayın.
+1. Klasörü kalıcı bir yere kopyalayın, örneğin `C:\Derlip`. Masaüstünde ya da İndirilenler'de bırakmayın.
 2. `ayarlar.bat` dosyasına sağ tıklayıp **Düzenle** deyin. `DERLI_DB_PASSWORD=BURAYA-SIFRE-YAZIN` satırındaki yazıyı kendi belirlediğiniz bir şifreyle değiştirin: en az 12 harf ve rakam, boşluk ve özel işaret olmasın. Kaydedin. **Bu şifreyi ilk çalıştırmadan sonra değiştirmeyin.**
 3. Docker Desktop'ı açın, alttaki simge yeşil olana kadar bekleyin.
 4. `baslat.bat` dosyasına çift tıklayın. İlk seferde veritabanı indirileceği için birkaç dakika sürebilir. Açılan siyah pencere **kapatılmamalı**: pencere açık kaldığı sürece program çalışır.
@@ -203,3 +203,14 @@ Bu sürümde aşağıdakiler **gerçek ortamda henüz denenmedi**. Firmada ilk h
 | Giriş yapılamıyor | Kullanıcı adı ve şifre büyük-küçük harfe duyarlıdır. Yönetici şifresi unutulduysa kurulumu yapan kişiye başvurun |
 | Diğer bilgisayardan bağlanmıyor | 1.5'teki adresi ve güvenlik duvarı iznini kontrol edin |
 | E-posta gitmiyor | Ayarlar → E-posta'da sunucu adresini, kapıyı ve şifreyi kontrol edin; Gmail ve Outlook uygulama şifresi ister |
+
+## Bilgi defteri (arıza çözümleri)
+
+Teknik servis menüsünde **Bilgi defteri** vardır. Amaç: bir arıza bir kez çözülünce çözümü yazılı kalsın, aynı arıza yine gelince kim bakarsa baksın bulsun.
+
+1. Servis kaydının sayfasında **Arıza ve çözüm** kutusundan arıza grubunu seçin (Kağıt sıkışması, Baskı kalitesi gibi). Grupları **Ayarlar > Teknik servis > Arıza grupları**ndan kendinize göre değiştirebilirsiniz.
+2. Aynı kutuda, deftere daha önce yazılmış benzer çözümler ve aynı model cihazın eski kayıtlarında yazılan çözümler görünür. İşe yarayanın yanındaki **İşe yaradı** düğmesine basın; çözüm o kayda bağlanır.
+3. Kaydı tamamlarken yapılan işi yazdıysanız kutuda **Çözümü deftere yaz** düğmesi çıkar. Basınca şikâyet ve yapılan iş hazır gelir; düzeltip kaydedin.
+4. **Bilgi defteri** listesinde her çözümün kaç işte kullanıldığı görünür; arıza grubuna ve cihaz modeline göre süzebilir, içinde arama yapabilirsiniz.
+
+Teknisyenler de çözüm yazabilir ve düzenleyebilir; silmeyi yalnızca ofis yapar.

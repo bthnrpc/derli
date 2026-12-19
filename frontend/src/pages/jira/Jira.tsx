@@ -22,8 +22,8 @@ const TONE = { TODO: 'gray', DOING: 'blue', DONE: 'green' } as const;
 const StatusBadge = ({ i }: { i: Issue }) => <span className={`badge ${TONE[i.category]}`}>{i.status}</span>;
 
 /**
- * Jira modülü: Derli'nin kendi projelerinden ayrıdır, doğrudan Jira üzerinde çalışır. Burada yapılan her değişiklik Jira'ya yazılır,
- * Derli'ye kayıt düşmez. Proje ancak "Derli'ye aktar" denirse Derli'ye taşınır ve oradan sürer.
+ * Jira modülü: Derlip'in kendi projelerinden ayrıdır, doğrudan Jira üzerinde çalışır. Burada yapılan her değişiklik Jira'ya yazılır,
+ * Derlip'e kayıt düşmez. Proje ancak "Derlip'e aktar" denirse Derlip'e taşınır ve oradan sürer.
  */
 export function JiraHome() {
   const settings = useGet<Settings>('/jira/settings');
@@ -37,7 +37,7 @@ export function JiraHome() {
       <FilterBox q={q} onQ={setQ} placeholder="Proje adı ya da anahtar ara" />
       <Loaded q={roots}>{() => <Table rows={rows} rowKey={(r) => r.key} to={(r) => `/jira/p/${r.key}`} empty="Proje bulunamadı. Bağlantı ekranından proje sayılan iş tipini kontrol edin."
         columns={[{ head: 'Anahtar', cell: (r) => r.key, text: (r) => r.key, sort: (r) => r.key }, { head: 'Proje', cell: (r) => r.title, text: (r) => r.title, sort: (r) => r.title }, { head: 'Durum', cell: (r) => r.status, text: (r) => r.status, sort: (r) => r.status },
-          { head: 'Derli', cell: (r) => (r.imported ? <span className="badge green">Aktarıldı</span> : ''), text: (r) => (r.imported ? 'Aktarıldı' : '') }]}
+          { head: 'Derlip', cell: (r) => (r.imported ? <span className="badge green">Aktarıldı</span> : ''), text: (r) => (r.imported ? 'Aktarıldı' : '') }]}
         phone={(r) => ({ title: r.title, sub: `${r.key}, ${r.status}`, right: r.imported ? <span className="badge green">Aktarıldı</span> : undefined })} />}</Loaded>
     </Page>
   );
@@ -72,7 +72,7 @@ export function JiraBoard() {
     <Page title={b.title} sub={`${b.key}, ${b.status}`} back="/jira" views={{ value: view, onChange: (v: string) => setParams({ g: v }, { replace: true }), options: [['liste', 'İşler'], ['ozet', 'Özet']] }}
       action={<>
         <a className="btn small quiet" href={`${b.site}/browse/${b.key}`} target="_blank" rel="noreferrer">Jira'da aç</a>
-        <ConfirmButton className="btn small" label={b.imported ? 'Derli\'de güncelle' : 'Derli\'ye aktar'} confirm="Aktar" question={`"${b.title}" projesi işleri, yorumları ve ekleriyle Derli'ye ${b.imported ? 'yeniden aktarılıp güncellensin' : 'aktarılsın'} mi? Jira'daki kayıtlar değişmez.`} onConfirm={toDerli} disabled={move.isPending} />
+        <ConfirmButton className="btn small" label={b.imported ? 'Derlip\'te güncelle' : 'Derlip\'e aktar'} confirm="Aktar" question={`"${b.title}" projesi işleri, yorumları ve ekleriyle Derlip'e ${b.imported ? 'yeniden aktarılıp güncellensin' : 'aktarılsın'} mi? Jira'daki kayıtlar değişmez.`} onConfirm={toDerli} disabled={move.isPending} />
         {b.key.includes('-') && <button className="btn small primary" onClick={() => open('yeni')}>Yeni iş</button>}
       </>}>
       {view === 'liste' && <FilterBox q={q} onQ={setQ} placeholder="İş, anahtar, kişi ara" groups={[
@@ -160,7 +160,7 @@ export function JiraSettings({ me }: { me: Me }) {
   const result = params.get('oauth');
   const save = (body: object) => send.mutate({ path: '/jira/settings', method: 'PUT', body }, { onSuccess: () => { setMap({}); client.invalidateQueries(); } });
   return (
-    <Page title="Jira bağlantısı" sub="Jira modülü Derli'nin kendi projelerinden ayrıdır; buradaki işler Jira'da durur. İsterseniz bir projeyi sonradan Derli'ye aktarırsınız." narrow>
+    <Page title="Jira bağlantısı" sub="Jira modülü Derlip'in kendi projelerinden ayrıdır; buradaki işler Jira'da durur. İsterseniz bir projeyi sonradan Derlip'e aktarırsınız." narrow>
       {result === 'tamam' && <p className="notice">Jira bağlandı.</p>}
       {result && result !== 'tamam' && <p className="form-error" role="alert">{result === 'site' ? 'Atlassian bu hesap için erişilebilir bir Jira sitesi döndürmedi.' : 'Jira onayı tamamlanamadı. Yeniden deneyin.'}</p>}
       <Card title="Bağlantı" sub={s.connected ? `${s.site} adresine ${s.mode === 'OAUTH' ? 'Atlassian onayıyla (OAuth 2.0)' : `API anahtarıyla (${s.email})`} bağlı` : 'Bağlı değil'}>

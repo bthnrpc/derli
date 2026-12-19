@@ -7,6 +7,7 @@ import { day, fold, num, today } from '../format';
 import { Card, Facts, type FieldSpec, FormPage, Loaded, Page, Row, Stat, Table, useSub } from '../ui';
 import { ExtraCard } from './Extra';
 import { TicketTable } from './Tickets';
+import { RecordPanel } from './Collab';
 
 const warranty = (d: Device) => !!d.warrantyUntil && d.warrantyUntil >= today();
 
@@ -89,6 +90,7 @@ export function DevicePage({ me }: { me: Me }) {
         <div className="stack">
           <Card title="Bilgiler"><Row to={`/musteriler/${d.customerId}`} title={d.customerTitle} sub="Müşteri kartını aç" /><Facts items={[['Yeri', d.location], ['Garanti bitişi', day(d.warrantyUntil)], ['Baskı', d.color ? 'Renkli' : 'Siyah/beyaz']]} /></Card>
           <ExtraCard entity="DEVICE" id={d.id} />
+          <RecordPanel entity="DEVICE" id={d.id} />
           <Card title="Sayaç okumaları">{r.length ? r.slice(0, 12).map((x) => <Row key={x.id} title={day(x.readOn)} sub={x.createdBy} right={<>{num(x.bw)}{d.color && <small>Renkli {num(x.color)}</small>}</>} />) : <p className="muted">Okuma yok.</p>}</Card>
         </div>
       </div>

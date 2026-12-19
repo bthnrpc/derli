@@ -55,7 +55,7 @@ public class TicketController {
                             Ticket.Type type, Long typeId, Ticket.Priority priority, Ticket.Status status, String complaint,
                             Long technicianId, String technicianName, Ticket.Coverage coverage, Instant openedAt,
                             Instant completedAt, boolean invoiced, boolean toInvoice, Ticket.Place place, Ticket.Custody custody,
-                            String itemName, LocalDate promisedOn, Instant receivedAt, Ticket.Quote quoteStatus, String shelf, Long branchId, Long stageId) {
+                            String itemName, LocalDate promisedOn, Instant receivedAt, Ticket.Quote quoteStatus, String shelf, Long branchId, Long stageId, Long faultGroupId) {
         static TicketRow of(Ticket t) {
             return of(t, false);
         }
@@ -67,7 +67,7 @@ public class TicketController {
                     d == null ? null : d.getId(), d == null ? null : d.label(), t.getType(), t.getTypeId(), t.getPriority(), t.getStatus(),
                     t.getComplaint(), u == null ? null : u.getId(), u == null ? null : u.getFullName(), t.getCoverage(),
                     t.getOpenedAt(), t.getCompletedAt(), t.getInvoice() != null, toInvoice,
-                    t.getPlace(), t.getCustody(), t.getItemName(), t.getPromisedOn(), t.getReceivedAt(), t.getQuoteStatus(), t.getShelf(), t.getBranchId(), t.getStageId());
+                    t.getPlace(), t.getCustody(), t.getItemName(), t.getPromisedOn(), t.getReceivedAt(), t.getQuoteStatus(), t.getShelf(), t.getBranchId(), t.getStageId(), t.getFaultGroupId());
         }
     }
     public record PartDto(Long id, String name, BigDecimal qty, String unit, BigDecimal unitPrice, BigDecimal net) {}
@@ -144,6 +144,13 @@ public class TicketController {
     @PutMapping("/{id}/technician")
     void assign(@PathVariable Long id, @RequestBody AssignInput in) {
         service.assign(id, in.technicianId());
+    }
+
+    public record FaultInput(Long groupId) {}
+
+    @PutMapping("/{id}/fault")
+    void fault(@PathVariable Long id, @RequestBody FaultInput in) {
+        service.setFaultGroup(id, in.groupId());
     }
 
     public record StageInput(Long stageId) {}

@@ -12,7 +12,7 @@ export const MODULES: (Module & { needs?: string; office?: boolean; staff?: bool
   {
     key: 'servis', area: 'servis', needs: 'servis', sector: true, name: 'Teknik servis', path: '/servis', color: '#c94f22', desc: 'Yerinde ve atölyede onarım, bakım',
     icon: 'M14.500 5.500a4 4 0 0 0 4.800 4.800L21 8.600A6 6 0 0 1 13.300 16L7 22l-5-5 6.300-6.300A6 6 0 0 1 15.800 3z',
-    links: [['/servis', 'Kayıtlar', [['/servis', 'Kayıt listesi'], ['/servis/yeni', 'Yeni servis kaydı']]], ['/atolye', 'Atölye'], ['/cihazlar', 'Cihazlar', [['/cihazlar', 'Cihaz listesi'], ['/cihazlar/yeni', 'Yeni cihaz']]], ['/sozlesmeler', 'Sözleşmeler', [['/sozlesmeler', 'Sözleşme listesi'], ['/sozlesmeler/yeni', 'Yeni sözleşme']]], ['/ayarlar/servis', 'Ayarlar']],
+    links: [['/servis', 'Kayıtlar', [['/servis', 'Kayıt listesi'], ['/servis/yeni', 'Yeni servis kaydı']]], ['/atolye', 'Atölye'], ['/bilgi', 'Bilgi defteri', [['/bilgi', 'Çözüm listesi'], ['/bilgi/yeni', 'Yeni çözüm']]], ['/cihazlar', 'Cihazlar', [['/cihazlar', 'Cihaz listesi'], ['/cihazlar/yeni', 'Yeni cihaz']]], ['/sozlesmeler', 'Sözleşmeler', [['/sozlesmeler', 'Sözleşme listesi'], ['/sozlesmeler/yeni', 'Yeni sözleşme']]], ['/ayarlar/servis', 'Ayarlar']],
     status: (d) => (d.urgent ? { text: `${d.urgent} acil iş`, alert: true } : d.toDeliver ? { text: `${d.toDeliver} cihaz teslime hazır` } : { text: d.open ? `${d.open} açık iş` : 'Açık iş yok' }),
   },
   {
@@ -72,7 +72,7 @@ export const MODULES: (Module & { needs?: string; office?: boolean; staff?: bool
 export const modulesFor = (me: Me): Module[] =>
   MODULES.filter((m) => (!m.area || can(me, m.area)) && (!m.needs || me.modules.includes(m.needs)) && (!m.office || isOffice(me)) && (!m.staff || !isOffice(me))).map((m) => ({
     ...m,
-    links: m.links.filter(([p]) => isOffice(me) || ['/servis', '/atolye', '/projeler', '/islerim', '/mesaim'].includes(p)).map(([p, l, sub]): NavDef => [p, l, sub?.filter(([x]) => (!m.area || canWrite(me, m.area) || !/\/(yeni|jira|teklif)$/.test(x)) && (isOffice(me) || ['/servis', '/servis/yeni', '/islerim', '/isler/yeni'].includes(x)))]).filter(([p]) => (p !== '/sozlesmeler' || me.modules.includes('satis')) && (!['/mesaim', '/ayarlar/personel'].includes(p) || me.modules.includes('personel'))),
+    links: m.links.filter(([p]) => isOffice(me) || ['/servis', '/atolye', '/bilgi', '/projeler', '/islerim', '/mesaim'].includes(p)).map(([p, l, sub]): NavDef => [p, l, sub?.filter(([x]) => (!m.area || canWrite(me, m.area) || !/\/(yeni|jira|teklif)$/.test(x)) && (isOffice(me) || ['/servis', '/servis/yeni', '/bilgi', '/bilgi/yeni', '/islerim', '/isler/yeni'].includes(x)))]).filter(([p]) => (p !== '/sozlesmeler' || me.modules.includes('satis')) && (!['/mesaim', '/ayarlar/personel'].includes(p) || me.modules.includes('personel'))),
   }));
 
 export const ModuleIcon = ({ m, size = 52 }: { m: Module; size?: number }) => (

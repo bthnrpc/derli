@@ -181,7 +181,7 @@ public class MikroController {
         m.put("cha_evrakno_seri", "DRL");
         m.put("cha_kod", h.code());
         m.put("cha_vade", 0);
-        m.put("cha_aciklama", "Derli " + h.no());
+        m.put("cha_aciklama", "Derlip " + h.no());
         m.put("detay", rows);
         return m;
     }

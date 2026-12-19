@@ -10,6 +10,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { type DeviceOption, type Me, type Option, type ProductOption, type Settings, type TicketDetail, type TicketRow, type TicketStatus, useDefs, useGet, useSend } from '../api';
 import { day, duration, fold, L, money, moment, num, T, today } from '../format';
 import { Badge, Card, type Column, ConfirmButton, FormPage, Loaded, Page, Picker, Row, Search, Table, Tabs, usePeriod, useSub } from '../ui';
+import { TicketKnowledge } from './Knowledge';
 
 export const isOpen = (t: TicketRow) => t.status !== 'COMPLETED' && t.status !== 'CANCELLED';
 export const TicketItem = ({ t }: { t: TicketRow }) => (
@@ -43,14 +44,16 @@ export function Tickets({ me }: { me: Me }) {
   const base = (list.data ?? []).filter((t) => (!tech || String(t.technicianId ?? 0) === tech) && (!type || String(t.typeId) === type) && inPeriod(new Date(t.openedAt).toLocaleDateString('sv-SE'))
     && fold(`${t.no} ${t.customerTitle} ${t.deviceLabel ?? ''} ${t.itemName ?? ''} ${t.complaint} ${t.technicianName ?? ''}`).includes(key));
   const extra = useExtraList('TICKET', me.role === 'ADMIN' || me.role === 'OFFICE');
-  const rows = base.filter((t) => (filters.find(([k]) => k === current) ?? filters[0])[2](t, me) && extra.test(t.id));
+  const faults = useDefs('FAULT_GROUP');
+  const [fault, setFault] = useState('');
+  const rows = base.filter((t) => (filters.find(([k]) => k === current) ?? filters[0])[2](t, me) && extra.test(t.id) && (!fault || String(t.faultGroupId ?? 0) === fault));
   const techs = [...new Map((list.data ?? []).filter((t) => t.technicianId).map((t) => [t.technicianId, t.technicianName])).entries()];
   return (
     <Page title="Servis kayıtları" views={{ value: board ? 'pano' : 'liste', onChange: (v: string) => set('g', v), options: [['liste', 'Liste'], ['pano', 'Pano']] }} action={<Link className="btn primary small" to="/servis/yeni">Yeni kayıt</Link>}>
       <FilterBox q={q} onQ={setQ} placeholder="Müşteri, cihaz, seri no, arıza ara" groups={[!board && { label: 'Durum', value: current, onChange: (v: string) => set('f', v), base: 'ALL', options: filters.map(([k, l, f]): [string, string, number?] => [k, l, k === 'ALL' ? undefined : base.filter((t) => f(t, me)).length]) },
         me.role !== 'TECHNICIAN' && { label: 'Teknisyen', value: tech, onChange: setTech, options: [['', 'Tüm teknisyenler'], ...techs.map(([id, n]): [string, string] => [String(id), n!]), ['0', 'Atanmamış']] },
-        { label: 'Tür', value: type, onChange: setType, options: [['', 'Tüm türler'], ...types.all.map((d): [string, string] => [String(d.id), d.name])] }, period, ...extra.groups, !board && groupBy(by, setBy, [['tech', 'Teknisyene göre'], ['customer', 'Müşteriye göre'], ...extra.groupOptions])]}>{periodExtra}</FilterBox>
-      <Loaded q={list}>{() => (board ? <Board rows={base} /> : <TicketTable rows={rows} csv="servis-kayitlari" group={!by ? undefined : (t) => extra.groupOf(by, t.id) ?? (by === 'tech' ? t.technicianName ?? 'Atanmamış' : t.customerTitle)} />)}</Loaded>
+        { label: 'Tür', value: type, onChange: setType, options: [['', 'Tüm türler'], ...types.all.map((d): [string, string] => [String(d.id), d.name])] }, { label: 'Arıza grubu', value: fault, onChange: setFault, options: [['', 'Tüm arızalar'], ...faults.all.map((d): [string, string] => [String(d.id), d.name]), ['0', 'Grubu seçilmemiş']] }, period, ...extra.groups, !board && groupBy(by, setBy, [['tech', 'Teknisyene göre'], ['customer', 'Müşteriye göre'], ['fault', 'Arıza grubuna göre'], ...extra.groupOptions])]}>{periodExtra}</FilterBox>
+      <Loaded q={list}>{() => (board ? <Board rows={base} /> : <TicketTable rows={rows} csv="servis-kayitlari" group={!by ? undefined : (t) => extra.groupOf(by, t.id) ?? (by === 'tech' ? t.technicianName ?? 'Atanmamış' : by === 'fault' ? (t.faultGroupId ? faults.name(t.faultGroupId) : 'Grubu seçilmemiş') : t.customerTitle)} />)}</Loaded>
     </Page>
   );
 }
@@ -250,6 +253,7 @@ function Detail({ d, me }: { d: TicketDetail; me: Me }) {
             <Row title="Müşteriye yansıyacak" sub={`İşçilik ${d.laborCovered ? 'ücretsiz' : `${money(d.laborRate)}/saat`}, parça ${d.partsCovered ? 'ücretsiz' : 'ücretli'}. KDV hariç.`} right={<>{money(d.billableNet)}{office && !t.invoiced && t.status !== 'CANCELLED' && <button className="btn small" onClick={() => open('ucret')}>Düzenle</button>}</>} />
           </Card>
           <ExtraCard entity="TICKET" id={t.id} />
+          <TicketKnowledge ticketId={t.id} faultGroupId={t.faultGroupId} closed={closed} hasResolution={!!d.resolution} />
           <Files entity="TICKET" id={t.id} me={me} />
           <Card title="Geçmiş"><ol className="timeline">{d.events.map((e, i) => <li key={i}>{e.message}<small>{e.by}, {moment(e.at)}</small></li>)}</ol></Card>
           {!closed && <ConfirmButton className="btn danger" label="Kaydı iptal et" question="Servis kaydı iptal edilecek. İptal edilen kayıt yeniden açılamaz." confirm="İptal et" onConfirm={() => setStatus('CANCELLED')} />}

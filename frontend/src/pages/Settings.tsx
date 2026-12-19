@@ -12,7 +12,7 @@ import { ImportPage } from './Import';
 const SECTIONS: { key: string; name: string; desc: string; needs?: string; admin?: boolean; lists: DefinitionKind[]; fields: (keyof Settings)[] }[] = [
   { key: 'genel', name: 'Genel', desc: 'Firma bilgileri ve adres', lists: [], fields: ['companyName', 'taxNo', 'taxOffice', 'address', 'district', 'city', 'phone', 'email'] },
   { key: 'musteri', name: 'Müşteriler', desc: 'Varsayılan vade, gruplar, özel alanlar', lists: ['CUSTOMER_GROUP'], fields: ['paymentDays'] },
-  { key: 'servis', name: 'Teknik servis', desc: 'Saat ücreti, türler, atölye, özel alanlar', needs: 'servis', lists: ['TICKET_TYPE', 'WORKSHOP_STAGE', 'CONTRACT_TYPE'], fields: ['hourlyRate', 'laborVatRate', 'maintenanceNoticeDays', 'uncollectedDays', 'workshopTerms'] },
+  { key: 'servis', name: 'Teknik servis', desc: 'Saat ücreti, türler, atölye, özel alanlar', needs: 'servis', lists: ['TICKET_TYPE', 'FAULT_GROUP', 'WORKSHOP_STAGE', 'CONTRACT_TYPE'], fields: ['hourlyRate', 'laborVatRate', 'maintenanceNoticeDays', 'uncollectedDays', 'workshopTerms'] },
   { key: 'stok', name: 'Stok', desc: 'Uyarı sınırı, ürün türleri, birimler', needs: 'stok', lists: ['PRODUCT_TYPE', 'UNIT'], fields: ['lowStockDefault'] },
   { key: 'satis', name: 'Satış', desc: 'Ödeme yöntemleri, gider türleri, e-Fatura', needs: 'satis', lists: ['PAYMENT_METHOD', 'EXPENSE_TYPE'], fields: ['chequeNoticeDays', 'einvoicePrefix', 'serviceAccountingCode'] },
   { key: 'proje', name: 'Projeler', desc: 'Şablonlar, durumlar, iş türleri, özel alanlar', needs: 'proje', lists: ['TASK_TYPE'], fields: [] },
@@ -27,7 +27,7 @@ const LIST: Record<DefinitionKind, [string, string]> = {
   PRODUCT_TYPE: ['Ürün türleri', 'Örn. Toner, Drum, Yazıcı'], UNIT: ['Birimler', 'Örn. Adet, Kutu, Litre'], TICKET_TYPE: ['Servis türleri', 'Örn. Arıza, Keşif, Eğitim'],
   PAYMENT_METHOD: ['Ödeme yöntemleri', 'Örn. Nakit, Kapıda ödeme'], CUSTOMER_GROUP: ['Müşteri grupları', 'Örn. Kamu, Okul, Bayi'],
   TASK_TYPE: ['İş türleri', 'Örn. Görev, Hata, İyileştirme'], EXPENSE_TYPE: ['Gider türleri', 'Örn. Kira, Yakıt, Maaş'], LEAVE_TYPE: ['İzin türleri', 'Örn. Yıllık izin, Rapor, Babalık izni'],
-  DOCUMENT_TYPE: ['Belge türleri', 'Örn. Sürücü belgesi, İSG eğitimi, Diploma'], EMPLOYMENT_TYPE: ['Çalışma şekilleri', 'Örn. Tam zamanlı, Stajyer'], CONTRACT_TYPE: ['Sözleşme türleri', 'Örn. Bakım, Kopya başı, Kiralama'], WORKSHOP_STAGE: ['Atölye aşamaları', 'Örn. Sırada, Arıza tespiti, Onarımda, Test'],
+  DOCUMENT_TYPE: ['Belge türleri', 'Örn. Sürücü belgesi, İSG eğitimi, Diploma'], EMPLOYMENT_TYPE: ['Çalışma şekilleri', 'Örn. Tam zamanlı, Stajyer'], CONTRACT_TYPE: ['Sözleşme türleri', 'Örn. Bakım, Kopya başı, Kiralama'], WORKSHOP_STAGE: ['Atölye aşamaları', 'Örn. Sırada, Arıza tespiti, Onarımda, Test'], FAULT_GROUP: ['Arıza grupları', 'Örn. Kağıt sıkışması, Baskı kalitesi, Ağ ve bağlantı'],
 };
 const FIELD: Record<keyof Settings, FieldSpec & { show?: never; read: (s: Settings) => string }> = {
   companyName: { name: 'companyName', label: 'Firma adı', hint: 'e-Fatura için ticaret sicilindeki tam unvan', read: (s) => s.companyName || 'Girilmedi' },

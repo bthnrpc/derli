@@ -27,7 +27,7 @@ public class Access implements HandlerInterceptor {
     public static final List<String> AREAS = List.of(MUSTERI, SERVIS, STOK, SATIS, SATINALMA, FINANS, PROJE, IK);
     private static final Map<String, String> PATHS = Map.ofEntries(
             Map.entry("/api/customers", MUSTERI),
-            Map.entry("/api/tickets", SERVIS), Map.entry("/api/devices", SERVIS), Map.entry("/api/contracts", SERVIS),
+            Map.entry("/api/tickets", SERVIS), Map.entry("/api/kb", SERVIS), Map.entry("/api/devices", SERVIS), Map.entry("/api/contracts", SERVIS),
             Map.entry("/api/products", STOK),
             Map.entry("/api/invoices", SATIS), Map.entry("/api/sales", SATIS), Map.entry("/api/purchases", SATINALMA), Map.entry("/api/suppliers", SATINALMA), Map.entry("/api/einvoice", SATIS),
             Map.entry("/api/finance", FINANS), Map.entry("/api/cheques", FINANS), Map.entry("/api/reports", FINANS), Map.entry("/api/accounting", FINANS),

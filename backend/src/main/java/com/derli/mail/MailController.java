@@ -107,8 +107,8 @@ public class MailController {
     @PostMapping("/test")
     void test(@Valid @RequestBody TestInput in) {
         if (currentUser.get().getRole() != AppUser.Role.ADMIN) throw ApiException.forbidden();
-        deliver(in.to(), "Derli deneme iletisi", "E-posta ayarınız çalışıyor.", null, null);
-        log("TEST", null, in.to(), "Derli deneme iletisi");
+        deliver(in.to(), "Derlip deneme iletisi", "E-posta ayarınız çalışıyor.", null, null);
+        log("TEST", null, in.to(), "Derlip deneme iletisi");
     }
 
     // ---- Belge

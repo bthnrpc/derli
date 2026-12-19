@@ -554,6 +554,29 @@ class FlowTests {
 
     // ---- yardımcılar
 
+    @Test
+    void bilgiDefteriBenzerCozumuOnerir() throws Exception {
+        long customer = customer("null");
+        long device = device(customer, "null");
+        long first = ticket(customer, device);
+        ok(send("tekin", put("/api/tickets/" + first + "/fault"), "{\"groupId\":" + definition("Kağıt sıkışması") + "}"));
+        complete(first);
+        // Çözüm servis kaydından yazılır ve o kayda bağlanır; teknisyen de yazabilir
+        long article = id(send("tekin", post("/api/kb"), "{\"title\":\"Arka kapaktan kağıt sıkıştırıyor\",\"body\":\"Drum aşınmış, değişti.\",\"faultGroupId\":" + definition("Kağıt sıkışması")
+                + ",\"deviceModel\":\"Canon iR 2630\",\"tags\":\"drum\",\"ticketId\":" + first + "}"), "$.id");
+        // Aynı cihaza açılan yeni kayıtta hem yazı hem eski kaydın çözümü önerilir
+        long second = ticket(customer, device);
+        String suggest = ok(send("tekin", get("/api/kb/suggest/" + second), null));
+        assertThat(JsonPath.<java.util.List<Number>>read(suggest, "$.articles[*].id")).extracting(Number::longValue).contains(article);
+        assertThat(JsonPath.<java.util.List<String>>read(suggest, "$.tickets[*].resolution")).contains("Drum değişti");
+        assertThat(JsonPath.<java.util.List<Object>>read(suggest, "$.linked")).isEmpty();
+        ok(send("tekin", post("/api/kb/" + article + "/tickets/" + second), null));
+        assertThat(JsonPath.<java.util.List<Object>>read(ok(send("admin", get("/api/kb/" + article), null)), "$.tickets")).hasSize(2);
+        assertThat(JsonPath.<java.util.List<Number>>read(ok(send("admin", get("/api/kb"), null)), "$[?(@.id==" + article + ")].uses")).extracting(Number::intValue).containsExactly(2);
+        // Başka teknisyenin kaydına çözüm bağlanamaz
+        fails(403, send("tuna", post("/api/kb/" + article + "/tickets/" + second), null));
+    }
+
     private long definition(String name) throws Exception {
         java.util.List<?> ids = JsonPath.read(ok(send("admin", get("/api/lookup/definitions"), null)), "$[?(@.name=='" + name + "')].id");
         return ((Number) ids.getFirst()).longValue();

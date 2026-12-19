@@ -54,6 +54,14 @@ public class TicketService {
     private final Modules modules;
     private final org.springframework.jdbc.core.simple.JdbcClient jdbc;
 
+    public void setFaultGroup(Long id, Long groupId) {
+        Ticket t = find(id);
+        if (java.util.Objects.equals(t.getFaultGroupId(), groupId)) return;
+        String name = groupId == null ? null : jdbc.sql("select name from definition where id = :i and kind = 'FAULT_GROUP'").param("i", groupId).query(String.class).optional().orElseThrow(() -> ApiException.notFound("Arıza grubu"));
+        t.setFaultGroupId(groupId);
+        log(t, name == null ? "Arıza grubu kaldırıldı" : "Arıza grubu: " + name);
+    }
+
     public void setStage(Long id, Long stageId) {
         Ticket t = find(id);
         if (java.util.Objects.equals(t.getStageId(), stageId)) return;

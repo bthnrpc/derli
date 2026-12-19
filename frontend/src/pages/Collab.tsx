@@ -53,7 +53,7 @@ export function Files({ entity, id, me }: { entity: 'TASK' | 'TICKET' | 'PURCHAS
 
 /** Yorumlar. @kullanıcıadı yazılan kişiye bildirim gider. */
 /** Not düşülebilen ve geçmişi tutulan kayıtlar. */
-export type Noted = 'SALE' | 'INVOICE' | 'CUSTOMER' | 'CONTRACT' | 'PURCHASE';
+export type Noted = 'SALE' | 'INVOICE' | 'CUSTOMER' | 'CONTRACT' | 'PURCHASE' | 'DEVICE';
 
 /**
  * Kaydın yanındaki sekmeli bölüm: Geçmiş (kim ne zaman ne yaptı, program kendiliğinden yazar) ve Notlar (herkesin düşebildiği yorum).
@@ -63,17 +63,23 @@ export function RecordPanel({ entity, id }: { entity: Noted; id: number }) {
   const me = useGet<Me>('/auth/me').data;
   const history = useGet<{ id: number; at: string; byUser: string; message: string }[]>(`/activity/${entity}/${id}`);
   const notes = useGet<CommentRow[]>(`/comments/${entity}/${id}`);
-  const [tab, setTab] = useState<'gecmis' | 'not'>('gecmis');
+  // E-postayla gönderilebilen belgelerde üçüncü sekme: kime ne zaman gönderildi
+  const mailed = entity === 'SALE' || entity === 'INVOICE';
+  const sent = useGet<{ to: string; subject: string; sentAt: string; sentBy: string }[]>(`/mail/sent/${entity}/${id}`, mailed);
+  const [tab, setTab] = useState<'gecmis' | 'not' | 'bildirim'>('gecmis');
   if (!me) return null;
   return (
     <section className="card record-panel">
       <div className="viewtabs" role="group" aria-label="Kayıt bilgileri">
         <button type="button" aria-pressed={tab === 'gecmis'} onClick={() => setTab('gecmis')}>Geçmiş{history.data && <i>{history.data.length}</i>}</button>
         <button type="button" aria-pressed={tab === 'not'} onClick={() => setTab('not')}>Notlar{notes.data && notes.data.length > 0 && <i>{notes.data.length}</i>}</button>
+        {mailed && <button type="button" aria-pressed={tab === 'bildirim'} onClick={() => setTab('bildirim')}>Bildirimler{sent.data && sent.data.length > 0 && <i>{sent.data.length}</i>}</button>}
       </div>
       {tab === 'gecmis' && <ol className="timeline">{(history.data ?? []).map((h) => <li key={h.id}>{h.message}<small>{h.byUser}, {moment(h.at)}</small></li>)}
         {history.data && !history.data.length && <li className="muted">Bu kayıtta henüz bir işlem yok.</li>}</ol>}
       {tab === 'not' && <Comments entity={entity} id={id} me={me} bare />}
+      {tab === 'bildirim' && <ol className="timeline">{(sent.data ?? []).map((m, n) => <li key={n}>E-posta: {m.to}<small>{m.subject}</small><small>{m.sentBy}, {moment(m.sentAt)}</small></li>)}
+        {sent.data && !sent.data.length && <li className="muted">Bu belge henüz kimseye gönderilmedi. "Yazdır / PDF" penceresinden e-postayla gönderebilirsiniz.</li>}</ol>}
     </section>
   );
 }

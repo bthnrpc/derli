@@ -52,7 +52,7 @@ public class SecurityConfig implements WebMvcConfigurer {
                         .requestMatchers("/api/projects/**", "/api/tasks/**").authenticated()
                         // Puantajda herkes yalnızca kendini görür, StaffController denetler
                         .requestMatchers("/api/staff/**").authenticated()
-                        .requestMatchers("/api/tickets/**").hasAnyRole("ADMIN", "OFFICE", "TECHNICIAN")
+                        .requestMatchers("/api/tickets/**", "/api/kb/**", "/api/kb").hasAnyRole("ADMIN", "OFFICE", "TECHNICIAN")
                         .requestMatchers(HttpMethod.GET, "/api/org").authenticated()
                         .requestMatchers("/api/users/**", "/api/roles/**", "/api/org/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/settings").hasRole("ADMIN")

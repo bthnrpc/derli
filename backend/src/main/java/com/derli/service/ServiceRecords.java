@@ -64,6 +64,21 @@ class ServiceRecords {
                 if (currentUser.get().getRole() == AppUser.Role.MEMBER || currentUser.isTechnician()) throw ApiException.forbidden();
                 if (!devices.existsById(id)) throw ApiException.notFound("Cihaz");
             }
+
+            @Override
+            public boolean comments() {
+                return true;
+            }
+
+            @Override
+            public String title(Long id) {
+                return devices.findById(id).map(d -> d.label()).orElse("Cihaz");
+            }
+
+            @Override
+            public String link(Long id) {
+                return "/cihazlar/" + id;
+            }
         };
     }
 }

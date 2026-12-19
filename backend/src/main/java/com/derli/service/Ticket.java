@@ -18,6 +18,8 @@ import lombok.Setter;
 public class Ticket extends BaseEntity {
     /** Firmanın tanımladığı atölye aşaması; boş olabilir. */
     private Long stageId;
+    /** Firmanın tanımladığı arıza grubu; bilgi defteri önerileri ve raporlar buna bakar. */
+    private Long faultGroupId;
 
     /** Kaydın şubesi; açılırken seçili şube yazılır, sonra değişmez. */
     @jakarta.persistence.Column(updatable = false)
