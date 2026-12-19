@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { parseNumber } from '../../format';
 import { Page } from '../../ui';
+import { Dropdown } from '../../select';
 
 export interface PastedRow { name: string; group: string | null; effort: Record<string, number> }
 
@@ -28,7 +29,7 @@ export function PastePage({ stages, count, teams, onSave, onClose }: {
         <p className="cell">Excel'de şu sütunları yan yana seçip kopyalayın: <b>İş adı, {stages.map((s) => s.name).join(', ')}</b>. Yalnızca adı olan satırlar faz başlığı sayılır.</p>
         <div className="cell"><textarea rows={12} aria-label="Excel satırları" value={text} placeholder={`Birinci faz\nGiriş ekranı\t${stages.map((_, i) => 5 + i).join('\t')}`} onChange={(e) => setText(e.target.value)} /></div>
         {text.trim() && <p className={`cell ${bad.length ? 'form-error' : 'muted'}`}>{good.length} iş{groups.length > 0 && `, ${groups.length} faz`} okundu{bad.length > 0 && `. ${bad.length} satır atlanacak: ${bad.slice(0, 3).join(', ')}`}</p>}
-        {teams && <div className="cell field"><label htmlFor="paste-team">Ekip</label><select id="paste-team" value={team} onChange={(e) => setTeam(e.target.value)}>{teams.map((t) => <option key={t.key} value={t.key}>{t.name}</option>)}</select></div>}
+        {teams && <div className="cell field"><label htmlFor="paste-team">Ekip</label><Dropdown id="paste-team" label="Ekip" value={team} onChange={(v) => setTeam(String(v))} options={teams.map((t) => ({ id: t.key, label: t.name }))} /></div>}
         {count > 0 && <label className="check cell"><input type="checkbox" checked={replace} onChange={(e) => setReplace(e.target.checked)} /><span>Mevcut {count} işi sil, yerine bunları koy</span></label>}
       </div>
       <div className="dock"><button className="btn" onClick={onClose}>Vazgeç</button><button className="btn primary" disabled={!good.length} onClick={() => onSave(good, replace, team)}>{good.length} işi ekle</button></div>

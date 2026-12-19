@@ -28,7 +28,9 @@ export interface PlanResult extends BaseResult {
 // Detaylı plan
 export interface Skill { teamId: number; power: number }
 export interface WorkTeam { id: number; name: string }
-export interface PersonDto { id: number; name: string; annualLeaveDays: number; skills: Skill[]; leaves: Range[]; active: boolean }
+export interface PersonDto { id: number; name: string; annualLeaveDays: number; skills: Skill[]; leaves: Range[]; active: boolean;
+  userId: number | null; userName: string | null; title: string | null; phone: string | null; email: string | null; startedOn: string | null; leftOn: string | null; note: string | null; workWeek: number[] | null;
+  departmentId: number | null; departmentName: string | null; employmentTypeId: number | null; emergencyName: string | null; emergencyPhone: string | null }
 export interface DStage { key: string; name: string; teamId: number | null; after: string[]; params: Params }
 export interface DPeriod { from: string | null; to: string | null; factor: number; allocation: number }
 export interface DPerson { key: string; personId: number | null; name: string; skills: Skill[]; periods: DPeriod[]; leaves: Range[]; annualLeaveDays: number }

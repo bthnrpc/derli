@@ -22,6 +22,7 @@ public class CustomerController {
     private final CustomerRepository customers;
     private final LedgerRepository entries;
     private final LedgerService ledger;
+    private final com.derli.finance.MoneyService money;
     private final Balances balances;
     private final JdbcClient jdbc;
     private final Definitions definitions;
@@ -31,15 +32,16 @@ public class CustomerController {
             @Size(max = 80) String taxOffice, @Size(max = 40) String phone, @Email @Size(max = 120) String email,
             @Size(max = 60) String city, @Size(max = 500) String address, @Size(max = 1000) String note,
             @Size(max = 3) String withholdingCode, @Min(0) @Max(365) int paymentDays,
-            @PositiveOrZero @Digits(integer = 13, fraction = 2) BigDecimal creditLimit, Long groupId, boolean active) {}
+            @PositiveOrZero @Digits(integer = 13, fraction = 2) BigDecimal creditLimit, Long groupId, @Size(max = 60) String district,
+            @Size(max = 40) String accountingCode, boolean active) {}
 
     public record CustomerDto(Long id, String title, String taxNo, String taxOffice, String phone, String email,
                               String city, String address, String note, String withholdingCode, int paymentDays,
-                              BigDecimal creditLimit, Long groupId, boolean active, BigDecimal balance, BigDecimal overdue) {
+                              BigDecimal creditLimit, Long groupId, String district, String accountingCode, boolean active, BigDecimal balance, BigDecimal overdue) {
         static CustomerDto of(Customer c, Balances.Balance b) {
             return new CustomerDto(c.getId(), c.getTitle(), c.getTaxNo(), c.getTaxOffice(), c.getPhone(), c.getEmail(),
                     c.getCity(), c.getAddress(), c.getNote(), c.getWithholdingCode(), c.getPaymentDays(), c.getCreditLimit(),
-                    c.getGroupId(), c.isActive(), b.balance(), b.overdue());
+                    c.getGroupId(), c.getDistrict(), c.getAccountingCode(), c.isActive(), b.balance(), b.overdue());
         }
     }
 
@@ -109,6 +111,7 @@ public class CustomerController {
     CustomerDto pay(@PathVariable Long id, @Valid @RequestBody PaymentInput in) {
         Customer c = find(id);
         ledger.payment(c, definitions.require(Definitions.Kind.PAYMENT_METHOD, in.methodId(), "Ödeme yöntemi").name(), in.date(), in.amount(), in.note());
+        money.post(money.accountOf(in.methodId()), in.date(), in.amount(), "CUSTOMER", c.getTitle(), null);
         return CustomerDto.of(c, balances.of(id));
     }
 
@@ -132,6 +135,8 @@ public class CustomerController {
         c.setCreditLimit(in.creditLimit());
         if (in.groupId() != null) definitions.require(Definitions.Kind.CUSTOMER_GROUP, in.groupId(), "Müşteri grubu");
         c.setGroupId(in.groupId());
+        c.setDistrict(blankToNull(in.district()));
+        c.setAccountingCode(blankToNull(in.accountingCode()));
         c.setActive(in.active());
         customers.saveAndFlush(c);
         return CustomerDto.of(c, balances.of(c.getId()));

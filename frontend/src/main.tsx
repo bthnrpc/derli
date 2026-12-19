@@ -7,6 +7,7 @@ import { BrowserRouter } from 'react-router-dom';
 import { App } from './App';
 import { ApiError } from './api';
 import './styles.css';
+import { applyTheme } from './theme';
 import { Toaster } from './ui';
 
 // Oturum düştüyse kullanıcı bilgisi tazelenir, App giriş ekranına döner
@@ -21,6 +22,7 @@ const client: QueryClient = new QueryClient({
   queryCache: new QueryCache({ onError: (e, q) => onError(e, q.queryKey[0]) }),
 });
 
+applyTheme();
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={client}>

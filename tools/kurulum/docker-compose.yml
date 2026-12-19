@@ -1,0 +1,21 @@
+# Derli veritabanı. Yalnızca bu bilgisayardan erişilir (127.0.0.1); dışarıya açık değildir.
+name: derli-kurulum
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: derli
+      POSTGRES_USER: derli
+      POSTGRES_PASSWORD: ${DERLI_DB_PASSWORD:?ayarlar.bat icinde DERLI_DB_PASSWORD verilmeli}
+    ports:
+      - "127.0.0.1:5462:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U derli"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+volumes:
+  db-data:

@@ -30,8 +30,12 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 public class SecurityConfig implements WebMvcConfigurer {
     private final CurrentUser currentUser;
     private final Modules modules;
+    private final Access access;
+    private final org.springframework.web.servlet.HandlerInterceptor branches;
 
-    SecurityConfig(CurrentUser currentUser, Modules modules) {
+    SecurityConfig(CurrentUser currentUser, Modules modules, Access access, @org.springframework.beans.factory.annotation.Qualifier("branchInterceptor") org.springframework.web.servlet.HandlerInterceptor branches) {
+        this.branches = branches;
+        this.access = access;
         this.currentUser = currentUser;
         this.modules = modules;
     }
@@ -41,9 +45,16 @@ public class SecurityConfig implements WebMvcConfigurer {
         return http
                 .csrf(csrf -> csrf.spa())
                 .authorizeHttpRequests(a -> a
-                        .requestMatchers("/api/auth/login", "/api/auth/csrf").permitAll()
-                        .requestMatchers("/api/auth/**", "/api/tickets/**", "/api/lookup/**", "/api/dashboard").authenticated()
-                        .requestMatchers("/api/users/**").hasRole("ADMIN")
+                        .requestMatchers("/api/auth/login", "/api/auth/csrf", "/api/signup", "/api/signup/info").permitAll()
+                        .requestMatchers("/api/lookup/customers", "/api/lookup/devices", "/api/lookup/products").hasAnyRole("ADMIN", "OFFICE", "TECHNICIAN")
+                        .requestMatchers("/api/auth/**", "/api/lookup/**", "/api/dashboard", "/api/notifications/**", "/api/comments/**", "/api/files/**", "/api/extra/**").authenticated()
+                        // Proje ve iş erişimini ProjectService üyeliğe göre denetler
+                        .requestMatchers("/api/projects/**", "/api/tasks/**").authenticated()
+                        // Puantajda herkes yalnızca kendini görür, StaffController denetler
+                        .requestMatchers("/api/staff/**").authenticated()
+                        .requestMatchers("/api/tickets/**").hasAnyRole("ADMIN", "OFFICE", "TECHNICIAN")
+                        .requestMatchers(HttpMethod.GET, "/api/org").authenticated()
+                        .requestMatchers("/api/users/**", "/api/roles/**", "/api/org/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/settings").hasRole("ADMIN")
                         .requestMatchers("/api/definitions/**").hasRole("ADMIN")
                         .requestMatchers("/api/**").hasAnyRole("ADMIN", "OFFICE")
@@ -83,7 +94,9 @@ public class SecurityConfig implements WebMvcConfigurer {
                 currentUser.get();
                 return true;
             }
-        }).addPathPatterns("/api/**").excludePathPatterns("/api/auth/login", "/api/auth/csrf", "/api/auth/logout");
+        }).addPathPatterns("/api/**").excludePathPatterns("/api/auth/login", "/api/auth/csrf", "/api/auth/logout", "/api/signup", "/api/signup/info");
         registry.addInterceptor(modules).addPathPatterns("/api/**");
+        registry.addInterceptor(access).addPathPatterns("/api/**");
+        registry.addInterceptor(branches).addPathPatterns("/api/**").excludePathPatterns("/api/auth/login", "/api/auth/csrf", "/api/auth/logout", "/api/signup", "/api/signup/info");
     }
 }

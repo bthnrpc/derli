@@ -38,7 +38,7 @@ public class DetailController {
     record Stored(Long id, long version, Long parentId, Long sourceId, String name, LocalDate parentFinish, String data) {}
 
     @GetMapping("/{id}")
-    DetailDto get(@PathVariable Long id) {
+    public DetailDto get(@PathVariable Long id) {
         Stored s = stored(id);
         return new DetailDto(s.id(), s.version(), s.parentId(), s.name(), s.parentFinish(), source(s.sourceId()), refresh(json.readValue(s.data(), DetailData.class)));
     }

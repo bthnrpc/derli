@@ -23,7 +23,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 /** Gerçek PostgreSQL üzerinde uçtan uca iş akışları. */
-@SpringBootTest(properties = "derli.admin-password=test-sifre-1")
+@SpringBootTest(properties = {"derli.admin-password=test-sifre-1", "derli.files-dir=build/test-files"})
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 class FlowTests {
@@ -208,7 +208,7 @@ class FlowTests {
     void detayliPlanKisilerVePlanlarArasiCakisma() throws Exception {
         long team = id(send("admin", post("/api/teams"), "{\"name\":\"Ekip " + n + "\"}"), "$.id");
         fails(409, send("admin", post("/api/teams"), "{\"name\":\"Ekip " + n + "\"}"));
-        ok(send("admin", post("/api/people"), "{\"name\":\"Ahmet " + n + "\",\"annualLeaveDays\":14,\"skills\":[{\"teamId\":" + team + ",\"power\":0.8}],\"leaves\":[],\"active\":true}"));
+        ok(send("admin", post("/api/people"), "{\"name\":\"Ahmet " + n + "\",\"annualLeaveDays\":14,\"skills\":[{\"teamId\":" + team + ",\"power\":0.8}],\"active\":true}"));
         String all = ok(send("admin", get("/api/people"), null));
         long person = ((Number) ((java.util.List<?>) JsonPath.read(all, "$[?(@.name=='Ahmet " + n + "')].id")).getFirst()).longValue();
         String names = "";
@@ -254,6 +254,302 @@ class FlowTests {
         fails(422, send("admin", delete("/api/definitions/" + type), null)); // kullanılmış tanım silinmez
         fails(404, send("admin", post("/api/tickets"), "{\"customerId\":" + customer + ",\"typeId\":" + definition("Adet") + ",\"priority\":\"NORMAL\",\"complaint\":\"x\"}"));
         fails(403, send("tekin", post("/api/definitions"), "{\"kind\":\"UNIT\",\"name\":\"Koli\",\"sort\":1,\"active\":true}"));
+    }
+
+    @Test
+    void isTakibi() throws Exception {
+        long tekin = users.findByUsername("tekin").orElseThrow().getId();
+        long project = id(send("admin", post("/api/projects"), "{\"key\":\"P" + n + "\",\"name\":\"Proje\",\"memberIds\":[" + tekin + "]}"), "$.id");
+        String type = String.valueOf(definition("Görev"));
+        String body = "{\"projectId\":" + project + ",\"title\":\"%s\",\"typeId\":" + type + ",\"priority\":\"NORMAL\",\"progress\":0,\"labels\":[\"a\"],\"assigneeId\":%s,\"parentId\":%s}";
+        long first = id(send("admin", post("/api/tasks"), body.formatted("Birinci", tekin, null)), "$.id");
+        long second = id(send("tekin", post("/api/tasks"), body.formatted("İkinci", null, null)), "$.id");
+        fails(403, send("tuna", get("/api/tasks/" + first), null)); // üye değil
+        fails(403, send("tuna", get("/api/projects/" + project), null));
+        assertThat(ok(send("tekin", get("/api/notifications"), null))).contains("Size atandı: P" + n + "-1");
+
+        ok(send("tekin", post("/api/tasks/" + first + "/links"), "{\"otherId\":" + second + ",\"kind\":\"BLOCKS\"}"));
+        fails(422, send("tekin", post("/api/tasks/" + second + "/links"), "{\"otherId\":" + first + ",\"kind\":\"BLOCKS\"}")); // döngü
+        String detail = ok(send("admin", get("/api/tasks/" + second), null));
+        assertThat((Boolean) JsonPath.read(detail, "$.task.blocked")).isTrue();
+        long done = ((Number) ((java.util.List<?>) JsonPath.read(detail, "$.statuses[?(@.category=='DONE')].id")).getFirst()).longValue();
+        fails(422, send("tekin", put("/api/tasks/" + second + "/move"), "{\"statusId\":" + done + "}"));
+        ok(send("tekin", put("/api/tasks/" + first + "/move"), "{\"statusId\":" + done + "}"));
+        ok(send("tekin", put("/api/tasks/" + second + "/move"), "{\"statusId\":" + done + "}"));
+        assertThat(num(get("/api/projects/" + project), "$.summary.progress.actual")).isEqualByComparingTo("1");
+
+        long child = id(send("admin", post("/api/tasks"), body.formatted("Alt", null, second)), "$.id");
+        fails(409, send("admin", put("/api/tasks/" + child), body.formatted("Alt", null, second).replace("{\"projectId\"", "{\"version\":99,\"statusId\":" + done + ",\"projectId\"")));
+        ok(send("admin", post("/api/comments/TASK/" + child), "{\"body\":\"@tekin bakar mısın, @tuna sen de\"}"));
+        assertThat(ok(send("tekin", get("/api/notifications"), null))).contains("sizden bahsetti");
+        assertThat(ok(send("tuna", get("/api/notifications"), null))).doesNotContain("sizden bahsetti"); // projeyi göremez
+        ok(send("tekin", post("/api/tasks/" + child + "/work"), "{\"date\":\"" + LocalDate.now() + "\",\"minutes\":30}"));
+        fails(422, send("admin", delete("/api/tasks/" + child), null)); // süre girilmiş
+
+        // Bakıma devir: bitmemiş iş taşınır, proje kapanır
+        long care = id(send("admin", post("/api/projects/" + project + "/maintenance"), "{\"key\":\"B" + n + "\",\"name\":\"Bakım\"}"), "$.id");
+        assertThat((String) JsonPath.read(ok(send("admin", get("/api/tasks/" + child), null)), "$.task.code")).isEqualTo("B" + n + "-1");
+        assertThat((String) JsonPath.read(ok(send("admin", get("/api/projects/" + project), null)), "$.summary.project.status")).isEqualTo("DONE");
+        assertThat((Integer) JsonPath.read(ok(send("admin", get("/api/tasks?projectId=" + care), null)), "$.length()")).isEqualTo(1);
+    }
+
+    @Test
+    void dosyaYalnizcaGorenlereAcilir() throws Exception {
+        long ticket = ticket(customer("null"), device(id(send("admin", get("/api/customers?q=Müşteri " + n), null), "$[0].id"), "null"));
+        var file = new org.springframework.mock.web.MockMultipartFile("file", "../../foto.svg", "image/svg+xml", "<svg/>".getBytes());
+        ok(mvc.perform(multipart("/api/files/TICKET/" + ticket).file(file).with(user("tekin").roles("TECHNICIAN")).with(csrf())).andReturn().getResponse());
+        String list = ok(send("admin", get("/api/files/TICKET/" + ticket), null));
+        assertThat((String) JsonPath.read(list, "$[0].name")).isEqualTo("foto.svg");
+        long id = ((Number) JsonPath.read(list, "$[0].id")).longValue();
+        var r = send("tekin", get("/api/files/" + id), null);
+        assertThat(r.getStatus()).isEqualTo(200);
+        assertThat(r.getHeader("Content-Disposition")).startsWith("attachment"); // SVG tarayıcıda açılmaz
+        fails(403, send("tuna", get("/api/files/" + id), null));
+        fails(403, send("tuna", delete("/api/files/" + id), null));
+        ok(send("admin", delete("/api/files/" + id), null));
+        fails(404, send("admin", get("/api/files/" + id), null));
+    }
+
+    @Test
+    void planIslereDokulur() throws Exception {
+        long team = id(send("admin", post("/api/teams"), "{\"name\":\"Döküm " + n + "\"}"), "$.id");
+        String worker = "{\"name\":\"Plancı " + n + "\",\"annualLeaveDays\":0,\"skills\":[{\"teamId\":" + team + ",\"power\":1}],\"active\":true,\"userId\":";
+        long person = id(send("admin", post("/api/people"), worker + "null}"), "$.id");
+        String created = ok(send("admin", post("/api/details"), "{\"name\":\"Plan " + n + "\"}"));
+        long plan = ((Number) JsonPath.read(created, "$.id")).longValue();
+        String data = """
+                {"start":"%s","priority":"ORDER","maxCrew":1,"calendar":{"hoursPerManDay":8,"week":[8,8,8,8,8,8,8],"officialHolidays":false,"extraDaysOff":[],"workedHolidays":[],"overtime":[],
+                 "weeklyLimitHours":45,"yearlyOvertimeLimit":270},"stages":[{"key":"a","name":"Analiz","teamId":%d,"after":[],"params":{"decay":1,"risk":0,"overlap":0,"drag":0}},
+                 {"key":"y","name":"Yazılım","teamId":%d,"after":["a"],"params":{"decay":1,"risk":0,"overlap":0,"drag":0}}],
+                 "people":[{"key":"p","personId":%d,"name":"x","skills":[{"teamId":%d,"power":1}],"periods":[{"factor":1,"allocation":1}],"leaves":[],"annualLeaveDays":0}],"groups":[{"key":"f","name":"Faz","after":[]}],
+                 "items":[{"key":"i1","group":"f","name":"Paket 1","after":[],"people":[],"effort":{"a":2,"y":3}},{"key":"i2","group":"f","name":"Paket 2","after":["i1"],"people":[],"effort":{"y":%d}}]}
+                """;
+        ok(send("admin", put("/api/details/" + plan), "{\"version\":0,\"name\":\"P\",\"data\":" + data.formatted(LocalDate.now(), team, team, person, team, 4) + "}"));
+        String project = ok(send("admin", post("/api/projects"), "{\"key\":\"D" + n + "\",\"name\":\"Dökülen\",\"planId\":" + plan + ",\"memberIds\":[]}"));
+        assertThat((Integer) JsonPath.read(project, "$.plan.created")).isEqualTo(5); // 2 paket + 3 aşama
+        long id = ((Number) JsonPath.read(project, "$.id")).longValue();
+        String tasks = ok(send("admin", get("/api/tasks?projectId=" + id), null));
+        assertThat((java.util.List<?>) JsonPath.read(tasks, "$[?(@.title=='Paket 1: Yazılım' && @.blocked==true)]")).hasSize(1);
+        assertThat((java.util.List<?>) JsonPath.read(tasks, "$[?(@.title=='Paket 2' && @.blocked==true)]")).hasSize(1);
+        fails(422, send("admin", post("/api/projects"), "{\"key\":\"E" + n + "\",\"name\":\"x\",\"planId\":" + plan + ",\"memberIds\":[]}"));
+        // Plan değişince iş çoğalmaz, tarihler yenilenir
+        ok(send("admin", put("/api/details/" + plan), "{\"version\":1,\"name\":\"P\",\"data\":" + data.formatted(LocalDate.now(), team, team, person, team, 9) + "}"));
+        String again = ok(send("admin", post("/api/projects/" + id + "/sync-plan"), "{}"));
+        assertThat((Integer) JsonPath.read(again, "$.created")).isZero();
+        assertThat((Integer) JsonPath.read(again, "$.updated")).isEqualTo(2);
+        // Kişiye sonradan giriş hesabı bağlanınca plandaki işler ona geçer ve projeyi görebilir
+        fails(403, send("tekin", get("/api/projects/" + id), null));
+        ok(send("admin", put("/api/people/" + person), worker + users.findByUsername("tekin").orElseThrow().getId() + "}"));
+        ok(send("admin", post("/api/projects/" + id + "/sync-plan"), "{}"));
+        assertThat((java.util.List<?>) JsonPath.read(ok(send("tekin", get("/api/tasks?mine=true"), null)), "$[?(@.projectId==" + id + ")]")).hasSize(3);
+    }
+
+    @Test
+    void alisStogaVeBorcaIslerIptalGeriAlir() throws Exception {
+        long p = product("100.00");
+        ok(send("admin", post("/api/products/" + p + "/receive"), "{\"qty\":10,\"unitCost\":60}"));
+        long supplier = id(send("admin", post("/api/suppliers"), "{\"title\":\"Tedarikçi " + n + "\",\"paymentDays\":30,\"active\":true}"), "$.id");
+        String body = "{\"supplierId\":" + supplier + ",\"no\":\"A-1\",\"docDate\":\"" + LocalDate.now() + "\",\"lines\":[{\"productId\":" + p + ",\"qty\":10,\"unitPrice\":80,\"vatRate\":20},"
+                + "{\"expenseTypeId\":" + definition("Kira") + ",\"qty\":1,\"unitPrice\":500,\"vatRate\":20}]}";
+        long id = id(send("admin", post("/api/purchases"), body), "$.purchase.id");
+        fails(409, send("admin", post("/api/purchases"), body)); // aynı fatura iki kez girilmez
+        String list = "/api/products?q=P" + n + "-";
+        assertThat(num(get(list), "$[0].stockQty")).isEqualByComparingTo("20");
+        assertThat(num(get(list), "$[0].avgCost")).isEqualByComparingTo("70");
+        assertThat(num(get("/api/suppliers/" + supplier), "$.balance")).isEqualByComparingTo("1560"); // (800 + 500) x 1,2
+        ok(send("admin", post("/api/suppliers/" + supplier + "/payments"), "{\"amount\":560,\"methodId\":" + definition("Nakit") + ",\"date\":\"" + LocalDate.now() + "\"}"));
+        assertThat(num(get("/api/purchases/" + id), "$.purchase.openAmount")).isEqualByComparingTo("1000");
+        String today = LocalDate.now().toString();
+        assertThat(num(get("/api/reports/earnings?from=" + today + "&to=" + today), "$.months[0].expense")).isGreaterThanOrEqualTo(new BigDecimal("500"));
+        ok(send("admin", post("/api/purchases/" + id + "/cancel"), "{}"));
+        assertThat(num(get(list), "$[0].stockQty")).isEqualByComparingTo("10");
+        assertThat(num(get(list), "$[0].avgCost")).isEqualByComparingTo("60");
+        assertThat(num(get("/api/suppliers/" + supplier), "$.balance")).isEqualByComparingTo("-560");
+        fails(422, send("admin", post("/api/purchases/" + id + "/cancel"), "{}"));
+        fails(403, send("tekin", get("/api/purchases"), null));
+    }
+
+    @Test
+    void kazancMaliyetiDuser() throws Exception {
+        long customer = customer("null"), p = product("100.00");
+        ok(send("admin", post("/api/products/" + p + "/receive"), "{\"qty\":5,\"unitCost\":60}"));
+        long inv = id(send("admin", post("/api/invoices"), "{\"customerId\":" + customer + ",\"lines\":[{\"productId\":" + p + ",\"qty\":2,\"unitPrice\":100}]}"), "$.id");
+        ok(send("admin", post("/api/invoices/" + inv + "/issue"), "{}"));
+        String r = ok(send("admin", get("/api/reports/earnings?from=" + LocalDate.now() + "&to=" + LocalDate.now()), null));
+        java.util.List<Number> profit = JsonPath.read(r, "$.customers[?(@.name=='Müşteri " + n + "')].profit");
+        assertThat(profit.getFirst().doubleValue()).isEqualTo(80); // 200 - 2 x 60
+    }
+
+    @Test
+    void eFaturaVeMuhasebeAktarimi() throws Exception {
+        String settings = ok(send("admin", get("/api/settings"), null));
+        long customer = id(send("admin", post("/api/customers"), "{\"title\":\"Resmî " + n + "\",\"taxNo\":\"4540536920\",\"paymentDays\":10,\"active\":true}"), "$.id"), p = product("50.00");
+        ok(send("admin", post("/api/products/" + p + "/receive"), "{\"qty\":5,\"unitCost\":1}"));
+        long inv = id(send("admin", post("/api/invoices"), "{\"customerId\":" + customer + ",\"lines\":[{\"productId\":" + p + ",\"qty\":1,\"unitPrice\":50}]}"), "$.id");
+        ok(send("admin", post("/api/invoices/" + inv + "/issue"), "{}"));
+        fails(422, send("admin", get("/api/einvoice/" + inv + "/xml"), null)); // adres ve firma bilgisi eksik
+        ok(send("admin", put("/api/settings"), settings.replace("\"companyName\":\"\"", "\"companyName\":\"Derli Deneme\"").replace("\"taxNo\":\"\"", "\"taxNo\":\"4540536920\"").replace("\"address\":\"\"", "\"address\":\"Cad. 1\"")
+                .replace("\"district\":\"\"", "\"district\":\"Şişli\"").replace("\"city\":\"\"", "\"city\":\"İstanbul\"")));
+        ok(send("admin", put("/api/customers/" + customer), "{\"title\":\"Resmî " + n + "\",\"taxNo\":\"4540536920\",\"taxOffice\":\"Şişli\",\"address\":\"Sok. 2\",\"district\":\"Şişli\",\"city\":\"İstanbul\",\"paymentDays\":10,\"active\":true}"));
+        String xml = ok(send("admin", get("/api/einvoice/" + inv + "/xml"), null));
+        assertThat(xml).contains("<cbc:PayableAmount currencyID=\"TRY\">60.00</cbc:PayableAmount>");
+        assertThat(ok(send("admin", get("/api/einvoice/" + inv + "/xml"), null))).as("resmî numara ve kimlik değişmez").isEqualTo(xml);
+        fails(422, send("admin", post("/api/einvoice/" + inv + "/send"), "{}")); // entegratör yok
+        String range = "from=" + LocalDate.now() + "&to=" + LocalDate.now();
+        assertThat(send("admin", get("/api/accounting/export?format=excel&" + range), null).getStatus()).isEqualTo(200);
+        fails(422, send("admin", get("/api/accounting/export?format=logo&" + range), null)); // muhasebe kodları eksik
+        assertThat(ok(send("admin", get("/api/accounting/preview?" + range), null))).contains("Resmî " + n);
+        ok(send("admin", put("/api/settings"), settings));
+    }
+
+    @Test
+    void girisCikisIzinVePuantaj() throws Exception {
+        long user = users.findByUsername("tuna").orElseThrow().getId();
+        fails(422, send("tuna", post("/api/staff/clock"), "{}")); // çalışan kaydı yok
+        long person = id(send("admin", post("/api/people"), "{\"name\":\"Tuna " + n + "\",\"annualLeaveDays\":14,\"skills\":[],\"active\":true,\"userId\":" + user + "}"), "$.id");
+        fails(422, send("admin", post("/api/people"), "{\"name\":\"Kopya\",\"annualLeaveDays\":14,\"skills\":[],\"active\":true,\"userId\":" + user + "}"));
+        assertThat((Object) JsonPath.read(ok(send("tuna", post("/api/staff/clock"), "{}")), "$.open")).isNotNull();
+        fails(403, send("tekin", get("/api/staff/entries?personId=" + person + "&month=2026-03"), null));
+        fails(403, send("tuna", post("/api/staff/entries"), "{\"personId\":" + person + ",\"day\":\"2026-03-02\",\"start\":\"09:00\",\"end\":\"18:00\",\"breakMinutes\":60}"));
+        for (int d = 2; d <= 6; d++) // 5 gün x 10 saat
+            ok(send("admin", post("/api/staff/entries"), "{\"personId\":" + person + ",\"day\":\"2026-03-0" + d + "\",\"start\":\"08:00\",\"end\":\"19:00\",\"breakMinutes\":60}"));
+        fails(422, send("admin", post("/api/staff/entries"), "{\"personId\":" + person + ",\"day\":\"2026-03-02\",\"start\":\"18:00\",\"end\":\"20:00\",\"breakMinutes\":0}")); // çakışır
+        // Gece vardiyası ertesi güne taşar
+        ok(send("admin", post("/api/staff/entries"), "{\"personId\":" + person + ",\"day\":\"2026-03-09\",\"start\":\"22:00\",\"end\":\"06:00\",\"breakMinutes\":0}"));
+        String sheet = "/api/staff/month/2026-03?personId=" + person;
+        assertThat(num(get(sheet), "$.people[0].totals.overtime")).isEqualByComparingTo("5");
+        assertThat(num(get(sheet), "$.people[0].totals.extra")).isEqualByComparingTo("5");
+        assertThat(num(get(sheet), "$.people[0].totals.worked")).isEqualByComparingTo("58");
+
+        assertThat(num(get(sheet), "$.workDays")).as("Mart 2026: 22 hafta içi, 20 Mart bayram; arife yarım gün").isEqualByComparingTo("21");
+        assertThat(num(get(sheet), "$.workHours")).isEqualByComparingTo("164");
+
+        assertThat(num(get("/api/staff/year/2026"), "$[2].workHours")).isEqualByComparingTo("164");
+        fails(403, send("tuna", put("/api/staff/rules"), ok(send("admin", get("/api/staff/rules"), null))));
+        ok(send("admin", put("/api/staff/rules"), ok(send("admin", get("/api/staff/rules"), null)))); // okunan düzen aynen kaydedilebilir
+
+        // Çalışan ister, ofis onaylar; onaylanan izin ortak çalışan listesine (ve planlara) yansır
+        ok(send("tuna", post("/api/staff/leaves"), "{\"typeId\":" + definition("Yıllık izin") + ",\"fromDay\":\"2026-03-16\",\"toDay\":\"2026-03-18\",\"halfDay\":false}"));
+        fails(422, send("tuna", post("/api/staff/leaves"), "{\"typeId\":" + definition("Rapor") + ",\"fromDay\":\"2026-03-18\",\"toDay\":\"2026-03-18\",\"halfDay\":false}"));
+        long leave = id(send("admin", get("/api/staff/leaves?personId=" + person), null), "$[0].id");
+        fails(403, send("tuna", post("/api/staff/leaves/" + leave + "/approve"), "{}"));
+        ok(send("admin", post("/api/staff/leaves/" + leave + "/approve"), "{}"));
+        assertThat(num(get(sheet), "$.people[0].leaveLeft")).isEqualByComparingTo("11");
+        assertThat((java.util.List<?>) JsonPath.read(ok(send("admin", get("/api/people"), null)), "$[?(@.id==" + person + ")].leaves[0].from")).first().isEqualTo("2026-03-16");
+    }
+
+    @Test
+    void atolyeKabuldenTeslimeKadar() throws Exception {
+        long customer = customer("null");
+        String open = "{\"customerId\":" + customer + ",\"typeId\":" + definition("Arıza") + ",\"priority\":\"NORMAL\",\"complaint\":\"Kağıt sıkışıyor\",\"technicianId\":" + users.findByUsername("tekin").orElseThrow().getId() + ",\"workshop\":{\"place\":\"CARRY_IN\"%s}}";
+        fails(422, send("admin", post("/api/tickets"), open.formatted(""))); // hangi cihaz belli değil
+        long t = id(send("admin", post("/api/tickets"), open.formatted(",\"itemName\":\"HP 1020\",\"accessories\":\"Güç kablosu\",\"shelf\":\"A3\",\"loaner\":\"Yedek Canon\"")), "$.id");
+        String at = "/api/tickets/" + t;
+        assertThat((String) JsonPath.read(ok(send("tekin", get(at), null)), "$.ticket.custody")).isEqualTo("WORKSHOP");
+        fails(403, send("tekin", put(at + "/quote"), "{\"status\":\"WAITING\",\"amount\":500}"));
+        ok(send("admin", put(at + "/quote"), "{\"status\":\"WAITING\",\"amount\":500}"));
+        ok(send("admin", put(at + "/quote"), "{\"status\":\"APPROVED\",\"amount\":500}"));
+        fails(422, send("tekin", post(at + "/custody"), "{\"to\":\"EXTERNAL\"}")); // nereye?
+        ok(send("tekin", post(at + "/custody"), "{\"to\":\"EXTERNAL\",\"note\":\"Yetkili servis\"}"));
+        ok(send("tekin", post(at + "/custody"), "{\"to\":\"WORKSHOP\"}"));
+        fails(422, send("tekin", post(at + "/custody"), "{\"to\":\"DELIVERED\",\"note\":\"Ali\"}")); // iş bitmedi
+        ok(send("tekin", put(at + "/status"), "{\"status\":\"COMPLETED\",\"resolution\":\"Lastik değişti\"}"));
+        fails(422, send("tekin", post(at + "/custody"), "{\"to\":\"DELIVERED\",\"note\":\"Ali\"}")); // yedek cihaz dönmedi
+        ok(send("tekin", put(at + "/workshop"), "{\"itemName\":\"HP 1020\",\"loaner\":\"Yedek Canon\",\"loanerReturned\":true}"));
+        ok(send("tekin", post(at + "/custody"), "{\"to\":\"DELIVERED\",\"note\":\"Ali\"}"));
+        fails(422, send("tekin", post(at + "/custody"), "{\"to\":\"DELIVERED\",\"note\":\"Ali\"}"));
+        // Yerinde başlayan iş atölyeye alınabilir
+        long site = ticket(customer, device(customer, "null"));
+        ok(send("admin", post("/api/tickets/" + site + "/custody"), "{\"to\":\"WORKSHOP\"}"));
+        assertThat((String) JsonPath.read(ok(send("admin", get("/api/tickets/" + site), null)), "$.ticket.place")).isEqualTo("PICKUP");
+    }
+
+    @Test
+    void sablondanProje() throws Exception {
+        long tekin = users.findByUsername("tekin").orElseThrow().getId();
+        String list = ok(send("admin", get("/api/templates"), null));
+        long template = ((Number) ((java.util.List<?>) JsonPath.read(list, "$[?(@.name=='Cihaz kurulumu')].id")).getFirst()).longValue();
+        // 5 Ocak 2026 pazartesi
+        String made = ok(send("admin", post("/api/projects"), "{\"key\":\"S" + n + "\",\"name\":\"Kurulum\",\"memberIds\":[],\"startOn\":\"2026-01-05\",\"templateId\":" + template + ",\"assign\":{\"Saha teknisyeni\":" + tekin + "}}"));
+        assertThat((Integer) JsonPath.read(made, "$.tasks")).isEqualTo(5);
+        long id = ((Number) JsonPath.read(made, "$.id")).longValue();
+        String tasks = ok(send("tekin", get("/api/tasks?projectId=" + id), null));
+        assertThat((java.util.List<?>) JsonPath.read(tasks, "$[?(@.title=='Teslimat ve kurulum' && @.startOn=='2026-01-08' && @.blocked==true && @.assigneeId==" + tekin + ")]")).hasSize(1);
+        assertThat((java.util.List<?>) JsonPath.read(ok(send("admin", get("/api/projects/" + id), null)), "$.statuses[?(@.name=='Müşteri onayında')]")).hasSize(1);
+        // Bitmiş projeden şablon çıkarılır, ikinci proje aynı işlerle açılır
+        long copy = id(send("admin", post("/api/templates/from-project/" + id), "{\"name\":\"Kopya " + n + "\"}"), "$.id");
+        assertThat((java.util.List<?>) JsonPath.read(ok(send("admin", get("/api/templates/" + copy), null)), "$.data.tasks[?(@.startDay==3 && @.days==1 && @.role)]")).hasSize(1);
+        assertThat((Integer) JsonPath.read(ok(send("admin", post("/api/projects"), "{\"key\":\"K" + n + "\",\"name\":\"İkinci\",\"memberIds\":[],\"templateId\":" + copy + "}")), "$.tasks")).isEqualTo(5);
+        fails(403, send("tekin", get("/api/templates"), null));
+        // Projede izin verilmeyen iş türü kullanılamaz
+        long bug = definition("Hata"), task = definition("Görev");
+        long only = id(send("admin", post("/api/projects"), "{\"key\":\"T" + n + "\",\"name\":\"Türlü\",\"memberIds\":[],\"typeIds\":[" + task + "]}"), "$.id");
+        String body = "{\"projectId\":" + only + ",\"title\":\"x\",\"priority\":\"NORMAL\",\"progress\":0,\"labels\":[],\"typeId\":";
+        fails(422, send("admin", post("/api/tasks"), body + bug + "}"));
+        long id2 = id(send("admin", post("/api/tasks"), body + task + "}"), "$.id");
+
+        // Özel alan: tanımla, doldur, denetle
+        String field = "{\"entity\":\"TASK\",\"name\":\"Parti no " + n + "\",\"kind\":\"CHOICE\",\"choices\":[\"A\",\"B\"],\"typeIds\":[" + task + "],\"required\":true,\"sort\":1,\"active\":true}";
+        fails(403, send("tekin", post("/api/definitions/fields"), field));
+        ok(send("admin", post("/api/definitions/fields"), field));
+        String extra = "/api/extra/TASK/" + id2;
+        long f = ((Number) ((java.util.List<?>) JsonPath.read(ok(send("admin", get(extra), null)), "$[?(@.field.name=='Parti no " + n + "')].field.id")).getFirst()).longValue();
+        fails(422, send("admin", put(extra), "[{\"fieldId\":" + f + ",\"value\":\"C\"}]"));
+        fails(422, send("admin", put(extra), "[{\"fieldId\":" + f + ",\"value\":\"\"}]"));
+        ok(send("admin", put(extra), "[{\"fieldId\":" + f + ",\"value\":\"B\"}]"));
+        fails(403, send("tekin", get(extra), null)); // projenin üyesi değil
+        assertThat((java.util.List<?>) JsonPath.read(ok(send("admin", get(extra), null)), "$[*].value")).asList().contains("B");
+    }
+
+    @Test
+    void kasaBankaVeNakitAkisi() throws Exception {
+        long cash = ((Number) ((java.util.List<?>) JsonPath.read(ok(send("admin", get("/api/finance/accounts"), null)), "$[?(@.name=='Kasa')].id")).getFirst()).longValue();
+        BigDecimal before = cashBalance(cash);
+        long customer = customer("null");
+        ok(send("admin", post("/api/customers/" + customer + "/payments"), "{\"amount\":300,\"methodId\":" + definition("Nakit") + ",\"date\":\"" + LocalDate.now() + "\"}"));
+        assertThat(cashBalance(cash).subtract(before)).isEqualByComparingTo("300");
+        ok(send("admin", post("/api/finance/accounts"), "{\"name\":\"Hesap " + n + "\",\"kind\":\"BANK\",\"active\":true,\"methodIds\":[],\"opening\":1000}"));
+        long bank = ((Number) ((java.util.List<?>) JsonPath.read(ok(send("admin", get("/api/finance/accounts"), null)), "$[?(@.name=='Hesap " + n + "')].id")).getFirst()).longValue();
+        ok(send("admin", post("/api/finance/transfer"), "{\"fromId\":" + bank + ",\"toId\":" + cash + ",\"amount\":250,\"date\":\"" + LocalDate.now() + "\"}"));
+        assertThat(cashBalance(bank)).isEqualByComparingTo("750");
+        ok(send("admin", post("/api/finance/entries"), "{\"accountId\":" + bank + ",\"amount\":50,\"out\":true,\"title\":\"Masraf\",\"date\":\"" + LocalDate.now() + "\"}"));
+        long entry = id(send("admin", get("/api/finance/entries?accountId=" + bank + "&from=" + LocalDate.now() + "&to=" + LocalDate.now()), null), "$[0].id");
+        ok(send("admin", post("/api/finance/entries/" + entry + "/reverse"), "{}"));
+        fails(422, send("admin", post("/api/finance/entries/" + entry + "/reverse"), "{}"));
+        assertThat(cashBalance(bank)).isEqualByComparingTo("750");
+        fails(422, send("admin", put("/api/finance/accounts/" + bank), "{\"name\":\"Hesap " + n + "\",\"kind\":\"BANK\",\"active\":false,\"methodIds\":[]}"));
+        assertThat((Integer) JsonPath.read(ok(send("admin", get("/api/finance/cashflow"), null)), "$.weeks.length()")).isEqualTo(13);
+        fails(403, send("tekin", get("/api/finance/accounts"), null));
+    }
+
+    private BigDecimal cashBalance(long account) throws Exception {
+        java.util.List<?> l = JsonPath.read(ok(send("admin", get("/api/finance/accounts"), null)), "$[?(@.id==" + account + ")].balance");
+        return new BigDecimal(l.getFirst().toString());
+    }
+
+    @Test
+    void mesaiIzneCevrilirVeOrganizasyon() throws Exception {
+        ok(send("admin", post("/api/departments"), "{\"name\":\"Teknik " + n + "\"}"));
+        long dep = ((Number) ((java.util.List<?>) JsonPath.read(ok(send("admin", get("/api/departments"), null)), "$[?(@.name=='Teknik " + n + "')].id")).getFirst()).longValue();
+        long p = id(send("admin", post("/api/people"), "{\"name\":\"Mesaici " + n + "\",\"annualLeaveDays\":14,\"skills\":[],\"active\":true,\"departmentId\":" + dep + "}"), "$.id");
+        ok(send("admin", put("/api/departments/" + dep), "{\"name\":\"Teknik " + n + "\",\"managerId\":" + p + "}"));
+        fails(422, send("admin", put("/api/departments/" + dep), "{\"name\":\"Teknik " + n + "\",\"parentId\":" + dep + "}"));
+        fails(422, send("admin", delete("/api/departments/" + dep), null));
+        for (int d = 2; d <= 6; d++)
+            ok(send("admin", post("/api/staff/entries"), "{\"personId\":" + p + ",\"day\":\"2026-03-0" + d + "\",\"start\":\"08:00\",\"end\":\"19:00\",\"breakMinutes\":60}"));
+        String comp = "{\"personId\":" + p + ",\"typeId\":" + definition("Mesai karşılığı izin") + ",\"fromDay\":\"2026-04-0%d\",\"toDay\":\"2026-04-0%d\",\"halfDay\":false}";
+        fails(422, send("admin", post("/api/staff/leaves"), comp.formatted(1, 1))); // henüz kazanılmadı
+        ok(send("admin", post("/api/staff/month/2026-03/settle"), "{\"personId\":" + p + ",\"mode\":\"LEAVE\"}"));
+        String sheet = "/api/staff/month/2026-03?personId=" + p;
+        assertThat(num(get(sheet), "$.people[0].compLeft")).as("5 x 1,5 + 5 x 1,25").isEqualByComparingTo("13.75");
+        fails(422, send("admin", post("/api/staff/entries"), "{\"personId\":" + p + ",\"day\":\"2026-03-10\",\"start\":\"08:00\",\"end\":\"19:00\",\"breakMinutes\":60}")); // ay kapalı
+        ok(send("admin", post("/api/staff/leaves"), comp.formatted(1, 1)));
+        assertThat(num(get(sheet), "$.people[0].compLeft")).isEqualByComparingTo("5.75");
+        fails(422, send("admin", post("/api/staff/leaves"), comp.formatted(2, 2)));
+        fails(422, send("admin", delete("/api/staff/month/2026-03/settle/" + p), null)); // kazanılan izin kullanıldı
+        ok(send("admin", post("/api/hr/documents"), "{\"personId\":" + p + ",\"typeId\":" + definition("Sürücü belgesi") + ",\"validUntil\":\"" + LocalDate.now().plusDays(3) + "\"}"));
+        assertThat((Boolean) JsonPath.read(ok(send("admin", get("/api/hr/documents?personId=" + p), null)), "$[0].expiring")).isTrue();
+        fails(403, send("tekin", get("/api/hr/documents"), null));
     }
 
     // ---- yardımcılar

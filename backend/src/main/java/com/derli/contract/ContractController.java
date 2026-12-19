@@ -27,6 +27,7 @@ public class ContractController {
     private final ContractService service;
     private final DeviceRepository devices;
     private final MeterService meters;
+    private final org.springframework.jdbc.core.simple.JdbcClient jdbc;
 
     public record ContractInput(@NotNull Long deviceId, @NotNull LocalDate startOn, @NotNull LocalDate endOn,
                                 @NotNull @PositiveOrZero @Digits(integer = 13, fraction = 2) BigDecimal monthlyFee,
@@ -34,17 +35,17 @@ public class ContractController {
                                 @NotNull @PositiveOrZero @Digits(integer = 11, fraction = 4) BigDecimal bwPrice,
                                 @NotNull @PositiveOrZero @Digits(integer = 11, fraction = 4) BigDecimal colorPrice,
                                 @Min(0) @Max(100) int vatRate, @PositiveOrZero long startBw, @PositiveOrZero long startColor,
-                                boolean coversLabor, boolean coversParts) {}
+                                boolean coversLabor, boolean coversParts, Long typeId) {}
 
     public record ContractDto(Long id, Long deviceId, String deviceLabel, Long customerId, String customerTitle,
                               LocalDate startOn, LocalDate endOn, BigDecimal monthlyFee, long includedBw, long includedColor,
                               BigDecimal bwPrice, BigDecimal colorPrice, int vatRate, boolean coversLabor,
-                              boolean coversParts, boolean active, String lastPeriod) {
+                              boolean coversParts, boolean active, String lastPeriod, Long typeId) {
         static ContractDto of(Contract c, String lastPeriod) {
             Device d = c.getDevice();
             return new ContractDto(c.getId(), d.getId(), d.label(), d.getCustomer().getId(), d.getCustomer().getTitle(),
                     c.getStartOn(), c.getEndOn(), c.getMonthlyFee(), c.getIncludedBw(), c.getIncludedColor(), c.getBwPrice(),
-                    c.getColorPrice(), c.getVatRate(), c.isCoversLabor(), c.isCoversParts(), c.isActive(), lastPeriod);
+                    c.getColorPrice(), c.getVatRate(), c.isCoversLabor(), c.isCoversParts(), c.isActive(), lastPeriod, c.getTypeId());
         }
     }
     public record Billed(Long invoiceId) {}
@@ -78,6 +79,8 @@ public class ContractController {
         c.setStartColor(in.startColor());
         c.setCoversLabor(in.coversLabor());
         c.setCoversParts(in.coversParts());
+        if (in.typeId() != null && jdbc.sql("select count(*) from definition where id = :i and kind = 'CONTRACT_TYPE'").param("i", in.typeId()).query(Long.class).single() == 0) throw ApiException.notFound("Sözleşme türü");
+        c.setTypeId(in.typeId());
         return ContractDto.of(contracts.saveAndFlush(c), null);
     }
 

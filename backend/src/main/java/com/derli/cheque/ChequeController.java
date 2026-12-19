@@ -22,25 +22,26 @@ public class ChequeController {
     private final ChequeRepository cheques;
     private final CustomerRepository customers;
     private final LedgerService ledger;
+    private final com.derli.finance.MoneyService money;
 
     public record ChequeInput(@NotNull Long customerId, @NotNull Cheque.Kind kind, @NotBlank @Size(max = 60) String serialNo,
                               @Size(max = 120) String bank, @Size(max = 200) String drawer,
                               @NotNull @Positive @Digits(integer = 13, fraction = 2) BigDecimal amount,
                               @NotNull @PastOrPresent LocalDate receivedOn, @NotNull LocalDate dueOn, @Size(max = 500) String note) {}
-    public record MoveInput(@NotNull Cheque.Status status, @Size(max = 200) String endorsedTo) {}
+    public record MoveInput(@NotNull Cheque.Status status, @Size(max = 200) String endorsedTo, Long accountId) {}
     public record ChequeDto(Long id, Long customerId, String customerTitle, Cheque.Kind kind, String serialNo, String bank,
                             String drawer, BigDecimal amount, LocalDate receivedOn, LocalDate dueOn, Cheque.Status status,
-                            String endorsedTo, String note, Set<Cheque.Status> next) {
+                            String endorsedTo, String note, Set<Cheque.Status> next, Long branchId) {
         static ChequeDto of(Cheque c) {
             return new ChequeDto(c.getId(), c.getCustomer().getId(), c.getCustomer().getTitle(), c.getKind(), c.getSerialNo(),
                     c.getBank(), c.getDrawer(), c.getAmount(), c.getReceivedOn(), c.getDueOn(), c.getStatus(),
-                    c.getEndorsedTo(), c.getNote(), c.getStatus().next());
+                    c.getEndorsedTo(), c.getNote(), c.getStatus().next(), c.getBranchId());
         }
     }
 
     @GetMapping
     List<ChequeDto> list(@RequestParam(defaultValue = "0") long customerId) {
-        return cheques.list(customerId).stream().map(ChequeDto::of).toList();
+        return cheques.list(customerId).stream().filter(c -> com.derli.common.BranchScope.sees(c.getBranchId())).map(ChequeDto::of).toList();
     }
 
     /** Alınan çek portföye girer ve müşterinin borcundan düşer. */
@@ -64,6 +65,7 @@ public class ChequeController {
     @PutMapping("/{id}/status")
     ChequeDto move(@PathVariable Long id, @Valid @RequestBody MoveInput in) {
         Cheque c = cheques.findById(id).orElseThrow(() -> ApiException.notFound("Çek/senet"));
+        com.derli.common.BranchScope.guard(c.getBranchId());
         Cheque.Status from = c.getStatus();
         if (!from.next().contains(in.status())) throw ApiException.rule("Bu durum değişikliği yapılamaz");
         if (in.status() == Cheque.Status.ENDORSED) {
@@ -72,6 +74,10 @@ public class ChequeController {
         }
         c.setStatus(in.status());
         LocalDate today = LocalDate.now();
+        // Tahsil edilen çek bankaya para olarak girer; tahsil geri alınırsa çıkar
+        if (in.status() == Cheque.Status.COLLECTED || from == Cheque.Status.COLLECTED)
+            money.post(in.accountId() != null ? in.accountId() : money.bank(), today, in.status() == Cheque.Status.COLLECTED ? c.getAmount() : c.getAmount().negate(), "CHEQUE",
+                    c.getCustomer().getTitle() + ", " + c.getSerialNo(), null);
         if (from.settlesDebt() && !in.status().settlesDebt())
             ledger.debit(c.getCustomer(), LedgerEntry.Type.CHEQUE_RETURN, today, c.getAmount(), c.getSerialNo(),
                     in.status() == Cheque.Status.BOUNCED ? "Karşılıksız" : "İade");

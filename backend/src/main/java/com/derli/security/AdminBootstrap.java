@@ -20,6 +20,9 @@ public class AdminBootstrap implements ApplicationRunner {
     private final PasswordEncoder encoder;
     @Value("${derli.admin-password}")
     private String configured;
+    /** İlk yöneticinin kullanıcı adı; verilmezse admin. */
+    @Value("${derli.admin-username:admin}")
+    private String username;
 
     @Override
     public void run(ApplicationArguments args) {
@@ -27,11 +30,11 @@ public class AdminBootstrap implements ApplicationRunner {
         boolean generated = configured.isBlank();
         String password = generated ? UUID.randomUUID().toString().substring(0, 13) : configured;
         AppUser admin = new AppUser();
-        admin.setUsername("admin");
+        admin.setUsername(username.isBlank() ? "admin" : username.trim());
         admin.setFullName("Yönetici");
         admin.setRole(AppUser.Role.ADMIN);
         admin.setPasswordHash(encoder.encode(password));
         users.save(admin);
-        if (generated) log.warn("İlk yönetici oluşturuldu -> kullanıcı: admin, şifre: {} (girişten sonra değiştirin)", password);
+        if (generated) log.warn("İlk yönetici oluşturuldu -> kullanıcı: {}, şifre: {} (girişten sonra değiştirin)", admin.getUsername(), password);
     }
 }

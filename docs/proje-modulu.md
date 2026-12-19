@@ -106,3 +106,11 @@ Sabit hız varsayımı, proje başında ve ağır işler sona kaldığında yan�
 ## Uygulama sırası
 
 Güncel sıra [yol-haritasi.md](yol-haritasi.md) dosyasındadır. Planlama hesabında kural: formüller yazılı kurala çevrilip kullanıcıya onaylatılır, motor saf Java yazılır, Excel'in kendi sonuçları test verisi olur ve aynı girdide aynı sonucu verir.
+
+## Şablon ve özel alan (yapıldı)
+
+- **Şablon**: durum akışı, kullanılacak iş türleri ve hazır işler. İş, kişiye değil göreve bağlıdır ("Saha teknisyeni"); proje açarken her göreve kişi seçilir. Tarihler iş günü olarak tutulur, başlangıçtan itibaren tatiller atlanarak hesaplanır.
+- Varsayılan şablon, boş projenin durumlarını belirler. Her proje sonradan kendi durumlarını ve iş türlerini değiştirebilir.
+- Biten projeden şablon çıkarılır; görev adı, işi yapanın çalışan kartındaki görevinden gelir.
+- **Özel alan**: yazı, sayı, tarih, liste, evet/hayır. İş, proje, servis kaydı, cihaz, müşteri ve çalışana eklenir; iş ve serviste türe göre gösterilebilir.
+- Jira'da olup burada henüz olmayanlar: durum geçişine kural koyma (kim, neyi hangi duruma alabilir), özel alana göre liste filtresi, sprint.

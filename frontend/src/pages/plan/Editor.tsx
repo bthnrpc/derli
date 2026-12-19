@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api, useSend } from '../../api';
 import { day, num } from '../../format';
 import { toast } from '../../toast';
-import { Card, Chips, ConfirmButton, FormPage, Page, Row, Stat, useSub } from '../../ui';
+import { Card, ConfirmButton, FormPage, Page, Row, Stat, useSub, Tabs } from '../../ui';
 import { daysBetween, type Finding, type Suggestion } from './types';
 
 const LEVEL = { ERROR: ['Yanlış', 'red'], WARN: ['Riskli', 'amber'], INFO: ['Bilgi', 'blue'] } as const;
@@ -95,7 +95,7 @@ export function PlanEditor<D, R extends Result>({ plan, base, calculatePath, sug
         <Stat label="İş günü" value={num(result?.workDays ?? 0)} />
         <Stat label="Toplam iş" value={`${num(result?.totalEffort ?? 0)} adam-gün`} />
       </div>
-      <div className="no-print"><Chips value={tab} onChange={go} options={tabs.map(([k, l]): [string, string, number?] => [k, l, k === tabs[0][0] && findings.length ? findings.length : undefined])} /></div>
+      <div className="no-print"><Tabs value={tab} onChange={go} options={tabs.map(([k, l]): [string, string, number?] => [k, l, k === tabs[0][0] && findings.length ? findings.length : undefined])} /></div>
       {tab === tabs[0][0] ? (empty(data) ? <div className="card hint"><p>Henüz iş girilmedi.</p><button className="btn primary" onClick={() => go(tabs[1][0])}>İşleri gir</button></div> : (
         <>
           <div className="grid two">

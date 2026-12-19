@@ -30,4 +30,6 @@ public class Contract extends BaseEntity {
     private boolean coversLabor;
     private boolean coversParts;
     private boolean active = true;
+    /** Firmanın tanımladığı sözleşme türü; ek alanlar buna göre görünür. */
+    private Long typeId;
 }

@@ -15,6 +15,15 @@ import lombok.Setter;
 @Setter
 @Entity
 public class Cheque extends BaseEntity {
+    /** Kaydın şubesi; açılırken seçili şube yazılır, sonra değişmez. */
+    @jakarta.persistence.Column(updatable = false)
+    private Long branchId;
+
+    @jakarta.persistence.PrePersist
+    void stampBranch() {
+        if (branchId == null) branchId = com.derli.common.BranchScope.active();
+    }
+
     public enum Kind { CHEQUE, NOTE }
 
     public enum Status {

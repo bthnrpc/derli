@@ -5,7 +5,7 @@ import java.time.LocalDate;
 import java.util.List;
 
 /** Yeni planın başlangıç değerleri. Evrensel standart değildir; kullanıcı ekrandan değiştirir. */
-final class PlanDefaults {
+public final class PlanDefaults {
     private PlanDefaults() {}
 
     static PlanData software(LocalDate start) {
@@ -20,7 +20,7 @@ final class PlanDefaults {
     }
 
     /** Haftalık 45 saat ve yıllık 270 saat fazla mesai sınırı İş Kanunu'ndan; yıllık izin 14 gün, 1-5 yıl kıdemin alt sınırı. */
-    static CalendarSpec calendar() {
+    public static CalendarSpec calendar() {
         return new CalendarSpec(8, List.of(8.0, 8.0, 8.0, 8.0, 8.0, 0.0, 0.0), true, List.of(), List.of(), List.of(), 45, 270);
     }
 }

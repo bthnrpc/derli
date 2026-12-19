@@ -19,6 +19,7 @@ import com.derli.stock.Product;
 import com.derli.stock.ProductRepository;
 import com.derli.stock.StockMove;
 import com.derli.stock.StockService;
+import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
@@ -51,18 +52,29 @@ public class TicketService {
     private final SettingsController settings;
     private final Definitions definitions;
     private final Modules modules;
+    private final org.springframework.jdbc.core.simple.JdbcClient jdbc;
+
+    public void setStage(Long id, Long stageId) {
+        Ticket t = find(id);
+        if (java.util.Objects.equals(t.getStageId(), stageId)) return;
+        String name = stageId == null ? null : jdbc.sql("select name from definition where id = :i and kind = 'WORKSHOP_STAGE' and active").param("i", stageId).query(String.class).optional().orElseThrow(() -> ApiException.notFound("Atölye aşaması"));
+        t.setStageId(stageId);
+        log(t, name == null ? "Atölye aşaması kaldırıldı" : "Atölye aşaması: " + name);
+    }
 
     @Transactional(readOnly = true)
     public Ticket find(Long id) {
         Ticket t = tickets.findById(id).orElseThrow(() -> ApiException.notFound("Servis kaydı"));
+        com.derli.common.BranchScope.guard(t.getBranchId());
         AppUser me = currentUser.get();
+        if (me.getRole() == AppUser.Role.MEMBER) throw ApiException.forbidden();
         if (me.getRole() == AppUser.Role.TECHNICIAN && t.getTechnician() != null
                 && !t.getTechnician().getId().equals(me.getId())) throw ApiException.forbidden();
         return t;
     }
 
     public Ticket open(Customer customer, Device device, Long typeId, Ticket.Priority priority, String complaint,
-                       Long technicianId) {
+                       Long technicianId, Workshop w) {
         if (device != null && !device.getCustomer().getId().equals(customer.getId()))
             throw ApiException.rule("Seçilen cihaz bu müşteriye ait değil");
         Ticket t = new Ticket();
@@ -75,11 +87,114 @@ public class TicketService {
         t.setPriority(priority);
         t.setComplaint(complaint.trim());
         t.setLaborRate(settings.get().hourlyRate());
+        t.setPlace(w == null || w.place() == null ? Ticket.Place.ON_SITE : w.place());
+        if (w != null) intake(t, w);
+        if (t.getPlace() == Ticket.Place.CARRY_IN) {
+            requireItem(t);
+            t.setCustody(Ticket.Custody.WORKSHOP);
+            t.setReceivedAt(Instant.now());
+        }
         detectCoverage(t);
         tickets.saveAndFlush(t);
         log(t, "Kayıt açıldı");
+        if (t.getCustody() == Ticket.Custody.WORKSHOP) log(t, "Cihaz müşteriden teslim alındı");
         if (technicianId != null) assign(t.getId(), technicianId);
         return t;
+    }
+
+    // ---- atölye
+
+    public record Workshop(Ticket.Place place, @Size(max = 200) String itemName, @Size(max = 500) String accessories, @Size(max = 1000) String conditionNote, @Size(max = 60) String shelf,
+                           LocalDate promisedOn, @Size(max = 200) String loaner, Boolean loanerReturned) {}
+
+    private static void intake(Ticket t, Workshop w) {
+        t.setItemName(clean(w.itemName()));
+        t.setAccessories(clean(w.accessories()));
+        t.setConditionNote(clean(w.conditionNote()));
+        t.setShelf(clean(w.shelf()));
+        t.setPromisedOn(w.promisedOn());
+        t.setLoaner(clean(w.loaner()));
+        t.setLoanerReturned(Boolean.TRUE.equals(w.loanerReturned()) && t.getLoaner() != null);
+    }
+
+    private static String clean(String s) {
+        return s == null || s.isBlank() ? null : s.trim();
+    }
+
+    private static void requireItem(Ticket t) {
+        if (t.getDevice() == null && t.getItemName() == null) throw ApiException.rule("Hangi cihazın geldiğini seçin veya yazın");
+    }
+
+    /** Teslim edilene kadar, kayıt kapansa da raf ve yedek cihaz bilgisi değişebilir. */
+    public void workshop(Long id, Workshop w) {
+        Ticket t = find(id);
+        if (t.getCustody() == Ticket.Custody.DELIVERED) throw ApiException.rule("Cihaz teslim edilmiş, bilgiler değiştirilemez");
+        intake(t, w);
+        if (t.getCustody() != Ticket.Custody.CUSTOMER) requireItem(t);
+        if (w.place() == Ticket.Place.ON_SITE && t.getCustody() != Ticket.Custody.CUSTOMER) throw ApiException.rule("Cihaz bizdeyken yerinde servise çevrilemez");
+        if (w.place() != null && w.place() != t.getPlace()) {
+            t.setPlace(w.place());
+            log(t, switch (w.place()) {
+                case ON_SITE -> "Yerinde yapılacak";
+                case CARRY_IN -> "Müşteri getirecek";
+                case PICKUP -> "Cihaz müşteriden alınacak";
+            });
+        }
+    }
+
+    /** Cihazın el değiştirmesi. note: gönderilen yer veya teslim alan kişi. */
+    public void custody(Long id, Ticket.Custody to, String note) {
+        Ticket t = find(id);
+        Ticket.Custody from = t.getCustody();
+        String who = clean(note);
+        switch (to) {
+            case WORKSHOP -> {
+                if (from == Ticket.Custody.WORKSHOP) throw ApiException.rule("Cihaz zaten atölyede");
+                if (from == Ticket.Custody.CUSTOMER && t.getStatus().isClosed()) throw ApiException.rule("Kapanmış kayda cihaz alınamaz");
+                requireItem(t);
+                if (t.getPlace() == Ticket.Place.ON_SITE) t.setPlace(Ticket.Place.PICKUP);
+                if (from == Ticket.Custody.CUSTOMER) t.setReceivedAt(Instant.now());
+                t.setDeliveredAt(null);
+                t.setDeliveredTo(null);
+                log(t, switch (from) {
+                    case EXTERNAL -> "Cihaz dış servisten döndü";
+                    case DELIVERED -> "Teslim geri alındı, cihaz atölyede";
+                    default -> "Cihaz müşteriden teslim alındı" + (who == null ? "" : ", teslim eden: " + who);
+                });
+            }
+            case EXTERNAL -> {
+                if (from != Ticket.Custody.WORKSHOP) throw ApiException.rule("Yalnızca atölyedeki cihaz dış servise gönderilir");
+                if (who == null) throw ApiException.rule("Nereye gönderildiğini yazın");
+                log(t, "Dış servise gönderildi: " + who);
+            }
+            case DELIVERED -> {
+                if (from != Ticket.Custody.WORKSHOP) throw ApiException.rule("Cihaz atölyede değil");
+                if (!t.getStatus().isClosed()) throw ApiException.rule("Teslimden önce kaydı tamamlayın veya iptal edin");
+                if (who == null) throw ApiException.rule("Kime teslim edildiğini yazın");
+                if (t.getLoaner() != null && !t.isLoanerReturned()) throw ApiException.rule("Yedek cihaz geri alınmadı: " + t.getLoaner());
+                t.setDeliveredAt(Instant.now());
+                t.setDeliveredTo(who);
+                log(t, "Teslim edildi: " + who);
+            }
+            case CUSTOMER -> throw ApiException.rule("Teslim için \"Teslim et\" kullanın");
+        }
+        t.setCustody(to);
+    }
+
+    /** Onarımdan önce müşteriye bildirilen tutar ve cevabı. */
+    public void quote(Long id, Ticket.Quote status, BigDecimal amount, String note) {
+        requireOffice();
+        Ticket t = editable(id);
+        if (status != Ticket.Quote.NONE && amount == null) throw ApiException.rule("Teklif tutarını yazın");
+        t.setQuoteStatus(status);
+        t.setQuoteAmount(status == Ticket.Quote.NONE ? null : amount);
+        t.setQuoteNote(clean(note));
+        log(t, switch (status) {
+            case WAITING -> "Teklif verildi: %s ₺, onay bekleniyor".formatted(amount.toPlainString());
+            case APPROVED -> "Müşteri teklifi onayladı: %s ₺".formatted(amount.toPlainString());
+            case REJECTED -> "Müşteri teklifi kabul etmedi";
+            case NONE -> "Teklif kaldırıldı";
+        });
     }
 
     /** Önce garanti, sonra sözleşme. Garanti ikisini de, sözleşme işaretlendiği kadarını kapsar. */

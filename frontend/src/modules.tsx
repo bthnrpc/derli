@@ -1,52 +1,82 @@
-import type { Dashboard, Me } from './api';
+import { can, canWrite, type Dashboard, isOffice, type Me } from './api';
 import { money } from './format';
 
+/** [adres, ad, açılan alt menü] */
+export type NavDef = [string, string, [string, string][]?];
 export interface Module {
   key: string; name: string; path: string; color: string; icon: string; desc: string;
-  links: [string, string][]; status: (d: Dashboard) => { text: string; alert?: boolean } | null;
+  links: NavDef[]; sector?: boolean; /** Başka bir programa bağlanan uygulama (Jira gibi); ana ekranda ayrı başlıkta durur. */ integration?: boolean; area?: string; status: (d: Dashboard) => { text: string; alert?: boolean } | null;
 }
 
-const MODULES: (Module & { needs?: string; office?: boolean; admin?: boolean })[] = [
+export const MODULES: (Module & { needs?: string; office?: boolean; staff?: boolean })[] = [
   {
-    key: 'servis', needs: 'servis', name: 'Servis', path: '/servis', color: '#c94f22', desc: 'Arıza, bakım ve cihazlar',
+    key: 'servis', area: 'servis', needs: 'servis', sector: true, name: 'Teknik servis', path: '/servis', color: '#c94f22', desc: 'Yerinde ve atölyede onarım, bakım',
     icon: 'M14.500 5.500a4 4 0 0 0 4.800 4.800L21 8.600A6 6 0 0 1 13.300 16L7 22l-5-5 6.300-6.300A6 6 0 0 1 15.800 3z',
-    links: [['/servis', 'Kayıtlar'], ['/cihazlar', 'Cihazlar'], ['/sozlesmeler', 'Sözleşmeler']],
-    status: (d) => (d.urgent ? { text: `${d.urgent} acil iş`, alert: true } : { text: d.open ? `${d.open} açık iş` : 'Açık iş yok' }),
+    links: [['/servis', 'Kayıtlar', [['/servis', 'Kayıt listesi'], ['/servis/yeni', 'Yeni servis kaydı']]], ['/atolye', 'Atölye'], ['/cihazlar', 'Cihazlar', [['/cihazlar', 'Cihaz listesi'], ['/cihazlar/yeni', 'Yeni cihaz']]], ['/sozlesmeler', 'Sözleşmeler', [['/sozlesmeler', 'Sözleşme listesi'], ['/sozlesmeler/yeni', 'Yeni sözleşme']]], ['/ayarlar/servis', 'Ayarlar']],
+    status: (d) => (d.urgent ? { text: `${d.urgent} acil iş`, alert: true } : d.toDeliver ? { text: `${d.toDeliver} cihaz teslime hazır` } : { text: d.open ? `${d.open} açık iş` : 'Açık iş yok' }),
   },
   {
-    key: 'proje', needs: 'proje', office: true, name: 'Projeler', path: '/planlar', color: '#4a51c4', desc: 'Planlama, ekip ve takvim',
-    icon: 'M3 5h10M7 12h12M5 19h9M3 3v18', links: [['/planlar', 'Planlar'], ['/kisiler', 'Kişiler ve ekipler']],
-    status: (d) => ({ text: d.office?.plans ? `${d.office.plans} plan` : 'İlk planı oluşturun' }),
+    key: 'proje', area: 'proje', needs: 'proje', name: 'Projeler', path: '/projeler', color: '#4a51c4', desc: 'Plan, iş takibi ve takvim',
+    icon: 'M3 5h10M7 12h12M5 19h9M3 3v18', links: [['/projeler', 'Projeler', [['/projeler', 'Proje listesi'], ['/projeler/yeni', 'Yeni proje'], ['/projeler/jira', "Jira'dan aktar"]]], ['/islerim', 'İşlerim', [['/islerim', 'İş listesi'], ['/isler/yeni', 'Yeni iş']]], ['/planlar', 'Planlar'], ['/sablonlar', 'Şablonlar'], ['/ayarlar/proje', 'Ayarlar']],
+    status: (d) => (d.myLateTasks ? { text: `${d.myLateTasks} işiniz gecikti`, alert: true } : { text: d.myTasks ? `Üzerinizde ${d.myTasks} iş var` : d.office ? `${d.office.projects} proje, ${d.office.plans} plan` : 'Açık işiniz yok' }),
   },
   {
-    key: 'musteri', office: true, name: 'Müşteriler', path: '/musteriler', color: '#0b7285', desc: 'Kartlar, bakiye ve hareketler',
-    icon: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c0-4 3-6 7-6s7 2 7 6M16 3.500a4 4 0 0 1 0 7M18 15c2.500.600 4 2.500 4 6', links: [['/musteriler', 'Müşteriler']],
+    key: 'jira', integration: true, area: 'proje', needs: 'proje', office: true, name: 'Jira', path: '/jira', color: '#1d5fd0', desc: 'Jira projelerini buradan izleyin ve yönetin',
+    icon: 'M12 3l9 9-9 9-9-9zM12 8l4 4-4 4-4-4z', links: [['/jira', 'Projeler'], ['/jira/ayarlar', 'Bağlantı']],
+    status: () => null,
+  },
+  {
+    key: 'calisan', area: 'ik', office: true, name: 'İnsan kaynakları', path: '/calisanlar', color: '#946200', desc: 'Çalışan, organizasyon, mesai, izin',
+    icon: 'M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21v-1c0-4 3.500-6 8-6M17.500 21a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM17.500 15.500V17l1 1', links: [['/calisanlar', 'Çalışanlar', [['/calisanlar', 'Çalışan listesi'], ['/calisanlar/yeni', 'Yeni çalışan']]], ['/organizasyon', 'Organizasyon'], ['/mesaim', 'Mesaim'], ['/ayarlar/personel', 'Ayarlar']],
+    status: (d) => (d.office?.leaveRequests ? { text: `${d.office.leaveRequests} izin onay bekliyor`, alert: true } : d.office?.expiringDocuments ? { text: `${d.office.expiringDocuments} belgenin süresi doluyor`, alert: true } : { text: `${d.office?.people ?? 0} çalışan` }),
+  },
+  {
+    key: 'mesai', area: 'ik', needs: 'personel', staff: true, name: 'Mesaim', path: '/mesaim', color: '#946200', desc: 'Giriş çıkış, puantaj ve izin',
+    icon: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2', links: [['/mesaim', 'Mesaim']], status: () => null,
+  },
+  {
+    key: 'musteri', area: 'musteri', office: true, name: 'Müşteriler', path: '/musteriler', color: '#0b7285', desc: 'Kartlar, bakiye ve hareketler',
+    icon: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c0-4 3-6 7-6s7 2 7 6M16 3.500a4 4 0 0 1 0 7M18 15c2.500.600 4 2.500 4 6', links: [['/musteriler', 'Müşteriler', [['/musteriler', 'Müşteri listesi'], ['/musteriler/yeni', 'Yeni müşteri']]], ['/ayarlar/musteri', 'Ayarlar']],
     status: (d) => (d.office && d.office.overdue > 0 ? { text: `${money(d.office.overdue)} gecikmiş`, alert: true } : { text: `${d.office?.customers ?? 0} müşteri` }),
   },
   {
-    key: 'stok', needs: 'stok', office: true, name: 'Stok', path: '/stok', color: '#2b7a4b', desc: 'Ürünler, giriş ve sayım',
-    icon: 'M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10', links: [['/stok', 'Ürünler']],
+    key: 'stok', area: 'stok', needs: 'stok', office: true, name: 'Stok', path: '/stok', color: '#2b7a4b', desc: 'Ürünler, giriş ve sayım',
+    icon: 'M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10', links: [['/stok', 'Ürünler', [['/stok', 'Ürün listesi'], ['/stok/yeni', 'Yeni ürün']]], ['/ayarlar/stok', 'Ayarlar']],
     status: (d) => (d.office?.lowStockCount ? { text: `${d.office.lowStockCount} ürün azaldı`, alert: true } : { text: `${d.office?.products ?? 0} ürün` }),
   },
   {
-    key: 'satis', needs: 'satis', office: true, name: 'Satış', path: '/faturalar', color: '#a3327a', desc: 'Fatura, tahsilat, çek ve senet',
-    icon: 'M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h3', links: [['/faturalar', 'Faturalar'], ['/cekler', 'Çek ve senet']],
-    status: (d) => (d.office?.toInvoice ? { text: `${d.office.toInvoice} iş fatura bekliyor`, alert: true } : { text: d.office?.draftInvoices ? `${d.office.draftInvoices} taslak` : 'Bekleyen yok' }),
+    key: 'satis', area: 'satis', needs: 'satis', office: true, name: 'Satış', path: '/satislar', color: '#a3327a', desc: 'Teklif, satış ve fatura',
+    icon: 'M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h3', links: [['/satislar', 'Satışlar', [['/satislar', 'Satış listesi'], ['/satislar/yeni', 'Yeni satış'], ['/satislar/teklif', 'Yeni teklif']]], ['/faturalar', 'Faturalar'], ['/ayarlar/satis', 'Ayarlar']],
+    status: (d) => (d.office?.toInvoice ? { text: `${d.office.toInvoice} iş fatura bekliyor`, alert: true } : { text: d.office?.draftInvoices ? `${d.office.draftInvoices} taslak fatura` : 'Bekleyen yok' }),
+  },
+  {
+    key: 'satinalma', area: 'satinalma', needs: 'satis', office: true, name: 'Satınalma', path: '/alislar', color: '#8a4a1f', desc: 'Alış faturaları ve tedarikçiler',
+    icon: 'M3 4h3l2.500 11h10l2-8H7M9.500 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2zM17.500 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2z', links: [['/alislar', 'Alışlar', [['/alislar', 'Alış listesi'], ['/alislar/yeni', 'Yeni alış']]], ['/tedarikciler', 'Tedarikçiler', [['/tedarikciler', 'Tedarikçi listesi'], ['/tedarikciler/yeni', 'Yeni tedarikçi']]]],
+    status: () => null,
+  },
+  {
+    key: 'finans', area: 'finans', needs: 'satis', office: true, name: 'Finans', path: '/finans', color: '#1f6f54', desc: 'Kasa, banka, çek ve kazanç',
+    icon: 'M3 10l9-6 9 6M5 10v8M10 10v8M14 10v8M19 10v8M3 21h18', links: [['/finans', 'Kasa ve banka'], ['/cekler', 'Çek ve senet'], ['/kazanc', 'Kazanç'], ['/muhasebe', 'Muhasebe']],
+    status: (d) => ({ text: money(d.office?.cash ?? 0) }),
   },
   {
     key: 'ayarlar', office: true, name: 'Ayarlar', path: '/ayarlar', color: '#56616d', desc: 'Listeler, uyarılar, kullanıcılar',
     icon: 'M4 7h9M19 7h1M4 17h1M11 17h9M16 4.500v5M8 14.500v5', links: [['/ayarlar', 'Ayarlar']], status: () => null,
   },
+  {
+    key: 'uygulamalar', office: true, name: 'Mağaza', path: '/uygulamalar', color: '#6b5bb5', desc: 'Uygulamalar ve sektör paketleri',
+    icon: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM17 14v6M14 17h6', links: [['/uygulamalar', 'Mağaza']], status: () => null,
+  },
 ];
 
 export const modulesFor = (me: Me): Module[] =>
-  MODULES.filter((m) => (!m.needs || me.modules.includes(m.needs)) && (!m.office || me.role !== 'TECHNICIAN')).map((m) => ({
+  MODULES.filter((m) => (!m.area || can(me, m.area)) && (!m.needs || me.modules.includes(m.needs)) && (!m.office || isOffice(me)) && (!m.staff || !isOffice(me))).map((m) => ({
     ...m,
-    links: m.links.filter(([p]) => me.role !== 'TECHNICIAN' || p === '/servis').filter(([p]) => p !== '/sozlesmeler' || me.modules.includes('satis')),
+    links: m.links.filter(([p]) => isOffice(me) || ['/servis', '/atolye', '/projeler', '/islerim', '/mesaim'].includes(p)).map(([p, l, sub]): NavDef => [p, l, sub?.filter(([x]) => (!m.area || canWrite(me, m.area) || !/\/(yeni|jira|teklif)$/.test(x)) && (isOffice(me) || ['/servis', '/servis/yeni', '/islerim', '/isler/yeni'].includes(x)))]).filter(([p]) => (p !== '/sozlesmeler' || me.modules.includes('satis')) && (!['/mesaim', '/ayarlar/personel'].includes(p) || me.modules.includes('personel'))),
   }));
 
 export const ModuleIcon = ({ m, size = 52 }: { m: Module; size?: number }) => (
-  <span className="module-icon" style={{ background: m.color, width: size, height: size, borderRadius: size * 0.27 }}>
+  <span className="module-icon" style={{ background: `linear-gradient(150deg, color-mix(in srgb, ${m.color} 78%, white), ${m.color})`, width: size, height: size, borderRadius: Math.max(3, Math.round(size * 0.1)) }}>
     <svg viewBox="0 0 24 24" width={size * 0.54} height={size * 0.54} aria-hidden="true"><path d={m.icon} fill="none" stroke="#fff" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" /></svg>
   </span>
 );

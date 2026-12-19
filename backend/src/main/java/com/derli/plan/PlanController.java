@@ -60,7 +60,17 @@ public class PlanController {
                 .param("t", json.writeValueAsString(new PlanData(d.start(), d.flow(), d.calendar(), d.stages(), d.teams(), List.of()))).update();
     }
 
+    /** Çalışma düzeni girilmişse yeni planlar onu kullanır; tarihe bağlı fazla mesai dönemleri şablondan kalır. */
     PlanData template() {
+        PlanData t = savedTemplate();
+        return jdbc.sql("select work_calendar::text from app_settings where id = 1 and work_calendar is not null").query(String.class).optional()
+                .map(c -> json.readValue(c, PlanData.CalendarSpec.class))
+                .map(c -> new PlanData(t.start(), t.flow(), new PlanData.CalendarSpec(c.hoursPerManDay(), c.week(), c.officialHolidays(), c.extraDaysOff(), c.workedHolidays(),
+                        t.calendar().overtime(), c.weeklyLimitHours(), c.yearlyOvertimeLimit()), t.stages(), t.teams(), t.items()))
+                .orElse(t);
+    }
+
+    private PlanData savedTemplate() {
         return jdbc.sql("select plan_template::text from app_settings where id = 1 and plan_template is not null").query(String.class).optional()
                 .map(t -> json.readValue(t, PlanData.class))
                 .map(d -> new PlanData(LocalDate.now(), d.flow(), d.calendar(), d.stages(), d.teams(), List.of()))

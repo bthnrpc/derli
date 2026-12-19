@@ -36,21 +36,21 @@ public class InvoiceController {
                              String customerTaxOffice, String customerAddress, Invoice.Status status,
                              Invoice.Source source, String sourceRef, LocalDate issueDate, LocalDate dueDate,
                              String withholdingCode, int withholdingTenths, BigDecimal net, BigDecimal vat,
-                             BigDecimal withheld, BigDecimal payable, BigDecimal openAmount, List<LineDto> lines) {
+                             BigDecimal withheld, BigDecimal payable, BigDecimal openAmount, List<LineDto> lines, Long branchId) {
         static InvoiceDto of(Invoice i, boolean withLines, BigDecimal open) {
             Customer c = i.getCustomer();
             return new InvoiceDto(i.getId(), i.getNo(), c.getId(), c.getTitle(), c.getTaxNo(), c.getTaxOffice(),
                     c.getAddress(), i.getStatus(), i.getSource(), i.getSourceRef(), i.getIssueDate(), i.getDueDate(),
                     i.getWithholdingCode(), i.getWithholdingTenths(), i.getNet(), i.getVat(), i.getWithheld(), i.getPayable(), open,
                     !withLines ? List.of() : i.getLines().stream().map(l -> new LineDto(l.getDescription(), l.getQty(),
-                            l.getUnit(), l.getUnitPrice(), l.getVatRate(), l.getNet())).toList());
+                            l.getUnit(), l.getUnitPrice(), l.getVatRate(), l.getNet())).toList(), i.getBranchId());
         }
     }
 
     @GetMapping
     List<InvoiceDto> list(@RequestParam(defaultValue = "0") long customerId) {
         var open = balances.openByInvoice();
-        return invoices.list(customerId).stream().map(i -> InvoiceDto.of(i, false, open.getOrDefault(i.getId(), BigDecimal.ZERO))).toList();
+        return invoices.list(customerId).stream().filter(i -> com.derli.common.BranchScope.sees(i.getBranchId())).map(i -> InvoiceDto.of(i, false, open.getOrDefault(i.getId(), BigDecimal.ZERO))).toList();
     }
 
     @GetMapping("/{id}")

@@ -17,13 +17,13 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 @Transactional
 public class Definitions {
-    public enum Kind { PRODUCT_TYPE, UNIT, TICKET_TYPE, PAYMENT_METHOD, CUSTOMER_GROUP }
+    public enum Kind { PRODUCT_TYPE, UNIT, TICKET_TYPE, PAYMENT_METHOD, CUSTOMER_GROUP, TASK_TYPE, EXPENSE_TYPE, LEAVE_TYPE, DOCUMENT_TYPE, EMPLOYMENT_TYPE, CONTRACT_TYPE, WORKSHOP_STAGE }
 
     private final JdbcClient jdbc;
 
     /** used: en az bir kayıtta kullanılıyor; silinemez, yalnızca pasife alınır. */
     public record Definition(Long id, Kind kind, String name, String behavior, int sort, boolean active, boolean used) {}
-    public record Input(@NotNull Kind kind, @NotBlank @Size(max = 80) String name, @Pattern(regexp = "REPAIR|MAINTENANCE|OTHER") String behavior,
+    public record Input(@NotNull Kind kind, @NotBlank @Size(max = 80) String name, @Pattern(regexp = "REPAIR|MAINTENANCE|OTHER|ANNUAL|PAID|UNPAID|COMP") String behavior,
                         @Min(0) @Max(10000) int sort, boolean active) {}
 
     /** Formlardaki seçimler için; teknisyen de okuyabilir. */
@@ -34,7 +34,14 @@ public class Definitions {
                     when 'PRODUCT_TYPE' then exists (select 1 from product x where x.type_id = d.id)
                     when 'UNIT' then exists (select 1 from product x where x.unit = d.name)
                     when 'TICKET_TYPE' then exists (select 1 from ticket x where x.type_id = d.id)
+                    when 'EXPENSE_TYPE' then exists (select 1 from purchase_line x where x.expense_type_id = d.id)
+                    when 'DOCUMENT_TYPE' then exists (select 1 from person_document x where x.type_id = d.id)
+                    when 'EMPLOYMENT_TYPE' then exists (select 1 from person x where x.employment_type_id = d.id)
+                    when 'LEAVE_TYPE' then exists (select 1 from leave_request x where x.type_id = d.id)
+                    when 'TASK_TYPE' then exists (select 1 from task x where x.type_id = d.id)
                     when 'CUSTOMER_GROUP' then exists (select 1 from customer x where x.group_id = d.id)
+                    when 'CONTRACT_TYPE' then exists (select 1 from contract x where x.type_id = d.id)
+                    when 'WORKSHOP_STAGE' then exists (select 1 from ticket x where x.stage_id = d.id)
                     else false end as used
                 from definition d order by d.kind, d.sort, d.id
                 """).query(Definition.class).list();
@@ -63,8 +70,8 @@ public class Definitions {
         Definition old = require(in.kind(), id, "Tanım");
         // Birim adı üründe metin olarak durur, birlikte değişir
         if (in.kind() == Kind.UNIT) jdbc.sql("update product set unit = :n where unit = :o").param("n", in.name().trim()).param("o", old.name()).update();
-        if (old.used() && in.kind() == Kind.TICKET_TYPE && !behavior(in).equals(old.behavior()))
-            throw ApiException.rule("Kullanılmış servis türünün davranışı değiştirilemez, yeni bir tür ekleyin");
+        if (old.used() && behavior(in) != null && !behavior(in).equals(old.behavior()))
+            throw ApiException.rule("Kullanılmış türün davranışı değiştirilemez, yeni bir tür ekleyin");
         jdbc.sql("update definition set name = :n, behavior = :b, sort = :s, active = :a where id = :id").param("n", in.name().trim())
                 .param("b", behavior(in)).param("s", in.sort()).param("a", in.active()).param("id", id).update();
         return require(in.kind(), id, "Tanım");
@@ -78,6 +85,10 @@ public class Definitions {
     }
 
     private static String behavior(Input in) {
-        return in.kind() != Kind.TICKET_TYPE ? null : in.behavior() == null ? "OTHER" : in.behavior();
+        return switch (in.kind()) {
+            case TICKET_TYPE -> in.behavior() != null && in.behavior().matches("REPAIR|MAINTENANCE") ? in.behavior() : "OTHER";
+            case LEAVE_TYPE -> in.behavior() != null && in.behavior().matches("ANNUAL|UNPAID|COMP") ? in.behavior() : "PAID";
+            default -> null;
+        };
     }
 }

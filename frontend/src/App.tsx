@@ -1,23 +1,40 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { type FormEvent, useEffect, useState } from 'react';
+import { type CSSProperties, type FormEvent, useEffect, useState } from 'react';
 import { Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { api, ApiError, type Me, useGet } from './api';
-import { ModuleIcon, modulesFor } from './modules';
+import { api, ApiError, can, isOffice, type Me, type Org, usePickedBranches, useGet } from './api';
+import { type Module, ModuleIcon, modulesFor } from './modules';
 import { ChequePage, Cheques } from './pages/Cheques';
 import { ContractPage, Contracts, NewContract } from './pages/Contracts';
 import { CustomerPage, Customers, NewCustomer } from './pages/Customers';
 import { DevicePage, Devices, NewDevice } from './pages/Devices';
+import { Apps } from './pages/Apps';
 import { Home } from './pages/Home';
-import { InvoicePage, Invoices, NewSale } from './pages/Invoices';
-import { Account } from './pages/Menu';
-import { People } from './pages/People';
+import { InvoicePage, Invoices } from './pages/Invoices';
+import { NewSaleOrder, SalePage, Sales } from './pages/Sales';
+import { Accounting } from './pages/Accounting';
+import { Earnings } from './pages/Earnings';
+import { Account, AccountRows } from './pages/Menu';
+import { NotificationList, Notifications, SeenButton, type Inbox } from './pages/Notifications';
 import { DetailPage } from './pages/plan/DetailPage';
 import { PlanPage } from './pages/plan/PlanPage';
 import { Plans } from './pages/plan/Plans';
 import { NewProduct, ProductPage, Products } from './pages/Products';
-import { SearchPage } from './pages/Search';
+import { NewPurchase, NewSupplier, PurchasePage, Purchases, SupplierPage, Suppliers } from './pages/Purchases';
+import { Finance } from './pages/Finance';
+import { Organization } from './pages/staff/Organization';
+import { Receipt } from './pages/Workshop';
+import { Signature } from './pages/Signature';
+import { TemplatePage, Templates } from './pages/work/Templates';
+import { MyTime, NewStaff, Staff, StaffPage } from './pages/staff/Staff';
+import { NewProject, Projects } from './pages/work/Projects';
+import { ProjectPage } from './pages/work/ProjectPage';
+import { JiraImport } from './pages/work/JiraImport';
+import { Signup, type SignupInfo } from './pages/Signup';
+import { JiraBoard, JiraHome, JiraSettings } from './pages/jira/Jira';
+import { MyTasks, NewTask, TaskPage } from './pages/work/Tasks';
+import { SearchBody, SearchPage } from './pages/Search';
 import { SettingsPage } from './pages/Settings';
-import { NewTicket, TicketPage, Tickets } from './pages/Tickets';
+import { NewTicket, TicketPage, Tickets, Workshop } from './pages/Tickets';
 
 export function App() {
   const me = useGet<Me>('/auth/me');
@@ -25,46 +42,101 @@ export function App() {
   if (me.error instanceof ApiError && me.error.status === 401) return <Login />;
   // Bağlantı anlık koparsa eldeki veriyle devam edilir
   if (!me.data) return <div className="hint"><p>{me.error?.message}</p><button className="btn" onClick={() => me.refetch()}>Tekrar dene</button></div>;
-  return <Shell user={me.data} />;
+  // Çalışan rolü servis bilgisini görmez
+  return <Shell user={me.data.role === 'MEMBER' ? { ...me.data, modules: me.data.modules.filter((m) => m === 'proje' || m === 'personel') } : me.data} />;
 }
 
 function Shell({ user }: { user: Me }) {
   const { pathname } = useLocation();
   const modules = modulesFor(user);
-  const office = user.role !== 'TECHNICIAN';
+  const office = isOffice(user);
+  const inbox = useGet<Inbox>('/notifications', true, 60_000);
+  const unseen = inbox.data?.unseen ?? 0;
   const has = (m: string) => user.modules.includes(m);
-  const current = modules.find((m) => m.links.some(([p]) => pathname === p || pathname.startsWith(p + '/')));
+  const [drawer, setDrawer] = useState(false);
+  const [panel, setPanel] = useState<'bildirim' | 'hesap' | 'ara' | null>(null);
+  useEffect(() => {
+    if (!panel) return;
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('.dd-menu')) setPanel(null); };
+    document.addEventListener('keydown', esc);
+    return () => document.removeEventListener('keydown', esc);
+  }, [panel]);
+  const current = modules.find((m) => m.links.some(([p]) => pathname === p || pathname.startsWith(p + '/')) || (m.key === 'proje' && pathname.startsWith('/isler/')));
   // Süslü parantez şart: yeni tarayıcılarda scrollTo bir Promise döner, React onu temizlik fonksiyonu sanır
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [pathname]);
   return (
-    <>
+    <div className="shell" data-readonly={current?.area && user.access[current.area] === 'READ' ? '' : undefined} style={{ '--accent': current?.color ?? '#0f6a88' } as CSSProperties}>
       <header className="bar">
-        <Link to="/" className="bar-home" aria-label="Ana ekran" title="Ana ekran"><svg viewBox="0 0 20 20" aria-hidden="true">{[2, 8, 14].flatMap((y) => [2, 8, 14].map((x) => <rect key={`${x}-${y}`} x={x} y={y} width="4" height="4" rx="1.200" />))}</svg></Link>
+        <AppMenu modules={modules} />
         {current ? <Link to={current.path} className="bar-module"><ModuleIcon m={current} size={30} />{current.name}</Link> : <Link to="/" className="brand">derli</Link>}
-        <nav aria-label="Modül menüsü">{current && current.links.length > 1 && current.links.map(([to, label]) => <NavLink key={to} to={to}>{label}</NavLink>)}</nav>
-        <Link to="/ara" className="bar-search"><Icon d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4" /><span>Ara</span></Link>
-        {has('servis') && <Link to="/servis/yeni" className="btn small primary bar-new">Servis aç</Link>}
-        <NavLink to="/hesap" className="avatar" aria-label={`Hesabım: ${user.fullName}`} title={user.fullName}>{user.fullName.split(' ').map((w) => w[0]).slice(0, 2).join('')}</NavLink>
+        <nav aria-label="Modül menüsü">{current && current.links.length > 1 && current.links.map(([to, label, sub]) => <NavItem key={to} to={to} label={label} sub={sub} />)}</nav>
+        <button className="bar-search" aria-expanded={panel === 'ara'} onClick={() => setPanel(panel === 'ara' ? null : 'ara')}><Icon d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4" /><span>Ara</span></button>
+        <BranchLabel onClick={() => setPanel(panel === 'hesap' ? null : 'hesap')} />
+        <button className="bell" aria-expanded={panel === 'bildirim'} aria-label={unseen ? `Bildirimler, ${unseen} yeni` : 'Bildirimler'} onClick={() => setPanel(panel === 'bildirim' ? null : 'bildirim')}><Icon d={BELL} />{unseen > 0 && <b>{unseen > 99 ? '99+' : unseen}</b>}</button>
+        <button className="avatar" aria-expanded={panel === 'hesap'} aria-label={`Hesabım: ${user.fullName}`} title={user.fullName} onClick={() => setPanel(panel === 'hesap' ? null : 'hesap')}>{user.fullName.split(' ').map((w) => w[0]).slice(0, 2).join('')}</button>
       </header>
+      {panel && (
+        <div className="panel-back" onPointerDown={(e) => { if (e.target === e.currentTarget) setPanel(null); }}>
+          <aside className={`panel ${panel}`} aria-label={PANELS[panel]} onClick={(e) => { if ((e.target as HTMLElement).closest('a')) setPanel(null); }}>
+            <header><h2>{PANELS[panel]}</h2>{panel === 'bildirim' && <SeenButton />}<button className="icon-btn" aria-label="Kapat" onClick={() => setPanel(null)}><Icon d="M6 6l12 12M18 6L6 18" /></button></header>
+            <div className="panel-body">{panel === 'hesap' ? <AccountRows me={user} /> : panel === 'ara' ? <SearchBody me={user} /> : <NotificationList />}</div>
+          </aside>
+        </div>
+      )}
+      {/* Telefonda üst çubuk; menü soldan açılır, modülün sayfaları ve alt sayfaları içindedir */}
+      <header className="mbar">
+        <button className="icon-btn" aria-label="Menü" aria-expanded={drawer} onClick={() => setDrawer(true)}><Icon d="M4 6h16M4 12h16M4 18h16" /></button>
+        {current ? <Link to={current.path} className="bar-module"><ModuleIcon m={current} size={26} />{current.name}</Link> : <Link to="/" className="brand">derli</Link>}
+        <span className="mbar-right">
+          <BranchLabel onClick={() => setPanel('hesap')} />
+          <button className="icon-btn" aria-label="Ara" aria-expanded={panel === 'ara'} onClick={() => setPanel('ara')}><Icon d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4" /></button>
+          <button className="icon-btn mbell" aria-label={unseen ? `Bildirimler, ${unseen} yeni` : 'Bildirimler'} aria-expanded={panel === 'bildirim'} onClick={() => setPanel('bildirim')}><Icon d={BELL} />{unseen > 0 && <b>{unseen > 99 ? '99+' : unseen}</b>}</button>
+          <button className="avatar" aria-label={`Hesabım: ${user.fullName}`} aria-expanded={panel === 'hesap'} onClick={() => setPanel('hesap')}>{user.fullName.split(' ').map((w) => w[0]).slice(0, 2).join('')}</button>
+        </span>
+      </header>
+      {drawer && (
+        <div className="drawer-back" onPointerDown={(e) => { if (e.target === e.currentTarget) setDrawer(false); }}>
+          <nav className="drawer" aria-label="Menü" onClick={(e) => { if ((e.target as HTMLElement).closest('a')) setDrawer(false); }}>
+            <header><Link to="/" className="brand">derli</Link><button className="icon-btn" aria-label="Kapat" onClick={() => setDrawer(false)}><Icon d="M6 6l12 12M18 6L6 18" /></button></header>
+            <div className="drawer-body">
+              <NavLink to="/" end className="drawer-link"><Icon d="M4 11l8-7 8 7v9h-5v-6H9v6H4z" />Ana ekran</NavLink>
+              {current && current.links.length > 0 && (
+                <section>
+                  <h3>{current.name}</h3>
+                  {current.links.map(([to, label, sub]) => sub && sub.length > 1
+                    ? <div key={to} className="drawer-group"><span>{label}</span>{sub.map(([p, l]) => <NavLink key={p} to={p} end className="drawer-link sub">{l}</NavLink>)}</div>
+                    : <NavLink key={to} to={to} className="drawer-link">{label}</NavLink>)}
+                </section>
+              )}
+              <section><h3>Uygulamalar</h3><AppGrid modules={modules} /></section>
+            </div>
+          </nav>
+        </div>
+      )}
       <Routes>
         <Route path="/" element={<Home me={user} />} />
         <Route path="/ara" element={<SearchPage me={user} />} />
+        <Route path="/bildirimler" element={<Notifications />} />
+        {has('personel') && <Route path="/mesaim" element={<MyTime me={user} />} />}
         <Route path="/hesap" element={<Account me={user} />} />
         {has('servis') && (
           <>
             <Route path="/servis" element={<Tickets me={user} />} />
             <Route path="/servis/yeni" element={<NewTicket me={user} />} />
             <Route path="/servis/:id" element={<TicketPage me={user} />} />
+            <Route path="/servis/:id/fis" element={<Receipt />} />
+            <Route path="/servis/:id/imza" element={<Signature />} />
+            <Route path="/atolye" element={<Workshop />} />
           </>
         )}
         {office && (
           <>
-            <Route path="/musteriler" element={<Customers />} />
-            <Route path="/musteriler/yeni" element={<NewCustomer />} />
-            <Route path="/musteriler/:id" element={<CustomerPage me={user} />} />
+            {can(user, 'musteri') && <><Route path="/musteriler" element={<Customers />} /><Route path="/musteriler/yeni" element={<NewCustomer />} /><Route path="/musteriler/:id" element={<CustomerPage me={user} />} /></>}
+            {can(user, 'ik') && <><Route path="/calisanlar" element={<Staff me={user} />} /><Route path="/organizasyon" element={<Organization />} /><Route path="/calisanlar/yeni" element={<NewStaff />} /><Route path="/calisanlar/:id" element={<StaffPage me={user} />} /></>}
             <Route path="/ayarlar/:section?" element={<SettingsPage me={user} />} />
+            <Route path="/uygulamalar" element={<Apps me={user} />} />
           </>
         )}
         {office && has('servis') && (
@@ -88,42 +160,114 @@ function Shell({ user }: { user: Me }) {
             <Route path="/stok/:id" element={<ProductPage />} />
           </>
         )}
-        {office && has('satis') && (
+        {office && has('satis') && can(user, 'satis') && (
           <>
+            <Route path="/satislar" element={<Sales />} />
+            <Route path="/satislar/yeni" element={<NewSaleOrder />} />
+            <Route path="/satislar/teklif" element={<NewSaleOrder quote />} />
+            <Route path="/satislar/:id" element={<SalePage />} />
             <Route path="/faturalar" element={<Invoices />} />
-            <Route path="/faturalar/yeni" element={<NewSale />} />
             <Route path="/faturalar/:id" element={<InvoicePage />} />
+          </>
+        )}
+        {office && has('satis') && can(user, 'satinalma') && (
+          <>
+            <Route path="/alislar" element={<Purchases />} />
+            <Route path="/alislar/yeni" element={<NewPurchase />} />
+            <Route path="/alislar/:id" element={<PurchasePage me={user} />} />
+            <Route path="/tedarikciler" element={<Suppliers />} />
+            <Route path="/tedarikciler/yeni" element={<NewSupplier />} />
+            <Route path="/tedarikciler/:id" element={<SupplierPage />} />
+          </>
+        )}
+        {office && has('satis') && can(user, 'finans') && (
+          <>
+            <Route path="/finans" element={<Finance />} />
+            <Route path="/kazanc" element={<Earnings />} />
+            <Route path="/muhasebe" element={<Accounting />} />
             <Route path="/cekler" element={<Cheques />} />
             <Route path="/cekler/:id" element={<ChequePage />} />
           </>
         )}
         {office && has('proje') && (
           <>
+            <Route path="/sablonlar" element={<Templates />} />
+            <Route path="/sablonlar/:id" element={<TemplatePage />} />
             <Route path="/planlar" element={<Plans />} />
             <Route path="/planlar/:id" element={<PlanPage />} />
             <Route path="/planlar/detay/:id" element={<DetailPage />} />
-            <Route path="/kisiler" element={<People />} />
+          </>
+        )}
+        {has('proje') && (
+          <>
+            <Route path="/projeler" element={<Projects me={user} />} />
+            {office && <Route path="/projeler/yeni" element={<NewProject />} />}
+            {office && <Route path="/projeler/jira" element={<JiraImport />} />}
+            {office && <><Route path="/jira" element={<JiraHome />} /><Route path="/jira/ayarlar" element={<JiraSettings me={user} />} /><Route path="/jira/p/:key" element={<JiraBoard />} /></>}
+            <Route path="/projeler/:id" element={<ProjectPage me={user} />} />
+            <Route path="/islerim" element={<MyTasks />} />
+            <Route path="/isler/yeni" element={<NewTask me={user} />} />
+            <Route path="/isler/:id" element={<TaskPage me={user} />} />
           </>
         )}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-      <nav className="tabs" aria-label="Alt menü">
-        <NavLink to="/" end><Icon d="M4 11l8-7 8 7v9h-5v-6H9v6H4z" />Ana ekran</NavLink>
-        {has('servis') ? <NavLink to="/servis" end><Icon d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3" />Servis</NavLink> : <NavLink to="/planlar"><Icon d="M3 5h10M7 12h12M5 19h9" />Projeler</NavLink>}
-        {has('servis') ? <Link to="/servis/yeni" className="tab-add" aria-label="Yeni servis kaydı"><Icon d="M12 5v14M5 12h14" /></Link> : <span />}
-        <NavLink to="/ara"><Icon d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4" />Ara</NavLink>
-        <NavLink to="/hesap"><Icon d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 3.500-6 8-6s8 2 8 6" />Hesabım</NavLink>
-      </nav>
-    </>
+    </div>
   );
 }
 
+/** Üst menü maddesi; alt menüsü varsa üstüne gelince açılır, bir maddeye tıklanınca kapanır. */
+function NavItem({ to, label, sub }: { to: string; label: string; sub?: [string, string][] }) {
+  const [shut, setShut] = useState(false);
+  if (!sub || sub.length < 2) return <NavLink to={to}>{label}</NavLink>;
+  return (
+    <div className={shut ? 'nav-item shut' : 'nav-item'} onMouseLeave={() => setShut(false)}>
+      <NavLink to={to} aria-haspopup="menu">{label}<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M5 7.500l5 5 5-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg></NavLink>
+      <div className="nav-sub" role="menu" onClick={() => setShut(true)}>{sub.map(([p, l]) => <NavLink key={p} to={p} end role="menuitem">{l}</NavLink>)}</div>
+    </div>
+  );
+}
+
+/** Sol üstteki kutucuk: üstüne gelince açık uygulamalar görünür, tıklanınca ana ekrana gider. */
+function AppMenu({ modules }: { modules: Module[] }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="app-menu" onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}>
+      <Link to="/" className="bar-home" aria-label="Ana ekran" title="Ana ekran" onClick={() => setOpen(false)}>
+        <svg viewBox="0 0 20 20" aria-hidden="true">{[2, 8, 14].flatMap((y) => [2, 8, 14].map((x) => <rect key={`${x}-${y}`} x={x} y={y} width="4" height="4" rx="1.200" />))}</svg>
+      </Link>
+      {open && <div className="app-pop" onClick={() => setOpen(false)}><Link to="/" className="app-pop-home"><Icon d="M4 11l8-7 8 7v9h-5v-6H9v6H4z" />Ana ekran</Link><AppGrid modules={modules} /></div>}
+    </div>
+  );
+}
+
+/** Birden fazla şube varsa üst çubukta hangisine bakıldığı yazar; tıklanınca hesap menüsündeki seçim açılır. */
+function BranchLabel({ onClick }: { onClick: () => void }) {
+  const org = useGet<Org>('/org').data;
+  const all = usePickedBranches();
+  if (!org || org.allowed.length < 2) return null;
+  const picked = all.filter((id) => org.allowed.includes(id));
+  const name = (id: number) => org.companies.flatMap((c) => c.branches).find((b) => b.id === id)?.name;
+  return <button className="bar-branch" onClick={onClick} title="Şube seçimi">{!picked.length ? 'Bütün şubeler' : picked.length === 1 ? name(picked[0]) : `${picked.length} şube`}</button>;
+}
+
+const PANELS = { hesap: 'Hesabım', bildirim: 'Bildirimler', ara: 'Ara' };
+/** Açık uygulamalar; bilgisayarda sol üst kutucuğun altında, telefonda alt menüdeki panelde. */
+const AppGrid = ({ modules }: { modules: Module[] }) => {
+  const { pathname } = useLocation();
+  return <div className="app-pop-grid">{modules.map((m) => <Link key={m.key} to={m.path} aria-current={m.links.some(([p]) => pathname === p || pathname.startsWith(p + '/')) ? 'page' : undefined}><ModuleIcon m={m} size={34} /><span>{m.name}</span></Link>)}</div>;
+};
+
+const BELL = 'M6 10a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20a2 2 0 0 0 4 0';
 const Icon = ({ d }: { d: string }) => (
   <svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
 );
 
 function Login() {
   const client = useQueryClient();
+  // Çok firmalı kurulumun ana adresinde yeni firma kaydı da yapılabilir
+  const signup = useGet<SignupInfo>('/signup/info').data;
+  const [register, setRegister] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const submit = async (e: FormEvent<HTMLFormElement>) => {
@@ -140,14 +284,17 @@ function Login() {
       setBusy(false);
     }
   };
+  if (register && signup?.open) return <Signup info={signup} onBack={() => setRegister(false)} />;
   return (
     <main className="login">
       <form onSubmit={submit}>
         <p className="brand">derli</p>
+        <p className="muted">Hesabınızla giriş yapın</p>
         <div className="field"><label htmlFor="u">Kullanıcı adı</label><input id="u" name="username" autoComplete="username" autoCapitalize="none" required /></div>
         <div className="field"><label htmlFor="p">Şifre</label><input id="p" name="password" type="password" autoComplete="current-password" required /></div>
         {error && <p className="form-error" role="alert">{error}</p>}
         <button className="btn primary" disabled={busy}>{busy ? 'Giriş yapılıyor…' : 'Giriş yap'}</button>
+        {signup?.open && <button type="button" className="btn quiet" onClick={() => setRegister(true)}>Yeni firma kaydı</button>}
       </form>
     </main>
   );

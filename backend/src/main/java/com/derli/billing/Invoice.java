@@ -15,6 +15,15 @@ import lombok.Setter;
 @Setter
 @Entity
 public class Invoice extends BaseEntity {
+    /** Kaydın şubesi; açılırken seçili şube yazılır, sonra değişmez. */
+    @jakarta.persistence.Column(updatable = false)
+    private Long branchId;
+
+    @jakarta.persistence.PrePersist
+    void stampBranch() {
+        if (branchId == null) branchId = com.derli.common.BranchScope.active();
+    }
+
     public enum Status { DRAFT, ISSUED, CANCELLED }
     public enum Source { SALE, SERVICE, CONTRACT }
 

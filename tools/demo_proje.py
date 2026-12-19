@@ -35,7 +35,7 @@ if api("/people"):
 team = {n: api("/teams", {"name": n})["id"] for n in ("Analiz", "Backend", "Frontend", "Test")}
 for name, skills in [("Selin Analist", {"Analiz": 1}), ("Kerem Analist", {"Analiz": 0.8}), ("Arda Yazılımcı", {"Backend": 1}),
                      ("Deniz Yazılımcı", {"Backend": 0.8, "Frontend": 0.6}), ("Ece Arayüz", {"Frontend": 1}), ("Can Arayüz", {"Frontend": 0.7}), ("Derya Test", {"Test": 1})]:
-    api("/people", {"name": name, "annualLeaveDays": 14, "active": True, "leaves": [], "skills": [{"teamId": team[t], "power": p} for t, p in skills.items()]})
+    api("/people", {"name": name, "annualLeaveDays": 14, "active": True, "skills": [{"teamId": team[t], "power": p} for t, p in skills.items()]})
 
 start = dt.date.today() + dt.timedelta(days=20)
 phases = {

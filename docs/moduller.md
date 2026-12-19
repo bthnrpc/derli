@@ -1,20 +1,50 @@
-# Modüller ve lisans: tasarım taslağı
+# Çekirdek ERP ve sektör modülleri
 
-**Durum:** açma/kapama çalışıyor: `DERLI_MODULES=servis,stok,satis,proje` (satış için stok şart). Sözleşme, servis ve satış birlikte açıksa görünür. İmzalı lisans dosyası ve süre bitişi henüz yok; modülü şimdilik kurulumu yapan belirler.
+Derli iki katmandır. **Çekirdek** her firmada aynıdır. **Sektör modülü** o işe özel ekranları ekler ve çekirdeği kullanır.
 
-| Modül | İçerik | İhtiyaç duyduğu |
+| Katman | Modül | İçerik | Anahtar |
+|---|---|---|---|
+| Çekirdek | Müşteriler | Kart, bakiye, hareketler | her pakette |
+| Çekirdek | İnsan kaynakları | Çalışan, organizasyon; `personel` açıksa puantaj, mesai, izin, özlük, zimmet | her pakette + `personel` |
+| Çekirdek | Stok | Ürün, hareket, sayım, sipariş önerisi | `stok` |
+| Çekirdek | Satış ve alış | Fatura, alış, gider, tedarikçi, e-Fatura | `satis` (stok ister) |
+| Çekirdek | Finans | Kasa, banka, nakit akışı, çek/senet, kazanç, muhasebe aktarımı | `satis` |
+| Çekirdek | Projeler | Plan, iş takibi, şablonlar | `proje` |
+| Sektör | Teknik servis | Yerinde ve atölyede onarım, cihaz, sayaç, sözleşme | `servis` |
+
+`DERLI_MODULES=servis,stok,satis,proje,personel`. Kapalı modül menüde görünmez **ve** sunucu isteği reddeder. Kapatmak veri silmez.
+
+## Kural: çekirdek, sektörü bilmez
+
+Çekirdek paketleri `service`, `device` ve `contract` paketlerini içeri alamaz; `ArchitectureTests` bunu testlerde denetler. Tek istisna, ana ekranda ikisini bir araya getiren `dashboard` paketidir.
+
+Bilinen eksik: `customer` (verilenler listesi), `settings` (kullanılan tanımlar) ve `staff` (işe yazılan süreler) bazı SQL sorgularında servis tablolarına bakıyor. Yeni sektör modülü gelirken ayrılmalı.
+
+## Yeni sektör modülü nasıl eklenir?
+
+1. Kendi paketi ve kendi tabloları (`V<n>__<sektör>.sql`).
+2. Anahtarı `Modules` içine, uçları `NEEDS` listesine, paketi `ArchitectureTests.SECTOR` kümesine yazılır.
+3. Kaydı için `RecordAccess` uygular: yorum, dosya ve özel alan altyapısı hazır gelir (tablolardaki tür listesine de eklenir).
+4. Müşteri, stok, fatura, kasa ve çalışan için çekirdeğin servislerini kullanır (`InvoiceService`, `StockService`, `MoneyService`), kendi kopyasını yazmaz.
+5. Arayüzde `modules.tsx`'e `sector: true` ile eklenir.
+
+## Önce ayar, sonra kod
+
+Bir sektörün ihtiyacı çoğu zaman yeni modül istemez. Sırayla bakılır:
+
+1. Tanım listeleri (iş türü, servis türü, gider türü...)
+2. Özel alanlar (iş, proje, servis kaydı, cihaz, müşteri, çalışan)
+3. Proje şablonu (durumlar, iş türleri, hazır işler, görevler)
+4. Yetmiyorsa sektör modülü
+
+## Aday sektörler (yapılmadı, müşterisi çıkınca)
+
+| Sektör | Çekirdekten gelen | Yazılması gereken |
 |---|---|---|
-| Çekirdek | Kullanıcı/yetki, müşteri kartı, ana ekran | Her pakette var |
-| Servis | Cihaz, bakım, servis kaydı, sayaç | Çekirdek |
-| Stok | Ürün, hareket, sayım, sipariş önerisi | Çekirdek |
-| Ticari | Satış, fatura, cari, çek/senet | Çekirdek, Stok |
-| Sözleşme | Kopya başı sözleşme ve aylık fatura | Servis, Ticari |
-| Proje | Planlama, görev takibi, Jira aktarımı | Çekirdek |
-| Puantaj | Giriş/çıkış, mesai, izin | Çekirdek |
+| Mimarlık, mühendislik | Proje, plan, şablon, fatura | Hakediş, çizim revizyonu |
+| Üretim, fabrika | Stok, alış, İK, makine bakımı (servis) | Ürün ağacı, iş emri, üretim maliyeti |
+| Sağlık | Müşteri, fatura, stok, İK | Randevu, hasta dosyası. Sağlık verisi özel niteliklidir: KVKK ve mevzuat incelemesi yapılmadan başlanmaz |
 
-## Kurallar
+## Lisans
 
-- Kapalı modül menüde görünmez **ve** sunucu da isteği reddeder; yalnızca ekranda gizlemek yetmez.
-- Modül kapanınca veri silinmez, yeniden açılınca kaldığı yerden sürer.
-- Müşterinin kendi sunucusunda internet olmadan da çalışmalı: imzalı lisans dosyası (firma, modüller, kullanıcı sayısı, bitiş tarihi).
-- Süre bitince ne olacağı (?): öneri, salt okunur kalması. Müşteri kendi verisine her zaman erişir.
+İmzalı lisans dosyası (firma, modüller, kullanıcı sayısı, bitiş) henüz yok; modülü kurulumu yapan belirler. Müşterinin kendi sunucusunda internet olmadan da çalışmalı. Süre bitince öneri: salt okunur kalması. Müşteri kendi verisine her zaman erişir.

@@ -1,7 +1,10 @@
-import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
+import { type FormEvent, Fragment, type ReactNode, useEffect, useId, useRef, useState, useSyncExternalStore, useMemo } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import type { UseQueryResult } from '@tanstack/react-query';
-import { editNumber, fold, L, parseNumber, today } from './format';
+import { useBranchNames } from './api';
+import { editNumber, L, parseNumber, today } from './format';
+import { type FilterGroup, ToolSlot } from './filter';
+import { Dropdown, PickButton } from './select';
 import { onToast, type ToastMessage } from './toast';
 
 export function Toaster() {
@@ -41,22 +44,59 @@ export function useSub(): [string | null, (v: string | null) => void] {
   }];
 }
 
-export function Page({ title, sub, back, onBack, action, narrow, children }: {
-  title: ReactNode; sub?: ReactNode; back?: string; onBack?: () => void; action?: ReactNode; narrow?: boolean; children: ReactNode;
+/** Görünüm simgeleri: liste, pano, takvim, özet. */
+const VIEW_ICONS: Record<string, string> = { liste: 'M4 6h16M4 12h16M4 18h16', pano: 'M4 4h6v16H4zM14 4h6v10h-6z', takvim: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', ozet: 'M4 20V10M10 20V4M16 20v-7M2 20h20' };
+export interface Views { value: string; onChange: (v: any) => void; options: [string, string][] }
+
+/** views: sayfanın görünümleri (liste, pano...), başlığın sağında simge olarak durur. */
+export function Page({ title, sub, back, onBack, action, narrow, views, children }: {
+  title: ReactNode; sub?: ReactNode; back?: string; onBack?: () => void; action?: ReactNode; narrow?: boolean; views?: Views; children: ReactNode;
 }) {
+  const [right, setRight] = useState<HTMLElement | null>(null);
+  const [shown, setShown] = useState(false);
   const navigate = useNavigate();
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
   return (
     <main className={narrow ? 'page narrow' : 'page'}>
-      <header className="page-head">
+      <div className={shown ? 'page-top tools-open' : 'page-top'}><header className={back || onBack ? 'page-head' : 'page-head root'}>
         {(back || onBack) && <button className="icon-btn" aria-label="Geri" onClick={onBack ?? (() => (window.history.state?.idx > 0 ? navigate(-1) : navigate(back!)))}><Chevron /></button>}
-        <div><h1>{title}</h1>{sub && <p>{sub}</p>}</div>
+        <div className="page-title"><h1>{title}</h1>{sub && <p>{sub}</p>}</div>
         {action && <div className="page-actions">{action}</div>}
-      </header>
-      {children}
+        <Pager />
+      </header><div className="page-tools" ref={setSlot} />
+        <div className="page-right no-print">
+          {views && <div className="views" role="group" aria-label="Görünüm">{views.options.map(([k, l]) => <button key={k} type="button" aria-pressed={k === views.value} aria-label={l} title={l} onClick={() => views.onChange(k)}><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d={VIEW_ICONS[k] ?? VIEW_ICONS.liste} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg></button>)}</div>}
+          <span className="page-right-slot" ref={setRight} />
+        </div>
+      </div>
+      <ToolSlot.Provider value={useMemo(() => ({ tools: slot, right, shown, toggle: () => setShown((v) => !v) }), [slot, right, shown])}>{children}</ToolSlot.Provider>
     </main>
   );
 }
+
+const LIST = 'derli-liste';
+/** Açılan kaydın geldiği listeyi saklar; ayrıntı sayfasındaki önceki/sonraki okları bu sırayla gezer. */
+export const rememberList = (urls: string[]) => { try { sessionStorage.setItem(LIST, JSON.stringify(urls)); } catch { /* yer yoksa oklar çıkmaz */ } };
+function Pager() {
+  const { pathname, search } = useLocation();
+  const navigate = useNavigate();
+  let urls: string[] = [];
+  try { urls = JSON.parse(sessionStorage.getItem(LIST) ?? '[]'); } catch { /* bozuk kayıt yok sayılır */ }
+  const i = urls.indexOf(pathname);
+  if (i < 0 || urls.length < 2 || new URLSearchParams(search).has('s')) return null;
+  // replace: geri tuşu yine listeye döner
+  const go = (d: number) => navigate(urls[i + d], { replace: true });
+  return (
+    <div className="pager no-print">
+      <span>{i + 1} / {urls.length}</span>
+      <button className="icon-btn" aria-label="Önceki kayıt" title="Önceki kayıt" disabled={i === 0} onClick={() => go(-1)}><Chevron /></button>
+      <button className="icon-btn next" aria-label="Sonraki kayıt" title="Sonraki kayıt" disabled={i === urls.length - 1} onClick={() => go(1)}><Chevron /></button>
+    </div>
+  );
+}
 const Chevron = () => <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="2.200" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+
+const Next = () => <svg className="row-next" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M7.500 5l5 5-5 5" fill="none" stroke="currentColor" strokeWidth="1.800" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 
 export const Card = ({ title, sub, action, children, className = '' }: { title?: ReactNode; sub?: ReactNode; action?: ReactNode; children: ReactNode; className?: string }) => (
   <section className={`card ${className}`}>
@@ -82,7 +122,7 @@ export function Row({ to, onClick, title, sub, right, faded }: {
   const body = (
     <>
       <span className="row-main"><span className="row-title">{title}</span>{sub && <span className="row-sub">{sub}</span>}</span>
-      {right != null && right !== false && <span className="row-right">{right}</span>}
+      {right === '›' ? <Next /> : right != null && right !== false && <span className="row-right">{right}</span>}
     </>
   );
   const cls = faded ? 'row faded' : 'row';
@@ -94,21 +134,32 @@ export function Row({ to, onClick, title, sub, right, faded }: {
 export interface Column<T> { head: string; cell: (r: T) => ReactNode; num?: boolean; text?: (r: T) => string | number; width?: string; sort?: (r: T) => string | number }
 
 /** Masaüstünde sıralanabilir tablo, telefonda okunaklı satırlar. csv verilirse Excel'e aktarılabilir. */
-export function Table<T>({ rows, columns, rowKey, to, phone, faded, csv, empty, limit = 100 }: {
+export function Table<T>({ rows, columns: given, rowKey, to, phone, faded, csv, empty, limit = 100, group }: {
   rows: T[]; columns: Column<T>[]; rowKey: (r: T) => string | number; to?: (r: T) => string;
   phone: (r: T) => { title: ReactNode; sub?: ReactNode; right?: ReactNode }; faded?: (r: T) => boolean; csv?: string; empty: ReactNode; limit?: number;
+  /** Verilirse satırlar bu etikete göre gruplanır, her grubun başına adı ve sayısı yazılır. */
+  group?: (r: T) => string;
 }) {
+  // Kayıt şubeye bağlıysa ve birden fazla şube varsa "Şube" sütunu kendiliğinden eklenir
+  const branches = useBranchNames();
+  const branchOf = (r: T) => branches?.[(r as { branchId?: number }).branchId ?? -1] ?? '';
+  const columns: Column<T>[] = branches && rows.some((x) => (x as { branchId?: number }).branchId != null) ? [...given, { head: 'Şube', cell: branchOf, text: branchOf, sort: branchOf }] : given;
   const isWide = useWide();
   const navigate = useNavigate();
   const [order, setOrder] = useState<{ i: number; desc: boolean } | null>(null);
   const [shown, setShown] = useState(limit);
   if (!rows.length) return <div className="card hint">{empty}</div>;
   const key = order && columns[order.i].sort;
-  const sorted = !key ? rows : [...rows].sort((a, b) => {
+  const inOrder = !key ? rows : [...rows].sort((a, b) => {
     const [x, y] = [key(a), key(b)];
     const c = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'tr');
     return order.desc ? -c : c;
   });
+  // Gruplama sıralamayı bozmaz: grup içinde seçili sıra korunur
+  const sorted = !group ? inOrder : [...inOrder].sort((a, b) => group(a).localeCompare(group(b), 'tr'));
+  const sizes = new Map<string, number>();
+  if (group) for (const r of sorted) sizes.set(group(r), (sizes.get(group(r)) ?? 0) + 1);
+  const head = (r: T, i: number) => (group && (i === 0 || group(visible[i - 1]) !== group(r)) ? group(r) : null);
   const visible = sorted.slice(0, shown);
   const foot = (rows.length > shown || csv) && (
     <div className="table-foot">
@@ -118,19 +169,22 @@ export function Table<T>({ rows, columns, rowKey, to, phone, faded, csv, empty, 
     </div>
   );
   if (!isWide)
-    return <section className="card">{visible.map((r) => <Row key={rowKey(r)} to={to?.(r)} faded={faded?.(r)} {...phone(r)} />)}{foot}</section>;
+    return <section className="card" onClickCapture={to && (() => rememberList(sorted.map(to)))}>{visible.map((r, i) => <Fragment key={rowKey(r)}>{head(r, i) != null && <div className="group-row">{head(r, i)}<i>{sizes.get(group!(r))}</i></div>}<Row to={to?.(r)} faded={faded?.(r)} {...phone(r)} /></Fragment>)}{foot}</section>;
   return (
-    <section className="card table-card">
+    <section className="card table-card" onClickCapture={to && (() => rememberList(sorted.map(to)))}>
       <table>
         <thead><tr>{columns.map((c, i) => (
           <th key={c.head} className={c.num ? 'num' : ''} style={{ width: c.width }} aria-sort={order?.i === i ? (order.desc ? 'descending' : 'ascending') : undefined}>
             {c.sort ? <button onClick={() => setOrder(order?.i === i ? (order.desc ? null : { i, desc: true }) : { i, desc: false })}>{c.head}<i aria-hidden="true">{order?.i === i ? (order.desc ? '↓' : '↑') : ''}</i></button> : c.head}
           </th>
         ))}</tr></thead>
-        <tbody>{visible.map((r) => (
-          <tr key={rowKey(r)} className={`${to ? 'link' : ''} ${faded?.(r) ? 'faded' : ''}`} onClick={to && ((e) => { if (!(e.target as HTMLElement).closest('a,button')) navigate(to(r)); })}>
+        <tbody>{visible.map((r, i) => (
+          <Fragment key={rowKey(r)}>
+          {head(r, i) != null && <tr className="group-row"><td colSpan={columns.length}>{head(r, i)}<i>{sizes.get(group!(r))}</i></td></tr>}
+          <tr className={`${to ? 'link' : ''} ${faded?.(r) ? 'faded' : ''}`} onClick={to && ((e) => { if (!(e.target as HTMLElement).closest('a,button')) navigate(to(r)); })}>
             {columns.map((c, i) => <td key={c.head} className={c.num ? 'num' : ''}>{i === 0 && to ? <Link to={to(r)}>{c.cell(r)}</Link> : c.cell(r)}</td>)}
           </tr>
+          </Fragment>
         ))}</tbody>
       </table>
       {foot}
@@ -165,14 +219,19 @@ export const Search = ({ value, onChange, placeholder }: { value: string; onChan
   <input className="search" type="search" value={value} placeholder={placeholder} aria-label={placeholder} onChange={(e) => onChange(e.target.value)} />
 );
 export const Select = ({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: { value: string; label: string }[] }) => (
-  <select className={value ? 'filter on' : 'filter'} aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>{options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
+  <Dropdown filter label={label} value={value} onChange={(v) => onChange(String(v))} options={options.map((o) => ({ id: o.value, label: o.label }))} />
 );
 export const Chips = <K extends string>({ value, onChange, options }: { value: K; onChange: (v: K) => void; options: [K, string, number?][] }) => (
   <div className="chips scroll">{options.map(([k, l, n]) => <button key={k} className={k === value ? 'chip on' : 'chip'} aria-pressed={k === value} onClick={() => onChange(k)}>{l}{n != null && <i>{n}</i>}</button>)}</div>
 );
 
-/** Tarih aralığı filtresi. Dönen fonksiyon "YYYY-AA-GG" tarihini sınar. */
-export function usePeriod(initial = ''): [ReactNode, (date: string | null) => boolean] {
+/** Sayfanın görünümleri arasında geçiş; filtre için Chips kullanılır. */
+export const Tabs = <K extends string>({ value, onChange, options }: { value: K; onChange: (v: K) => void; options: [K, string, number?][] }) => (
+  <div className="viewtabs no-print" role="group">{options.map(([k, l, n]) => <button key={k} aria-pressed={k === value} onClick={() => onChange(k)}>{l}{n != null && <i>{n}</i>}</button>)}</div>
+);
+
+/** Tarih aralığı filtresi: FilterBox grubu, "YYYY-AA-GG" tarihini sınayan fonksiyon ve "Tarih seç" için kutunun altına konacak alanlar. */
+export function usePeriod(initial = ''): [FilterGroup, (date: string | null) => boolean, ReactNode] {
   const [p, setP] = useState(initial);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
@@ -183,13 +242,9 @@ export function usePeriod(initial = ''): [ReactNode, (date: string | null) => bo
   };
   const start = { '': '', month: back(0), three: back(2), year: `${now.slice(0, 4)}-01-01`, custom: from }[p] ?? '';
   const end = p === 'custom' ? to : '';
-  const ui = (
-    <>
-      <Select label="Tarih" value={p} onChange={setP} options={[{ value: '', label: 'Tüm zamanlar' }, { value: 'month', label: 'Bu ay' }, { value: 'three', label: 'Son 3 ay' }, { value: 'year', label: 'Bu yıl' }, { value: 'custom', label: 'Tarih seç' }]} />
-      {p === 'custom' && <><input className="filter" type="date" aria-label="Başlangıç" value={from} onChange={(e) => setFrom(e.target.value)} /><input className="filter" type="date" aria-label="Bitiş" value={to} onChange={(e) => setTo(e.target.value)} /></>}
-    </>
-  );
-  return [ui, (d) => (!start && !end) || (!!d && (!start || d >= start) && (!end || d <= end))];
+  const group: FilterGroup = { label: 'Tarih', value: p, onChange: setP, options: [['', 'Tüm zamanlar'], ['month', 'Bu ay'], ['three', 'Son 3 ay'], ['year', 'Bu yıl'], ['custom', 'Tarih seç']] };
+  const extra = p === 'custom' && <><input type="date" aria-label="Başlangıç" value={from} onChange={(e) => setFrom(e.target.value)} /><input type="date" aria-label="Bitiş" value={to} onChange={(e) => setTo(e.target.value)} /></>;
+  return [group, (d) => (!start && !end) || (!!d && (!start || d >= start) && (!end || d <= end)), extra];
 }
 
 export const Facts = ({ items }: { items: [string, ReactNode][] }) => (
@@ -217,45 +272,24 @@ export function ConfirmButton({ label, question, confirm, onConfirm, className =
   );
 }
 
-/** Aranabilir seçim; uzun müşteri/ürün listelerinde telefonda yerel select'ten hızlıdır. */
+/** Aranabilir seçim: müşteri, ürün, kişi gibi uzun listeler. */
 export function Picker<K extends string | number>({ label, options, value, onChange, required }: {
   label: string; options: { id: K; label: string; hint?: string }[]; value: K | null; onChange: (v: K | null) => void; required?: boolean;
 }) {
-  const [q, setQ] = useState('');
   const id = useId();
-  const chosen = options.find((o) => o.id === value);
-  const words = fold(q).split(/\s+/).filter(Boolean);
-  const hits = options.filter((o) => words.every((w) => fold(o.label).includes(w))).slice(0, 40);
-  return (
-    <div className="field">
-      <label htmlFor={id}>{label}{required && ' *'}</label>
-      {chosen ? (
-        <button id={id} type="button" className="picked" onClick={() => onChange(null)}><span>{chosen.label}</span><b>Değiştir</b></button>
-      ) : (
-        <>
-          <input id={id} type="search" value={q} placeholder="Yazarak arayın" autoComplete="off" onChange={(e) => setQ(e.target.value)} />
-          <div className="options">
-            {hits.map((o) => (
-              <button type="button" key={o.id} onClick={() => { onChange(o.id); setQ(''); }}><span>{o.label}</span>{o.hint && <small>{o.hint}</small>}</button>
-            ))}
-            {!hits.length && <p>Sonuç yok</p>}
-          </div>
-        </>
-      )}
-    </div>
-  );
+  const list = value != null && !required ? [{ id: '' as K, label: 'Seçimi kaldır' }, ...options] : options;
+  return <div className="field"><label htmlFor={id}>{label}{required && ' *'}</label><Dropdown id={id} label={label} options={list} value={value} onChange={(v) => onChange(v === '' ? null : (v as K))} /></div>;
 }
 
-/** Birden çok seçim: seçilenler listelenir, altından aranarak yenisi eklenir. */
+/** Birden çok seçim: seçilenler etiket olarak durur, çarpıyla çıkar. */
 function MultiPicker({ label, options, value, onChange }: { label: string; options: { id: string | number; label: string }[]; value: (string | number)[]; onChange: (v: (string | number)[]) => void }) {
-  const [adding, setAdding] = useState(false);
-  const left = options.filter((o) => !value.includes(o.id));
   return (
     <div className="field">
-      {!adding && <span className="label">{label}</span>}
-      {value.map((id) => <button type="button" key={id} className="picked" onClick={() => onChange(value.filter((x) => x !== id))}><span>{options.find((o) => o.id === id)?.label}</span><b>Çıkar</b></button>)}
-      {adding ? <Picker label={label} options={left} value={null} onChange={(v) => { if (v != null) onChange([...value, v]); setAdding(false); }} />
-        : left.length > 0 && <button type="button" className="btn" onClick={() => setAdding(true)}>{value.length ? 'Bir tane daha seç' : 'Seç'}</button>}
+      <span className="label">{label}</span>
+      <div className="tags">
+        {value.map((id) => <span key={id} className="tag">{options.find((o) => o.id === id)?.label}<button type="button" aria-label={`${options.find((o) => o.id === id)?.label} çıkar`} onClick={() => onChange(value.filter((x) => x !== id))}>×</button></span>)}
+        <PickButton title={label} multi options={options} value={value} className="tag-add" onPick={(v) => onChange(value.includes(v) ? value.filter((x) => x !== v) : [...value, v])}>{value.length ? '+ Ekle' : '+ Seç'}</PickButton>
+      </div>
     </div>
   );
 }
@@ -263,7 +297,7 @@ function MultiPicker({ label, options, value, onChange }: { label: string; optio
 export interface FieldSpec {
   name: string;
   label: string;
-  type?: 'text' | 'area' | 'number' | 'int' | 'date' | 'check' | 'select' | 'pick' | 'multi' | 'tel' | 'email' | 'password';
+  type?: 'text' | 'area' | 'number' | 'int' | 'date' | 'check' | 'select' | 'pick' | 'multi' | 'tel' | 'email' | 'password' | 'time';
   required?: boolean;
   options?: { value: string; label: string }[];
   pick?: { id: number | string; label: string; hint?: string }[];
@@ -331,7 +365,7 @@ export function FormPage({ title, sub, fields, initial = {}, submit = 'Kaydet', 
       <div className={bad ? 'field bad' : 'field'}>
         <label htmlFor={id}>{f.label}{f.required && ' *'}</label>
         {f.type === 'area' ? <textarea id={id} rows={3} value={v} aria-invalid={bad} onChange={(e) => set(f.name, e.target.value)} />
-          : f.type === 'select' ? <select id={id} value={v} onChange={(e) => set(f.name, e.target.value)}>{f.options!.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
+          : f.type === 'select' ? <Dropdown id={id} label={f.label} value={v} invalid={bad} onChange={(x) => set(f.name, String(x))} options={f.options!.map((o) => ({ id: o.value, label: o.label }))} />
             : <input id={id} value={v} type={numeric ? 'text' : (f.type ?? 'text')} aria-invalid={bad} inputMode={f.type === 'int' ? 'numeric' : f.type === 'number' ? 'decimal' : undefined}
                 autoComplete={f.type === 'password' ? 'new-password' : 'off'} onChange={(e) => set(f.name, e.target.value)} />}
         {f.quick && <div className="chips">{f.quick.map((x) => <button type="button" key={x.value} className={v === x.value ? 'chip on' : 'chip'} onClick={() => set(f.name, x.value)}>{x.label}</button>)}</div>}

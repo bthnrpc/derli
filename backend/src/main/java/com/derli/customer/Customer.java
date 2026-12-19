@@ -24,5 +24,8 @@ public class Customer extends BaseEntity {
     /** Risk limiti. Boşsa sınırsız; aşımı engellemez, uyarır. */
     private BigDecimal creditLimit;
     private Long groupId;
+    private String district;
+    /** Muhasebe programındaki cari kodu. */
+    private String accountingCode;
     private boolean active = true;
 }

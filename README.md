@@ -18,7 +18,7 @@ Teknik servis, stok ve ön muhasebeyi tek zincirde birleştiren modüler iş uyg
 
 Boş veritabanında ilk açılışta `admin` kullanıcısı oluşur. Şifresi `DERLI_ADMIN_PASSWORD` ile verilir, verilmezse rastgele üretilip loga yazılır.
 
-Örnek veri: `python tools/demo.py http://localhost:8095 admin <şifre>` (yalnızca boş veritabanına yükler).
+Örnek veri: `python tools/demo.py http://localhost:8095 admin <şifre>` (yalnızca boş veritabanına yükler). Proje için `demo_proje.py`, alış/iş/puantaj için ardından `demo_ekip.py`, organizasyon/atölye/finans için `demo_cekirdek.py` aynı biçimde çalışır.
 
 ## Test ve paket
 
@@ -34,7 +34,15 @@ java -jar build/libs/derli.jar
 |---|---|---|
 | `DERLI_DB_URL`, `DERLI_DB_USER`, `DERLI_DB_PASSWORD` | yerel compose | Veritabanı |
 | `DERLI_PORT` | 8095 | HTTP portu |
-| `DERLI_MODULES` | `servis,stok,satis,proje` | Müşteride açık olan modüller |
+| `DERLI_ADMIN_USER`, `DERLI_ADMIN_PASSWORD` | `admin`, boş | Boş veritabanında oluşan ilk yönetici. Şifre boşsa rastgele üretilip loga yazılır |
+| `DERLI_BASE_URL` | `http://localhost:8095` | Tarayıcının gördüğü adres (Jira OAuth dönüşü) |
+| `DERLI_TENANCY`, `DERLI_DOMAIN`, `DERLI_SIGNUP_CODE` | `false`, `localhost`, boş | Online kullanım: firma başına ayrı veritabanı. Firmalar `<ad>.<DERLI_DOMAIN>` adresinden girer; kayıt kodu doluysa yalnızca kodu bilen firma açabilir. Veritabanı kullanıcısının veritabanı açma yetkisi olmalı |
+| `DERLI_MODULES` | `servis,stok,satis,proje,personel` | Müşteride açık olan modüller |
+| `DERLI_FILES_DIR` | `./data/files` | Yüklenen dosya ve fotoğraflar. **Veritabanıyla birlikte yedeklenmeli** |
+| `DERLI_EINVOICE_PROVIDER` | boş | Boşsa XML indirilir; `nilvera` veya `uyumsoft` ise doğrudan gönderilir |
+| `DERLI_MIKRO_URL`, `_KEY`, `_COMPANY`, `_USER`, `_PASSWORD` | boş | Mikro API bağlantısı; URL boşsa kapalı |
+| `DERLI_EINVOICE_USER` | boş | Uyumsoft servis kullanıcısı |
+| `DERLI_EINVOICE_KEY`, `DERLI_EINVOICE_TEST` | boş, true | Nilvera anahtarı veya Uyumsoft parolası; canlıda TEST `false` yapılmalı |
 | `DERLI_COOKIE_SECURE` | false | HTTPS arkasında **true** yapılmalı |
 
 ## Canlıya çıkmadan önce
@@ -43,6 +51,7 @@ java -jar build/libs/derli.jar
 - Güçlü veritabanı şifresi, otomatik yedek ve geri yükleme denemesi
 - Giriş denemesi sınırlama (henüz yok)
 - KDV, tevkifat ve fatura akışının mali müşavirce onaylanması
-- Resmî e-Fatura/e-Arşiv bağlantısı yok; faturalar yalnızca uygulama içi takiptir
+- e-Fatura, Mikro ve Logo bağlantıları gerçek sistemde denenmedi ([docs/entegrasyonlar.md](docs/entegrasyonlar.md)); önce entegratörün deneme ortamında ve Logo deneme firmasında sınanmalı
+- Puantaj katsayılarının mali müşavirce onaylanması
 
 Yol haritası ve Odoo incelemesi: [docs/yol-haritasi.md](docs/yol-haritasi.md), [docs/odoo-inceleme.md](docs/odoo-inceleme.md)

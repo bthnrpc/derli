@@ -32,9 +32,15 @@ public class TicketController {
     private final CustomerRepository customers;
     private final DeviceRepository devices;
     private final CurrentUser currentUser;
+    private final com.derli.settings.SettingsController settings;
 
     public record OpenInput(@NotNull Long customerId, Long deviceId, @NotNull Long typeId,
-                            @NotNull Ticket.Priority priority, @NotBlank @Size(max = 2000) String complaint, Long technicianId) {}
+                            @NotNull Ticket.Priority priority, @NotBlank @Size(max = 2000) String complaint, Long technicianId,
+                            @Valid TicketService.Workshop workshop) {}
+    public record CustodyInput(@NotNull Ticket.Custody to, @Size(max = 120) String note) {}
+    public record QuoteInput(@NotNull Ticket.Quote status, @PositiveOrZero @Digits(integer = 13, fraction = 2) BigDecimal amount, @Size(max = 1000) String note) {}
+    /** Fişte görünen firma bilgisi; ayarların geri kalanı teknisyene gitmez. */
+    public record Company(String name, String phone, String address, String terms) {}
     public record AssignInput(Long technicianId) {}
     public record StatusInput(@NotNull Ticket.Status status, @Size(max = 2000) String resolution) {}
     public record BillingInput(boolean laborCovered, boolean partsCovered,
@@ -48,7 +54,8 @@ public class TicketController {
     public record TicketRow(Long id, String no, Long customerId, String customerTitle, Long deviceId, String deviceLabel,
                             Ticket.Type type, Long typeId, Ticket.Priority priority, Ticket.Status status, String complaint,
                             Long technicianId, String technicianName, Ticket.Coverage coverage, Instant openedAt,
-                            Instant completedAt, boolean invoiced, boolean toInvoice) {
+                            Instant completedAt, boolean invoiced, boolean toInvoice, Ticket.Place place, Ticket.Custody custody,
+                            String itemName, LocalDate promisedOn, Instant receivedAt, Ticket.Quote quoteStatus, String shelf, Long branchId, Long stageId) {
         static TicketRow of(Ticket t) {
             return of(t, false);
         }
@@ -59,7 +66,8 @@ public class TicketController {
             return new TicketRow(t.getId(), t.getNo(), t.getCustomer().getId(), t.getCustomer().getTitle(),
                     d == null ? null : d.getId(), d == null ? null : d.label(), t.getType(), t.getTypeId(), t.getPriority(), t.getStatus(),
                     t.getComplaint(), u == null ? null : u.getId(), u == null ? null : u.getFullName(), t.getCoverage(),
-                    t.getOpenedAt(), t.getCompletedAt(), t.getInvoice() != null, toInvoice);
+                    t.getOpenedAt(), t.getCompletedAt(), t.getInvoice() != null, toInvoice,
+                    t.getPlace(), t.getCustody(), t.getItemName(), t.getPromisedOn(), t.getReceivedAt(), t.getQuoteStatus(), t.getShelf(), t.getBranchId(), t.getStageId());
         }
     }
     public record PartDto(Long id, String name, BigDecimal qty, String unit, BigDecimal unitPrice, BigDecimal net) {}
@@ -68,14 +76,15 @@ public class TicketController {
     public record TicketDetail(TicketRow ticket, String customerPhone, String customerAddress, String deviceLocation,
                                boolean deviceColor, String resolution, boolean laborCovered, boolean partsCovered,
                                BigDecimal laborRate, Long invoiceId, List<PartDto> parts, List<WorkDto> work,
-                               List<EventDto> events, int totalMinutes, BigDecimal billableNet) {}
+                               List<EventDto> events, int totalMinutes, BigDecimal billableNet, String accessories, String conditionNote,
+                               Instant deliveredAt, String deliveredTo, String loaner, boolean loanerReturned, BigDecimal quoteAmount, String quoteNote, Company company) {}
 
     @GetMapping
     List<TicketRow> list(@RequestParam(defaultValue = "0") long customerId, @RequestParam(defaultValue = "0") long deviceId) {
         AppUser me = currentUser.get();
         long technicianId = me.getRole() == AppUser.Role.TECHNICIAN ? me.getId() : 0;
         Set<Long> toInvoice = technicianId == 0 ? tickets.idsToInvoice() : Set.of();
-        return tickets.list(customerId, deviceId, technicianId).stream()
+        return tickets.list(customerId, deviceId, technicianId).stream().filter(t -> com.derli.common.BranchScope.sees(t.getBranchId()))
                 .map(t -> TicketRow.of(t, toInvoice.contains(t.getId()))).toList();
     }
 
@@ -89,6 +98,7 @@ public class TicketController {
         if (!t.isPartsCovered())
             for (TicketPart p : ps) billable = billable.add(InvoiceTotals.lineNet(p.getQty(), p.getUnitPrice()));
         Device d = t.getDevice();
+        var s = settings.get();
         return new TicketDetail(TicketRow.of(t), t.getCustomer().getPhone(), t.getCustomer().getAddress(),
                 d == null ? null : d.getLocation(), d != null && d.isColor(), t.getResolution(), t.isLaborCovered(),
                 t.isPartsCovered(), t.getLaborRate(), t.getInvoice() == null ? null : t.getInvoice().getId(),
@@ -98,7 +108,9 @@ public class TicketController {
                         w.getMinutes(), w.getNote())).toList(),
                 events.findByTicketIdOrderByIdDesc(id).stream()
                         .map(e -> new EventDto(e.getAt(), e.getByUser(), e.getMessage())).toList(),
-                ws.stream().mapToInt(WorkLog::getMinutes).sum(), billable);
+                ws.stream().mapToInt(WorkLog::getMinutes).sum(), billable, t.getAccessories(), t.getConditionNote(), t.getDeliveredAt(),
+                t.getDeliveredTo(), t.getLoaner(), t.isLoanerReturned(), t.getQuoteAmount(), t.getQuoteNote(), new Company(s.companyName(), s.phone(),
+                java.util.stream.Stream.of(s.address(), s.district(), s.city()).filter(x -> !x.isBlank()).collect(java.util.stream.Collectors.joining(", ")), s.workshopTerms()));
     }
 
     @GetMapping("/device-stats/{deviceId}")
@@ -111,12 +123,35 @@ public class TicketController {
         Customer c = customers.findById(in.customerId()).orElseThrow(() -> ApiException.notFound("Müşteri"));
         Device d = in.deviceId() == null ? null
                 : devices.findById(in.deviceId()).orElseThrow(() -> ApiException.notFound("Cihaz"));
-        return TicketRow.of(service.open(c, d, in.typeId(), in.priority(), in.complaint(), in.technicianId()));
+        return TicketRow.of(service.open(c, d, in.typeId(), in.priority(), in.complaint(), in.technicianId(), in.workshop()));
+    }
+
+    @PutMapping("/{id}/workshop")
+    void workshop(@PathVariable Long id, @Valid @RequestBody TicketService.Workshop in) {
+        service.workshop(id, in);
+    }
+
+    @PostMapping("/{id}/custody")
+    void custody(@PathVariable Long id, @Valid @RequestBody CustodyInput in) {
+        service.custody(id, in.to(), in.note());
+    }
+
+    @PutMapping("/{id}/quote")
+    void quote(@PathVariable Long id, @Valid @RequestBody QuoteInput in) {
+        service.quote(id, in.status(), in.amount(), in.note());
     }
 
     @PutMapping("/{id}/technician")
     void assign(@PathVariable Long id, @RequestBody AssignInput in) {
         service.assign(id, in.technicianId());
+    }
+
+    public record StageInput(Long stageId) {}
+
+    /** Atölye aşaması; kaydı görebilen herkes (teknisyen kendi işinde) değiştirebilir. */
+    @PutMapping("/{id}/stage")
+    void stage(@PathVariable Long id, @RequestBody StageInput in) {
+        service.setStage(id, in.stageId());
     }
 
     @PutMapping("/{id}/status")

@@ -11,6 +11,10 @@ spring:
       ddl-auto: validate
     properties:
       hibernate.default_batch_fetch_size: 50
+  servlet:
+    multipart:
+      max-file-size: 25MB
+      max-request-size: 26MB
 server:
   port: ${DERLI_PORT:8095}
   servlet:
@@ -21,5 +25,29 @@ server:
         same-site: lax
         secure: ${DERLI_COOKIE_SECURE:false}   # HTTPS arkasında true yapılmalı
 derli:
+  einvoice:
+    provider: ${DERLI_EINVOICE_PROVIDER:}        # boş: yalnızca XML indirilir; nilvera veya uyumsoft: doğrudan gönderilir
+    user: ${DERLI_EINVOICE_USER:}                # uyumsoft için servis kullanıcısı
+    api-key: ${DERLI_EINVOICE_KEY:}
+    test: ${DERLI_EINVOICE_TEST:true}            # canlıya geçerken false
+    url: ${DERLI_EINVOICE_URL:}
+  mikro:                                         # url boşsa kapalı; API müşterinin Mikro bilgisayarında çalışır
+    url: ${DERLI_MIKRO_URL:}
+    api-key: ${DERLI_MIKRO_KEY:}
+    company: ${DERLI_MIKRO_COMPANY:}
+    user: ${DERLI_MIKRO_USER:}
+    password: ${DERLI_MIKRO_PASSWORD:}
+  base-url: ${DERLI_BASE_URL:http://localhost:8095}   # tarayıcının gördüğü adres; Jira OAuth dönüş adresi bundan kurulur
+  jira:                                          # Atlassian Developer Console'da açılan OAuth 2.0 (3LO) uygulaması; boşsa "Jira ile bağlan" çıkmaz
+    client-id: ${DERLI_JIRA_CLIENT_ID:}
+    client-secret: ${DERLI_JIRA_CLIENT_SECRET:}
+    auth-url: ${DERLI_JIRA_AUTH_URL:https://auth.atlassian.com}
+    api-url: ${DERLI_JIRA_API_URL:https://api.atlassian.com}
+  tenancy:                                       # online kullanım: firma başına ayrı veritabanı. Kapalıyken (on-prem) bir kurulum tek firmadır
+    enabled: ${DERLI_TENANCY:false}
+    domain: ${DERLI_DOMAIN:localhost}            # firmalar <ad>.<domain> adresinden girer; bu adresin kendisi ana sayfadır ve kayıt oradan yapılır
+    signup-code: ${DERLI_SIGNUP_CODE:}           # doluysa yalnızca kodu bilen firma açabilir; internete açık kurulumda boş bırakmayın
+  files-dir: ${DERLI_FILES_DIR:./data/files}   # yüklenen dosyalar; yedeklemeye dahil edilmeli
+  admin-username: ${DERLI_ADMIN_USER:admin}    # boş veritabanında oluşturulacak ilk yöneticinin kullanıcı adı
   admin-password: ${DERLI_ADMIN_PASSWORD:}     # boşsa ilk açılışta rastgele üretilir ve loga yazılır
-  modules: ${DERLI_MODULES:servis,stok,satis,proje}   # müşteriyle anlaşılan modüller
+  modules: ${DERLI_MODULES:servis,stok,satis,proje,personel}   # müşteriyle anlaşılan modüller

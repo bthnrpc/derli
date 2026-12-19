@@ -1,6 +1,7 @@
 package com.derli.dashboard;
 
 import com.derli.customer.Balances;
+import com.derli.security.Access;
 import com.derli.security.AppUser;
 import com.derli.security.CurrentUser;
 import com.derli.service.TicketRepository;
@@ -20,14 +21,22 @@ import org.springframework.web.bind.annotation.*;
 public class DashboardController {
     private final JdbcClient jdbc;
     private final CurrentUser currentUser;
+    private final Access access;
     private final Balances balances;
     private final TicketRepository tickets;
     private final SettingsController settings;
 
-    public record Dashboard(long open, long unassigned, long urgent, long waitingPart, List<DueMaintenance> maintenance, Office office) {}
-    public record Office(long toInvoice, long draftInvoices, long contractsToBill, BigDecimal receivable, BigDecimal overdue,
+    public record Dashboard(long open, long unassigned, long urgent, long waitingPart, List<DueMaintenance> maintenance, long myTasks, long myLateTasks, long inWorkshop, long toDeliver,
+                            Office office) {}
+    public record Office(long toInvoice, long draftInvoices, long contractsToBill, BigDecimal receivable, BigDecimal overdue, BigDecimal payable, BigDecimal cash, long expiringDocuments, long leaveRequests, long people,
                          List<LowStock> lowStock, long lowStockCount, List<DueCheque> cheques, List<MonthSales> sales,
-                         long customers, long products, long plans) {}
+                         long customers, long products, long plans, long projects) {
+        /** Finans yetkisi olmayan ofis kullanıcısı para toplamlarını görmez. */
+        Office withoutMoney() {
+            return new Office(toInvoice, draftInvoices, contractsToBill, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, expiringDocuments, leaveRequests, people,
+                    lowStock, lowStockCount, List.of(), List.of(), customers, products, plans, projects);
+        }
+    }
     /** month: YYYY-AA; kesilmiş ve iptal edilmemiş faturaların KDV hariç toplamı. */
     public record MonthSales(String month, BigDecimal amount) {}
     public record DueMaintenance(Long deviceId, Long customerId, String customerTitle, String device, LocalDate dueOn) {}
@@ -36,16 +45,20 @@ public class DashboardController {
     public record Option(Long id, String label) {}
     public record DeviceOption(Long id, Long customerId, String label) {}
     public record ProductOption(Long id, String label, String unit, BigDecimal stockQty, BigDecimal salePrice) {}
+    public record MentionOption(Long id, String username, String label) {}
     public record CodeOption(String code, String name, int tenths) {}
 
     @GetMapping("/dashboard")
     Dashboard dashboard() {
         AppUser me = currentUser.get();
-        boolean tech = me.getRole() == AppUser.Role.TECHNICIAN;
-        String active = "from ticket where status in ('OPEN','IN_PROGRESS','WAITING_PART')"
+        boolean tech = me.getRole() == AppUser.Role.TECHNICIAN || me.getRole() == AppUser.Role.MEMBER;
+        boolean member = me.getRole() == AppUser.Role.MEMBER; // servis ve müşteri bilgisi görmez
+        boolean noService = member || !access.can(Access.SERVIS);
+        String here = com.derli.common.BranchScope.and("branch_id");
+        String active = noService ? "from ticket where false" : "from ticket where status in ('OPEN','IN_PROGRESS','WAITING_PART')" + here
                 + (tech ? " and (technician_id is null or technician_id = " + me.getId() + ")" : "");
         // Açık bakım kaydı olan cihaz listeden düşer
-        List<DueMaintenance> maintenance = jdbc.sql("""
+        List<DueMaintenance> maintenance = noService ? List.of() : jdbc.sql("""
                 select d.id as device_id, c.id as customer_id, c.title as customer_title,
                        d.brand || ' ' || d.model || ' (' || d.serial_no || ')' as device, d.next_maintenance_on as due_on
                 from device d join customer c on c.id = d.customer_id
@@ -55,7 +68,16 @@ public class DashboardController {
                 """).param("until", LocalDate.now().plusDays(settings.get().maintenanceNoticeDays())).query(DueMaintenance.class).list();
         return new Dashboard(count(active), count(active + " and technician_id is null"),
                 count(active + " and priority = 'URGENT'"), count(active + " and status = 'WAITING_PART'"),
-                maintenance, tech ? null : office());
+                maintenance, count("from task_row where category <> 'DONE' and assignee_id = " + me.getId()),
+                count("from task_row where category <> 'DONE' and due_on < current_date and assignee_id = " + me.getId()), noService ? 0 : count("from ticket where custody in ('WORKSHOP','EXTERNAL') and status not in ('COMPLETED','CANCELLED')" + here),
+                noService ? 0 : count("from ticket where custody = 'WORKSHOP' and status in ('COMPLETED','CANCELLED')" + here), tech ? null : scoped(access.can(Access.FINANS) ? office() : office().withoutMoney()));
+    }
+
+    /** Stok yetkisi olmayan azalan stoğu görmez. */
+    private Office scoped(Office o) {
+        if (access.can(Access.STOK)) return o;
+        return new Office(o.toInvoice(), o.draftInvoices(), o.contractsToBill(), o.receivable(), o.overdue(), o.payable(), o.cash(), o.expiringDocuments(), o.leaveRequests(), o.people(),
+                List.of(), 0, o.cheques(), o.sales(), o.customers(), 0, o.plans(), o.projects());
     }
 
     private Office office() {
@@ -82,8 +104,12 @@ public class DashboardController {
                 """).param("until", LocalDate.now().plusDays(settings.get().chequeNoticeDays())).query(DueCheque.class).list();
         return new Office(toInvoice, count("from invoice where status = 'DRAFT'"), contracts,
                 all.stream().map(Balances.Balance::balance).filter(b -> b.signum() > 0).reduce(BigDecimal.ZERO, BigDecimal::add),
-                all.stream().map(Balances.Balance::overdue).reduce(BigDecimal.ZERO, BigDecimal::add), low, lowCount, cheques, sales,
-                count("from customer where active"), count("from product where active"), count("from plan where parent_id is null and not archived"));
+                all.stream().map(Balances.Balance::overdue).reduce(BigDecimal.ZERO, BigDecimal::add),
+                jdbc.sql("select coalesce(sum(credit - debit), 0) from supplier_entry").query(BigDecimal.class).single(),
+                jdbc.sql("select coalesce(sum(e.amount), 0) from money_entry e join money_account a on a.id = e.account_id where true" + com.derli.common.BranchScope.and("a.branch_id")).query(BigDecimal.class).single(),
+                jdbc.sql("select count(*) from person_document d join person p on p.id = d.person_id where p.active and d.valid_until <= :u").param("u", LocalDate.now().plusDays(settings.get().documentNoticeDays())).query(Long.class).single(),
+                count("from leave_request where status = 'REQUESTED'"), count("from person where active"), low, lowCount, cheques, sales,
+                count("from customer where active"), count("from product where active"), count("from plan where parent_id is null and not archived"), count("from project where status = 'ACTIVE'"));
     }
 
     private long count(String fromWhere) {
@@ -114,6 +140,12 @@ public class DashboardController {
     List<Option> technicians() {
         return jdbc.sql("select id, full_name as label from app_user where active order by (role <> 'TECHNICIAN'), full_name")
                 .query(Option.class).list();
+    }
+
+    /** Yorumda @ ile anılabilecek kişiler. */
+    @GetMapping("/lookup/mentions")
+    List<MentionOption> mentions() {
+        return jdbc.sql("select id, username, full_name as label from app_user where active order by full_name").query(MentionOption.class).list();
     }
 
     @GetMapping("/lookup/withholding-codes")

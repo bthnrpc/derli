@@ -11,22 +11,25 @@ import org.springframework.web.servlet.HandlerInterceptor;
 
 /**
  * Anlaşmaya göre açılan modüller. Kurulumda DERLI_MODULES ile belirlenir; kapalı modülün sunucu uçları da çalışmaz.
- * Kapatmak veri silmez. Müşteri kartı her pakette vardır.
+ * Kapatmak veri silmez. Müşteri kartı ve çalışan listesi her pakette vardır;
+ * personel modülü puantaj, mesai ve izni açar.
  */
 @Component
 public class Modules implements HandlerInterceptor {
-    public static final String SERVIS = "servis", STOK = "stok", SATIS = "satis", PROJE = "proje";
+    public static final String SERVIS = "servis", STOK = "stok", SATIS = "satis", PROJE = "proje", PERSONEL = "personel";
     private static final Map<String, List<String>> NEEDS = Map.ofEntries(
             Map.entry("/api/tickets", List.of(SERVIS)), Map.entry("/api/devices", List.of(SERVIS)),
             Map.entry("/api/contracts", List.of(SERVIS, SATIS)), Map.entry("/api/products", List.of(STOK)),
-            Map.entry("/api/invoices", List.of(SATIS)), Map.entry("/api/cheques", List.of(SATIS)), Map.entry("/api/plans", List.of(PROJE)),
-            Map.entry("/api/details", List.of(PROJE)), Map.entry("/api/people", List.of(PROJE)), Map.entry("/api/teams", List.of(PROJE)));
+            Map.entry("/api/invoices", List.of(SATIS)), Map.entry("/api/sales", List.of(SATIS)), Map.entry("/api/cheques", List.of(SATIS)), Map.entry("/api/plans", List.of(PROJE)),
+            Map.entry("/api/details", List.of(PROJE)), Map.entry("/api/projects", List.of(PROJE)), Map.entry("/api/tasks", List.of(PROJE)), Map.entry("/api/suppliers", List.of(SATIS)), Map.entry("/api/purchases", List.of(SATIS)), Map.entry("/api/reports", List.of(SATIS)),
+            Map.entry("/api/templates", List.of(PROJE)), Map.entry("/api/jira", List.of(PROJE)), Map.entry("/api/finance", List.of(SATIS)), Map.entry("/api/hr", List.of(PERSONEL)),
+            Map.entry("/api/accounting", List.of(SATIS)), Map.entry("/api/einvoice", List.of(SATIS)), Map.entry("/api/staff", List.of(PERSONEL)));
 
     private final Set<String> open;
 
     Modules(@Value("${derli.modules}") List<String> configured) {
         open = new LinkedHashSet<>(configured.stream().map(String::trim).filter(s -> !s.isEmpty()).toList());
-        if (!Set.of(SERVIS, STOK, SATIS, PROJE).containsAll(open)) throw new IllegalStateException("Bilinmeyen modül: " + open);
+        if (!Set.of(SERVIS, STOK, SATIS, PROJE, PERSONEL).containsAll(open)) throw new IllegalStateException("Bilinmeyen modül: " + open);
         if (open.contains(SATIS) && !open.contains(STOK)) throw new IllegalStateException("Satış modülü için stok modülü de açık olmalı");
     }
 

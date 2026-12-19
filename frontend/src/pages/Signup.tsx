@@ -1,0 +1,55 @@
+import { type FormEvent, useState } from 'react';
+import { api } from '../api';
+
+export interface SignupInfo { open: boolean; domain: string; needsCode: boolean }
+
+const slugOf = (s: string) => s.toLocaleLowerCase('tr').replace(/ç/g, 'c').replace(/ğ/g, 'g').replace(/ı/g, 'i').replace(/ö/g, 'o').replace(/ş/g, 's').replace(/ü/g, 'u').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+
+/** Yeni firma kaydı: firmanın kendi veritabanı açılır ve kendi adresi olur. Yalnızca çok firmalı (online) kurulumda, ana adreste görünür. */
+export function Signup({ info, onBack }: { info: SignupInfo; onBack: () => void }) {
+  const [v, setV] = useState({ company: '', slug: '', fullName: '', username: '', password: '', code: '' });
+  const [touched, setTouched] = useState(false);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<string | null>(null);
+  const set = (k: keyof typeof v) => (e: { target: { value: string } }) => setV((old) => ({ ...old, [k]: e.target.value, ...(k === 'company' && !touched ? { slug: slugOf(e.target.value) } : {}) }));
+  const address = (host: string) => `${location.protocol}//${host}${location.port ? `:${location.port}` : ''}`;
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      const r = await api<{ host: string }>('/signup', 'POST', v);
+      setDone(address(r.host));
+    } catch (err) {
+      setError((err as Error).message);
+    }
+    setBusy(false);
+  };
+  if (done) return (
+    <main className="login"><div className="login-box">
+      <p className="brand">derli</p>
+      <h1>Firmanız hazır</h1>
+      <p className="muted">Bundan sonra programa aşağıdaki adresten gireceksiniz. Adresi kaydedin; kullanıcı adınız ve şifreniz az önce yazdıklarınızdır.</p>
+      <a className="btn primary" href={done}>{done.replace(/^https?:\/\//, '')}</a>
+    </div></main>
+  );
+  return (
+    <main className="login">
+      <form onSubmit={submit}>
+        <p className="brand">derli</p>
+        <p className="muted">Yeni firma kaydı. Firmanızın verisi kendi ayrı veritabanında durur.</p>
+        <div className="field"><label htmlFor="k-firma">Firma adı</label><input id="k-firma" value={v.company} onChange={set('company')} maxLength={200} required /></div>
+        <div className="field"><label htmlFor="k-adres">Adresiniz</label><input id="k-adres" value={v.slug} onChange={(e) => { setTouched(true); setV({ ...v, slug: slugOf(e.target.value) || e.target.value.toLowerCase() }); }} pattern="[a-z][a-z0-9-]{2,39}" autoCapitalize="none" required />
+          <small>{v.slug || 'firmaniz'}.{info.domain} adresinden gireceksiniz. Küçük harf, rakam ve tire.</small></div>
+        <div className="field"><label htmlFor="k-ad">Adınız soyadınız</label><input id="k-ad" value={v.fullName} onChange={set('fullName')} maxLength={120} required /></div>
+        <div className="field"><label htmlFor="k-kullanici">Kullanıcı adı</label><input id="k-kullanici" value={v.username} onChange={(e) => setV({ ...v, username: e.target.value.toLowerCase() })} pattern="[a-z0-9._-]{3,60}" autoCapitalize="none" autoComplete="username" required /></div>
+        <div className="field"><label htmlFor="k-sifre">Şifre</label><input id="k-sifre" type="password" value={v.password} onChange={set('password')} minLength={8} maxLength={72} autoComplete="new-password" required /><small>En az 8 karakter.</small></div>
+        {info.needsCode && <div className="field"><label htmlFor="k-kod">Kayıt kodu</label><input id="k-kod" value={v.code} onChange={set('code')} required /><small>Size verilen kod.</small></div>}
+        {error && <p className="form-error" role="alert">{error}</p>}
+        <button className="btn primary" disabled={busy}>{busy ? 'Firmanız kuruluyor…' : 'Firmayı kur'}</button>
+        <button type="button" className="btn quiet" onClick={onBack}>Giriş ekranına dön</button>
+      </form>
+    </main>
+  );
+}

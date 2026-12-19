@@ -11,7 +11,7 @@ import lombok.Setter;
 @Setter
 @Entity
 public class AppUser extends BaseEntity {
-    public enum Role { ADMIN, OFFICE, TECHNICIAN }
+    public enum Role { ADMIN, OFFICE, TECHNICIAN, MEMBER }
 
     private String username;
     private String passwordHash;
@@ -19,4 +19,6 @@ public class AppUser extends BaseEntity {
     @Enumerated(EnumType.STRING)
     private Role role;
     private boolean active = true;
+    /** Yöneticinin tanımladığı rol; boşsa türün hazır yetkisi geçerlidir. role her zaman bu rolün türüdür. */
+    private Long accessRoleId;
 }

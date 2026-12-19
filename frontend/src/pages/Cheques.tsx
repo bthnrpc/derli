@@ -1,9 +1,10 @@
 import { useState } from 'react';
+import { FilterBox } from '../filter';
 import { useParams } from 'react-router-dom';
 import { type Cheque, type Option, useGet, useSend } from '../api';
 import { Chart, monthLabel, seriesColor } from '../charts';
 import { day, fold, L, money, T, today } from '../format';
-import { Badge, Card, Chips, ConfirmButton, Facts, FormPage, Loaded, Page, Search, Select, Stat, Table, useSub } from '../ui';
+import { Badge, Card, ConfirmButton, Facts, FormPage, Loaded, Page, Stat, Table, useSub } from '../ui';
 
 const ACTION: Record<string, string> = { PORTFOLIO: 'Portföye geri al', DEPOSITED: 'Bankaya ver', ENDORSED: 'Ciro et', COLLECTED: 'Tahsil edildi', BOUNCED: 'Karşılıksız çıktı', RETURNED: 'Müşteriye iade et' };
 const waiting = (c: Cheque) => ['PORTFOLIO', 'DEPOSITED'].includes(c.status);
@@ -27,7 +28,7 @@ export function Cheques() {
   return (
     <Page title="Çek ve senet" action={<button className="btn primary small" onClick={() => open('yeni')}>Yeni</button>}>
       <div className="stats"><Stat label="Bekleyen" value={money(sum(wait))} hint={`${wait.length} adet`} /><Stat label="Vadesi geçmiş" value={money(sum(wait.filter((c) => c.dueOn < today())))} alert={wait.some((c) => c.dueOn < today())} /><Stat label="Karşılıksız" value={money(sum(base.filter((c) => c.status === 'BOUNCED')))} alert={base.some((c) => c.status === 'BOUNCED')} /></div>
-      <div className="toolbar"><Search value={q} onChange={setQ} placeholder="Müşteri, seri no, banka ara" /><Select label="Tür" value={kind} onChange={setKind} options={[{ value: '', label: 'Çek ve senet' }, { value: 'CHEQUE', label: 'Çek' }, { value: 'NOTE', label: 'Senet' }]} /><Chips value={f} onChange={setF} options={[['bekleyen', 'Bekleyen', wait.length], ['ENDORSED', 'Ciro edilen'], ['COLLECTED', 'Tahsil edilen'], ['BOUNCED', 'Karşılıksız'], ['hepsi', 'Hepsi']]} /></div>
+      <FilterBox q={q} onQ={setQ} placeholder="Müşteri, seri no, banka ara" groups={[{ label: 'Durum', value: f, onChange: setF, base: 'hepsi', options: [['bekleyen', 'Bekleyen', wait.length], ['ENDORSED', 'Ciro edilen'], ['COLLECTED', 'Tahsil edilen'], ['BOUNCED', 'Karşılıksız'], ['hepsi', 'Hepsi']] }, { label: 'Tür', value: kind, onChange: setKind, options: [['', 'Çek ve senet'], ['CHEQUE', 'Çek'], ['NOTE', 'Senet']] }]} />
       <Loaded q={list}>{() => <Table rows={rows} rowKey={(c) => c.id} to={(c) => `/cekler/${c.id}`} csv="cek-senet" empty="Bu listede çek veya senet yok."
         columns={[{ head: 'Müşteri', cell: (c) => c.customerTitle, text: (c) => c.customerTitle, sort: (c) => c.customerTitle }, { head: 'Tür', cell: (c) => T[c.kind], text: (c) => T[c.kind] }, { head: 'Seri no', cell: (c) => c.serialNo, text: (c) => c.serialNo }, { head: 'Banka', cell: (c) => c.bank, text: (c) => c.bank ?? '' }, { head: 'Vade', cell: (c) => <span className={waiting(c) && c.dueOn < today() ? 'neg' : ''}>{day(c.dueOn)}</span>, text: (c) => day(c.dueOn), sort: (c) => c.dueOn }, { head: 'Tutar', num: true, cell: (c) => money(c.amount), text: (c) => c.amount, sort: (c) => c.amount }, { head: 'Durum', cell: (c) => <Badge map="chequeStatus" value={c.status} />, text: (c) => L.chequeStatus[c.status][0] }]}
         phone={(c) => ({ title: c.customerTitle, sub: `${T[c.kind]} ${c.serialNo}, vade ${day(c.dueOn)}`, right: <>{money(c.amount)}<Badge map="chequeStatus" value={c.status} /></> })} />}</Loaded>

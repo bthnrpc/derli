@@ -64,4 +64,19 @@ class CalculationTests {
         assertThat(s.expectedNext()).isEqualTo(LocalDate.of(2026, 3, 31));
         assertThat(FailureStats.of(List.of()).avgDays()).isNull();
     }
+
+    @Test
+    void projePlanaGoreNeKadarGeride() {
+        LocalDate t = LocalDate.of(2026, 1, 11);
+        var a = new com.derli.work.ProjectProgress.Task(10, LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 10), 50);
+        var b = new com.derli.work.ProjectProgress.Task(10, LocalDate.of(2026, 1, 11), LocalDate.of(2026, 1, 20), 0);
+        var p = com.derli.work.ProjectProgress.of(List.of(a, b), t);
+        assertThat(p.actual()).isEqualTo(0.25);
+        assertThat(p.planned()).isEqualTo(0.55);
+        assertThat(p.slipDays()).isEqualTo(6); // %25'e planda 5 Ocak'ta ulaşılacaktı
+        var ahead = com.derli.work.ProjectProgress.of(List.of(new com.derli.work.ProjectProgress.Task(10, t, t.plusDays(9), 50)), t);
+        assertThat(ahead.slipDays()).isEqualTo(-4);
+        assertThat(com.derli.work.ProjectProgress.of(List.of(b), t.minusDays(5)).slipDays()).as("başlamamış proje önde sayılmaz").isNull();
+        assertThat(com.derli.work.ProjectProgress.of(List.of(new com.derli.work.ProjectProgress.Task(1, null, null, 40)), t).planned()).isNull();
+    }
 }

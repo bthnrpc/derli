@@ -26,7 +26,7 @@ export function Plans() {
     <Page title="Planlar" action={<><button className="btn small" onClick={() => open('detay')}>Yeni detaylı plan</button><button className="btn primary small" onClick={() => open('kaba')}>Yeni kaba plan</button></>}>
       <div className="grid two">
         <Card title="Kaba plan"><p>"Bu iş ne zaman biter, kaç kişi lazım?" İşleri ve ekibi büyük parçalar halinde girersiniz.</p></Card>
-        <Card title="Detaylı plan"><p>İşi küçük paketlere bölersiniz, kimin hangi işi ne zaman yapacağını program dağıtır. Önce <Link to="/kisiler"><u>kişileri ve ekipleri</u></Link> girin.</p></Card>
+        <Card title="Detaylı plan"><p>İşi küçük paketlere bölersiniz, kimin hangi işi ne zaman yapacağını program dağıtır. Önce <Link to="/calisanlar"><u>çalışanları ve ekipleri</u></Link> girin.</p></Card>
       </div>
       <Search value={q} onChange={setQ} placeholder="Plan ara" />
       <Loaded q={list} empty="Henüz plan yok.">

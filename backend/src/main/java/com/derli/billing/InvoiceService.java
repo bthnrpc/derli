@@ -82,6 +82,8 @@ public class InvoiceService {
     /** Kesilmiş faturada stok ve cari ters kayıtla düzeltilir, hiçbir kayıt silinmez. */
     public Invoice cancel(Long id) {
         Invoice inv = find(id);
+        if (jdbc.sql("select count(*) from einvoice where invoice_id = :i and status in ('SENDING','SENT','ACCEPTED')").param("i", id).query(Long.class).single() > 0)
+            throw ApiException.rule("Bu fatura GİB'e gönderildi. Önce entegratörünüzden iptal edin, sonra burada iptal edildi olarak işaretleyin.");
         if (inv.getStatus() == Invoice.Status.CANCELLED) throw ApiException.rule("Fatura zaten iptal edilmiş");
         if (inv.getStatus() == Invoice.Status.ISSUED) {
             for (InvoiceLine l : inv.getLines())
@@ -96,7 +98,9 @@ public class InvoiceService {
 
     @Transactional(readOnly = true)
     public Invoice find(Long id) {
-        return invoices.findById(id).orElseThrow(() -> ApiException.notFound("Fatura"));
+        Invoice i = invoices.findById(id).orElseThrow(() -> ApiException.notFound("Fatura"));
+        com.derli.common.BranchScope.guard(i.getBranchId());
+        return i;
     }
 
     private void applyWithholding(Invoice inv, String code) {

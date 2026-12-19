@@ -3,7 +3,6 @@ package com.derli.security;
 import com.derli.common.ApiException;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -17,19 +16,29 @@ public class UserController {
     private final AppUserRepository users;
     private final CurrentUser currentUser;
     private final PasswordEncoder encoder;
+    private final org.springframework.jdbc.core.simple.JdbcClient jdbc;
 
-    public record UserDto(Long id, String username, String fullName, AppUser.Role role, boolean active) {
-        static UserDto of(AppUser u) {
-            return new UserDto(u.getId(), u.getUsername(), u.getFullName(), u.getRole(), u.isActive());
-        }
+    public record UserDto(Long id, String username, String fullName, AppUser.Role role, boolean active, Long roleId, String roleName, List<Long> branchIds) {}
+
+    private record RoleRow(Long id, String name, AppUser.Role kind, boolean builtIn) {}
+
+    private List<RoleRow> roles() {
+        return jdbc.sql("select id, name, kind, built_in from access_role").query(RoleRow.class).list();
     }
-    /** password düzenlemede boş bırakılırsa değişmez. */
+
+    private UserDto dto(AppUser u, List<RoleRow> roles) {
+        RoleRow r = roles.stream().filter(x -> u.getAccessRoleId() == null ? x.builtIn() && x.kind() == u.getRole() : x.id().equals(u.getAccessRoleId())).findFirst().orElseThrow();
+        return new UserDto(u.getId(), u.getUsername(), u.getFullName(), u.getRole(), u.isActive(), r.id(), r.name(),
+                jdbc.sql("select branch_id from app_user_branch where user_id = :u order by branch_id").param("u", u.getId()).query(Long.class).list());
+    }
+    /** branchIds: görebildiği şubeler, boşsa hepsi; null gelirse dokunulmaz. password düzenlemede boş bırakılırsa değişmez. roleId verilirse o rol atanır; verilmezse role türünün hazır rolü. */
     public record UserInput(@NotBlank @Size(max = 60) String username, @NotBlank @Size(max = 120) String fullName,
-                            @NotNull AppUser.Role role, boolean active, @Size(max = 72) String password) {}
+                            AppUser.Role role, Long roleId, boolean active, @Size(max = 72) String password, List<Long> branchIds) {}
 
     @GetMapping
     List<UserDto> list() {
-        return users.findAllByOrderByFullName().stream().map(UserDto::of).toList();
+        var roles = roles();
+        return users.findAllByOrderByFullName().stream().map(u -> dto(u, roles)).toList();
     }
 
     @PostMapping
@@ -40,7 +49,7 @@ public class UserController {
     @PutMapping("/{id}")
     UserDto update(@PathVariable Long id, @Valid @RequestBody UserInput in) {
         AppUser u = users.findById(id).orElseThrow(() -> ApiException.notFound("Kullanıcı"));
-        if (u.getId().equals(currentUser.get().getId()) && (!in.active() || in.role() != u.getRole()))
+        if (u.getId().equals(currentUser.get().getId()) && (!in.active() || pick(in).kind() != u.getRole()))
             throw ApiException.rule("Kendi rolünüzü değiştiremez veya hesabınızı pasifleştiremezsiniz");
         return save(u, in);
     }
@@ -54,8 +63,20 @@ public class UserController {
         }
         u.setUsername(in.username().trim());
         u.setFullName(in.fullName().trim());
-        u.setRole(in.role());
+        RoleRow r = pick(in);
+        u.setRole(r.kind());
+        u.setAccessRoleId(r.id());
         u.setActive(in.active());
-        return UserDto.of(users.save(u));
+        AppUser saved = users.save(u);
+        if (in.branchIds() != null) {
+            jdbc.sql("delete from app_user_branch where user_id = :u").param("u", saved.getId()).update();
+            for (Long b : new java.util.LinkedHashSet<>(in.branchIds())) jdbc.sql("insert into app_user_branch (user_id, branch_id) values (:u, :b)").param("u", saved.getId()).param("b", b).update();
+        }
+        return dto(saved, roles());
+    }
+
+    private RoleRow pick(UserInput in) {
+        if (in.roleId() == null && in.role() == null) throw ApiException.rule("Rol seçin");
+        return roles().stream().filter(x -> in.roleId() != null ? x.id().equals(in.roleId()) : x.builtIn() && x.kind() == in.role()).findFirst().orElseThrow(() -> ApiException.notFound("Rol"));
     }
 }

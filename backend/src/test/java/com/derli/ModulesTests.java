@@ -20,7 +20,7 @@ class ModulesTests {
 
     @Test
     void kapaliModulSunucudaDaCalismaz() throws Exception {
-        for (String closed : new String[] {"/api/tickets", "/api/products", "/api/invoices", "/api/contracts", "/api/cheques"}) assertThat(status(closed)).as(closed).isEqualTo(403);
+        for (String closed : new String[] {"/api/tickets", "/api/products", "/api/invoices", "/api/contracts", "/api/cheques", "/api/staff/me", "/api/purchases", "/api/finance/accounts", "/api/hr/assets"}) assertThat(status(closed)).as(closed).isEqualTo(403);
         for (String open : new String[] {"/api/plans", "/api/people", "/api/customers", "/api/dashboard"}) assertThat(status(open)).as(open).isEqualTo(200);
     }
 

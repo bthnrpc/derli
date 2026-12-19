@@ -8,6 +8,7 @@ import com.derli.security.AppUser;
 import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -15,8 +16,25 @@ import lombok.Setter;
 @Setter
 @Entity
 public class Ticket extends BaseEntity {
+    /** Firmanın tanımladığı atölye aşaması; boş olabilir. */
+    private Long stageId;
+
+    /** Kaydın şubesi; açılırken seçili şube yazılır, sonra değişmez. */
+    @jakarta.persistence.Column(updatable = false)
+    private Long branchId;
+
+    @jakarta.persistence.PrePersist
+    void stampBranch() {
+        if (branchId == null) branchId = com.derli.common.BranchScope.active();
+    }
+
     public enum Type { REPAIR, MAINTENANCE, OTHER }
     public enum Priority { NORMAL, URGENT }
+    /** Nerede yapılacak: müşterinin yerinde, müşteri getirdi, biz alacağız. */
+    public enum Place { ON_SITE, CARRY_IN, PICKUP }
+    /** Cihaz şu an kimde: müşteride, bizde, dış serviste, geri verildi. */
+    public enum Custody { CUSTOMER, WORKSHOP, EXTERNAL, DELIVERED }
+    public enum Quote { NONE, WAITING, APPROVED, REJECTED }
     public enum Coverage { NONE, WARRANTY, CONTRACT }
     public enum Status {
         OPEN, IN_PROGRESS, WAITING_PART, COMPLETED, CANCELLED;
@@ -61,4 +79,24 @@ public class Ticket extends BaseEntity {
     private Instant completedAt;
     @ManyToOne(fetch = FetchType.LAZY)
     private Invoice invoice;
+    @Enumerated(EnumType.STRING)
+    private Place place = Place.ON_SITE;
+    @Enumerated(EnumType.STRING)
+    private Custody custody = Custody.CUSTOMER;
+    /** Cihaz listesinde kaydı olmayan makinenin adı. */
+    private String itemName;
+    private String accessories;
+    private String conditionNote;
+    private String shelf;
+    private LocalDate promisedOn;
+    private Instant receivedAt;
+    private Instant deliveredAt;
+    private String deliveredTo;
+    /** Onarım sürerken müşteriye verilen yedek cihaz. */
+    private String loaner;
+    private boolean loanerReturned;
+    @Enumerated(EnumType.STRING)
+    private Quote quoteStatus = Quote.NONE;
+    private BigDecimal quoteAmount;
+    private String quoteNote;
 }

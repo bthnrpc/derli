@@ -1,0 +1,153 @@
+package com.derli.sale;
+
+import com.derli.billing.Invoice;
+import com.derli.billing.InvoiceLine;
+import com.derli.billing.InvoiceService;
+import com.derli.billing.InvoiceTotals;
+import com.derli.common.ApiException;
+import com.derli.common.BranchScope;
+import com.derli.common.DocumentNumbers;
+import com.derli.customer.Customer;
+import com.derli.customer.CustomerRepository;
+import com.derli.security.CurrentUser;
+import com.derli.stock.Product;
+import com.derli.stock.ProductRepository;
+import com.derli.stock.StockMove;
+import com.derli.stock.StockService;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.sql.Types;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Teklif ve satış. Fatura ayrı adımdır: onaylı satıştan istenince üretilir, istenmezse hiç üretilmez (eski kayıt girişi).
+ * Stok satış onaylanırken düşer (istenirse); bu satıştan çıkan fatura stoğa bir daha dokunmaz.
+ */
+@Service
+@Transactional
+@RequiredArgsConstructor
+public class SaleService {
+    private final JdbcClient jdbc;
+    private final DocumentNumbers numbers;
+    private final StockService stock;
+    private final InvoiceService invoices;
+    private final CustomerRepository customers;
+    private final ProductRepository products;
+    private final CurrentUser currentUser;
+
+    public record LineInput(Long productId, String description, BigDecimal qty, BigDecimal unitPrice, Integer vatRate) {}
+    public record Line(Long id, Long productId, String description, BigDecimal qty, String unit, BigDecimal unitPrice, int vatRate, BigDecimal net, BigDecimal unitCost) {}
+    public record Sale(Long id, String no, Long customerId, String customerTitle, String status, LocalDate orderDate, LocalDate validUntil, String note, boolean movedStock,
+                       BigDecimal net, BigDecimal vat, BigDecimal total, Long invoiceId, String invoiceNo, String invoiceStatus, String createdBy, Long branchId) {}
+    public record Detail(Sale sale, List<Line> lines) {}
+
+    private static final String SELECT = """
+            select o.id, o.no, o.customer_id, c.title as customer_title, o.status, o.order_date, o.valid_until, o.note, o.moved_stock, o.net, o.vat, o.total,
+                   o.invoice_id, i.no as invoice_no, i.status as invoice_status, o.created_by, o.branch_id
+            from sale_order o join customer c on c.id = o.customer_id left join invoice i on i.id = o.invoice_id
+            """;
+
+    @Transactional(readOnly = true)
+    public List<Sale> list(long customerId) {
+        return jdbc.sql(SELECT + " where (:c = 0 or o.customer_id = :c) and (:allBranches or o.branch_id in (:branches)) order by o.order_date desc, o.id desc limit 2000").param("c", customerId)
+                .param("allBranches", BranchScope.all()).param("branches", BranchScope.ids()).query(Sale.class).list();
+    }
+
+    @Transactional(readOnly = true)
+    public Detail get(long id) {
+        Sale s = jdbc.sql(SELECT + " where o.id = :id").param("id", id).query(Sale.class).optional().orElseThrow(() -> ApiException.notFound("Satış"));
+        BranchScope.guard(s.branchId());
+        return new Detail(s, jdbc.sql("select id, product_id, description, qty, unit, unit_price, vat_rate, net, unit_cost from sale_order_line where order_id = :id order by id").param("id", id).query(Line.class).list());
+    }
+
+    public Detail create(long customerId, LocalDate date, LocalDate validUntil, String note, boolean quote, boolean moveStock, boolean done, List<LineInput> lines) {
+        if (!customers.existsById(customerId)) throw ApiException.notFound("Müşteri");
+        if (lines.isEmpty()) throw ApiException.rule("En az bir kalem girin");
+        record Ready(Long productId, String description, BigDecimal qty, String unit, BigDecimal price, int vat, BigDecimal net) {}
+        List<Ready> ready = new ArrayList<>();
+        for (LineInput l : lines) {
+            Product p = l.productId() == null ? null : products.findById(l.productId()).orElseThrow(() -> ApiException.notFound("Ürün"));
+            String text = l.description() != null && !l.description().isBlank() ? l.description().trim() : p == null ? null : p.getName();
+            if (text == null) throw ApiException.rule("Ürünü olmayan kalemde açıklama gerekli");
+            ready.add(new Ready(l.productId(), text, l.qty(), p == null ? "Adet" : p.getUnit(), l.unitPrice(), l.vatRate() != null ? l.vatRate() : p == null ? 20 : p.getVatRate(), InvoiceTotals.lineNet(l.qty(), l.unitPrice())));
+        }
+        BigDecimal net = ready.stream().map(Ready::net).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal vat = ready.stream().map(r -> r.net().multiply(BigDecimal.valueOf(r.vat())).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP)).reduce(BigDecimal.ZERO, BigDecimal::add);
+        long id = jdbc.sql("""
+                insert into sale_order (no, customer_id, status, order_date, valid_until, note, net, vat, total, created_by, branch_id)
+                values (:no, :c, :s, :d, :v, :n, :net, :vat, :total, :by, :branch) returning id
+                """).param("no", numbers.next(quote ? "TKL" : "STS")).param("c", customerId).param("s", quote ? "QUOTE" : done ? "DONE" : "CONFIRMED").param("d", date == null ? LocalDate.now() : date).param("v", validUntil, Types.DATE)
+                .param("n", note == null || note.isBlank() ? null : note.trim(), Types.VARCHAR).param("net", net).param("vat", vat).param("total", net.add(vat)).param("by", currentUser.get().getFullName())
+                .param("branch", BranchScope.active(), Types.BIGINT).query(Long.class).single();
+        for (Ready r : ready)
+            jdbc.sql("insert into sale_order_line (order_id, product_id, description, qty, unit, unit_price, vat_rate, net) values (:o, :p, :d, :q, :u, :pr, :v, :n)").param("o", id).param("p", r.productId(), Types.BIGINT)
+                    .param("d", r.description().length() > 300 ? r.description().substring(0, 300) : r.description()).param("q", r.qty()).param("u", r.unit()).param("pr", r.price()).param("v", r.vat()).param("n", r.net()).update();
+        if (!quote && moveStock) moveStock(id);
+        return get(id);
+    }
+
+    /** Fatura kesilmeyecek satışı kapatır; fatura bekleyenler listesinden çıkar. Stok ve cari değişmez. */
+    public Detail done(long id) {
+        Sale s = get(id).sale();
+        if (!s.status().equals("CONFIRMED")) throw ApiException.rule("Yalnızca onaylı satış tamamlandı olarak kapatılabilir");
+        if (s.invoiceId() != null && !"CANCELLED".equals(s.invoiceStatus())) throw ApiException.rule("Bu satışın faturası var, zaten faturalandı");
+        jdbc.sql("update sale_order set status = 'DONE' where id = :id").param("id", id).update();
+        return get(id);
+    }
+
+    /** Tamamlandı diye kapatılan satışı yeniden açar; sonradan fatura kesilecekse kullanılır. */
+    public Detail reopen(long id) {
+        if (!get(id).sale().status().equals("DONE")) throw ApiException.rule("Yalnızca tamamlanmış satış yeniden açılabilir");
+        jdbc.sql("update sale_order set status = 'CONFIRMED' where id = :id").param("id", id).update();
+        return get(id);
+    }
+
+    /** Teklif satışa döner. */
+    public Detail confirm(long id, boolean moveStock) {
+        Sale s = get(id).sale();
+        if (!s.status().equals("QUOTE")) throw ApiException.rule("Yalnızca teklif onaylanabilir");
+        jdbc.sql("update sale_order set status = 'CONFIRMED' where id = :id").param("id", id).update();
+        if (moveStock) moveStock(id);
+        return get(id);
+    }
+
+    private void moveStock(long id) {
+        Detail d = get(id);
+        for (Line l : d.lines())
+            if (l.productId() != null)
+                jdbc.sql("update sale_order_line set unit_cost = :c where id = :id").param("c", stock.issue(l.productId(), l.qty(), StockMove.Type.SALE, d.sale().no())).param("id", l.id()).update();
+        jdbc.sql("update sale_order set moved_stock = true where id = :id").param("id", id).update();
+    }
+
+    /** Satıştan taslak fatura üretir. Stok satışta düştüğü (ya da bilerek düşmediği) için fatura stoğa dokunmaz. */
+    public long invoice(long id) {
+        Detail d = get(id);
+        if (!d.sale().status().equals("CONFIRMED")) throw ApiException.rule(d.sale().status().equals("QUOTE") ? "Önce teklifi onaylayın" : d.sale().status().equals("DONE") ? "Bu satış faturasız tamamlandı. Fatura kesmek için önce yeniden açın" : "İptal edilmiş satış faturalanamaz");
+        if (d.sale().invoiceId() != null && !"CANCELLED".equals(d.sale().invoiceStatus())) throw ApiException.rule("Bu satışın faturası zaten var");
+        Customer c = customers.findById(d.sale().customerId()).orElseThrow(() -> ApiException.notFound("Müşteri"));
+        Invoice inv = invoices.createDraft(c, Invoice.Source.SALE, d.sale().no(), d.lines().stream().map(l -> new InvoiceService.NewLine(
+                l.productId() == null ? null : products.findById(l.productId()).orElse(null), l.description(), l.qty(), l.unit(), l.unitPrice(), l.vatRate(), false)).toList());
+        // Kazanç raporu maliyeti fatura satırından okur
+        List<InvoiceLine> made = inv.getLines();
+        for (int i = 0; i < made.size() && i < d.lines().size(); i++) if (d.lines().get(i).unitCost() != null) made.get(i).setUnitCost(d.lines().get(i).unitCost());
+        jdbc.sql("update sale_order set invoice_id = :i where id = :id").param("i", inv.getId()).param("id", id).update();
+        return inv.getId();
+    }
+
+    public Detail cancel(long id) {
+        Detail d = get(id);
+        if (d.sale().status().equals("CANCELLED")) throw ApiException.rule("Kayıt zaten iptal edilmiş");
+        if (d.sale().invoiceId() != null && !"CANCELLED".equals(d.sale().invoiceStatus())) throw ApiException.rule("Bu satışın faturası var. Önce faturayı iptal edin");
+        if (d.sale().movedStock())
+            for (Line l : d.lines())
+                if (l.productId() != null) stock.giveBack(l.productId(), l.qty(), l.unitCost() == null ? BigDecimal.ZERO : l.unitCost(), d.sale().no());
+        jdbc.sql("update sale_order set status = 'CANCELLED', moved_stock = false where id = :id").param("id", id).update();
+        return get(id);
+    }
+}

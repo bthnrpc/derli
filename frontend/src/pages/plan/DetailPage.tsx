@@ -4,6 +4,7 @@ import { useGet } from '../../api';
 import { Bars, Chart, Legend, monthLabel, seriesColor } from '../../charts';
 import { day, fold, num } from '../../format';
 import { Card, Chips, type FieldSpec, FormPage, Loaded, Page, Row, Search } from '../../ui';
+import type { Summary as ProjectSummary } from '../work/types';
 import { CalendarTab, calendarPage } from './CalendarTab';
 import { PlanEditor, type Ctx } from './Editor';
 import { fromForm, PARAMS, toForm } from './params';
@@ -26,10 +27,18 @@ export function DetailPage() {
     <PlanEditor<DetailData, DetailResult> key={`${plan.id}-${plan.version}`} plan={plan} base="/details" calculatePath={`/details/${id}/calculate`} suggestPath={`/details/${id}/suggest`} pathOf={(x) => `/planlar/detay/${x}`}
       kind={plan.parentId ? 'Detaylı plan senaryosu' : plan.source ? `Detaylı plan, ${plan.source.name} planından` : 'Detaylı plan'} itemName={(d, k) => d.items.find((i) => i.key === k)?.name} empty={(d) => d.items.length === 0}
       tabs={[['ozet', 'Özet'], ['isler', 'İşler'], ['dagilim', 'Takvim ve dağılım'], ['kisiler', 'Kişiler'], ['takvim', 'Çalışma günleri'], ['varsayim', 'Varsayımlar']]}
-      subPage={(c) => itemPage(c) ?? personPage(c, lists) ?? calendarPage(c) ?? stagePage(c, lists.teams)} summary={(c) => <Summary c={c} source={plan.source} />}>
+      subPage={(c) => itemPage(c) ?? personPage(c, lists) ?? calendarPage(c) ?? stagePage(c, lists.teams)} summary={(c) => <>{!plan.parentId && <ToProject planId={plan.id} />}<Summary c={c} source={plan.source} /></>}>
       {(tab, c) => tab === 'isler' ? <ItemsTab c={c} /> : tab === 'dagilim' ? <Schedule c={c} /> : tab === 'kisiler' ? <PeopleTab c={c} teams={lists.teams} /> : tab === 'takvim' ? <CalendarTab c={c} /> : <DefaultsTab c={c} teams={lists.teams} />}
     </PlanEditor>
   );
+}
+
+/** Plan beğenilince işlere dökülür; daha önce döküldüyse projeye götürür. */
+function ToProject({ planId }: { planId: number }) {
+  const projects = useGet<ProjectSummary[]>('/projects');
+  if (!projects.data) return null;
+  const p = projects.data.find((x) => x.project.planId === planId)?.project;
+  return <Card><Row to={p ? `/projeler/${p.id}` : `/projeler/yeni?plan=${planId}`} title={p ? `Bu planla yürüyen proje: ${p.name}` : 'Plan hazırsa işlere dökün'} sub={p ? 'Plan değişirse projenin Özet sekmesinden güncelleyin' : 'Her paket, planda atanan kişiye iş olarak açılır; ilerlemeyi plana göre izlersiniz'} right="›" /></Card>;
 }
 
 function Summary({ c, source }: { c: C; source: DetailDto['source'] }) {
@@ -160,7 +169,7 @@ function PeopleTab({ c, teams }: { c: C; teams: WorkTeam[] }) {
       <div className="actions"><button className="btn primary" onClick={() => open('kisi-sec')}>Listeden kişi ekle</button><button className="btn" onClick={() => open('kisi:yeni')}>Denemek için kişi ekle</button></div>
       <Card title={`${data.people.length} kişi`} sub="İşleri bu kişilere program dağıtır; herkes yalnızca kendi ekibinin işini alır">
         {data.people.map((p) => { const l = result?.people.find((x) => x.key === p.key); const last = p.periods[p.periods.length - 1]; return <Row key={p.key} onClick={() => open(`kisi:${p.key}`)} title={<>{p.name} {!p.personId && <span className="badge amber">Deneme</span>}</>} sub={`${skillText(p, teams)}. Zamanının %${pct(last.allocation)}'i, ${p.periods.length > 1 ? `${p.periods.length} dönem` : when(last).toLowerCase()}`} right={l && <><span className={l.busy < 0.4 ? 'neg' : ''}>%{Math.round(l.busy * 100)}</span><small>{l.tasks} iş</small></>} />; })}
-        {!data.people.length && <p className="muted">Henüz kişi yok. Önce <Link to="/kisiler"><u>Kişiler ve ekipler</u></Link> sayfasından ekibinizi girin.</p>}
+        {!data.people.length && <p className="muted">Henüz kişi yok. Önce <Link to="/calisanlar"><u>Çalışanlar</u></Link> sayfasından ekibinizi girin.</p>}
       </Card>
     </>
   );
@@ -201,7 +210,7 @@ function personPage(c: C, lists: { teams: WorkTeam[]; people: PersonDto[] }) {
         {p.periods.map((x, i) => <Row key={i} onClick={() => open(`kisi:${p.key}:${i}`)} title={when(x)} sub={`Zamanının %${pct(x.allocation)}'i, gücünün %${pct(x.factor)}'i`} right="›" />)}
         {p.periods.length > 1 && <p><button className="btn small" onClick={() => save({ ...p, periods: p.periods.slice(0, -1) })}>Son dönemi sil</button></p>}
       </Card>
-      <Card title="İzin">{p.leaves.map((l, i) => <Row key={i} title={`${day(l.from)} – ${day(l.to)}`} />)}<p className="muted">Yılda {p.annualLeaveDays} gün izin hesaba katılıyor.{p.personId && <> İzin, ekip ve güç bilgisi <Link to={`/kisiler?s=kisi:${p.personId}`}><u>ortak kişi listesinden</u></Link> gelir.</>}</p></Card>
+      <Card title="İzin">{p.leaves.map((l, i) => <Row key={i} title={`${day(l.from)} – ${day(l.to)}`} />)}<p className="muted">Yılda {p.annualLeaveDays} gün izin hesaba katılıyor.{p.personId && <> İzin, ekip ve güç bilgisi <Link to={`/calisanlar/${p.personId}`}><u>çalışan kartından</u></Link> gelir.</>}</p></Card>
       <div className="actions"><button className="btn danger" onClick={() => { change({ ...data, people: data.people.filter((x) => x !== p), items: data.items.map((i) => ({ ...i, people: i.people.filter((k) => k !== p.key) })) }); close(); }}>Plandan çıkar</button></div>
     </Page>
   );

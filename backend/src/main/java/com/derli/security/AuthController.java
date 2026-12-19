@@ -27,10 +27,12 @@ public class AuthController {
     private final AppUserRepository users;
     private final PasswordEncoder encoder;
     private final Modules modules;
+    private final Access access;
     private final HttpSessionSecurityContextRepository contexts = new HttpSessionSecurityContextRepository();
 
     public record Login(@NotBlank String username, @NotBlank String password) {}
-    public record Me(Long id, String username, String fullName, AppUser.Role role, java.util.Set<String> modules) {}
+    /** modules: anlaşmada açık olup kullanıcının da görebildiği modüller. access: alan başına yetki düzeyi. */
+    public record Me(Long id, String username, String fullName, AppUser.Role role, java.util.Set<String> modules, java.util.Map<String, Access.Level> access) {}
     public record PasswordChange(@NotBlank String current, @NotBlank @Size(min = 8, max = 72) String next) {}
 
     /** SPA ilk açılışta çağırır; XSRF-TOKEN çerezi yazılır. */
@@ -65,7 +67,13 @@ public class AuthController {
     @GetMapping("/me")
     Me me() {
         AppUser u = currentUser.get();
-        return new Me(u.getId(), u.getUsername(), u.getFullName(), u.getRole(), modules.open());
+        var levels = access.of(u);
+        var open = new java.util.LinkedHashSet<>(modules.open());
+        // Satış paketi satış, satınalma ve finansı birlikte açar; üçü de kapalıysa modül görünmez
+        open.removeIf(m -> m.equals(Modules.SATIS)
+                ? levels.get(Access.SATIS) == Access.Level.NONE && levels.get(Access.SATINALMA) == Access.Level.NONE && levels.get(Access.FINANS) == Access.Level.NONE
+                : levels.get(m.equals(Modules.PERSONEL) ? Access.IK : m) == Access.Level.NONE);
+        return new Me(u.getId(), u.getUsername(), u.getFullName(), u.getRole(), open, levels);
     }
 
     @PostMapping("/password")

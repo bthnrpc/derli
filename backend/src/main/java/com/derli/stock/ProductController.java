@@ -22,22 +22,28 @@ public class ProductController {
     private final StockService stock;
     private final SettingsController settings;
     private final Definitions definitions;
+    private final org.springframework.jdbc.core.simple.JdbcClient jdbc;
 
     public record ProductInput(@NotBlank @Size(max = 60) String sku, @NotBlank @Size(max = 200) String name,
                                @NotNull Long typeId, @NotBlank @Size(max = 20) String unit,
                                @NotNull @PositiveOrZero @Digits(integer = 13, fraction = 2) BigDecimal salePrice,
                                @Min(0) @Max(100) int vatRate,
                                @PositiveOrZero @Digits(integer = 12, fraction = 3) BigDecimal minStock,
-                               @NotNull @PositiveOrZero @Digits(integer = 12, fraction = 3) BigDecimal maxStock, boolean active) {}
+                               @NotNull @PositiveOrZero @Digits(integer = 12, fraction = 3) BigDecimal maxStock, @Size(max = 40) String accountingCode, boolean active) {}
 
     public record ProductDto(Long id, String sku, String name, Long typeId, String unit, BigDecimal salePrice,
                              int vatRate, BigDecimal stockQty, BigDecimal avgCost, BigDecimal minStock, BigDecimal maxStock,
-                             boolean active, BigDecimal warnAt, boolean low) {
+                             boolean active, BigDecimal warnAt, boolean low, String accountingCode, BigDecimal hereQty) {
+        /** hereQty: şube seçiliyken seçili şubelerdeki miktar; seçim yokken boş. stockQty her zaman şirket toplamıdır. */
+        ProductDto here(BigDecimal q) {
+            return new ProductDto(id, sku, name, typeId, unit, salePrice, vatRate, stockQty, avgCost, minStock, maxStock, active, warnAt, low, accountingCode, q);
+        }
+
         static ProductDto of(Product p, BigDecimal defaultWarn) {
             BigDecimal warn = p.getMinStock() != null ? p.getMinStock() : defaultWarn;
             return new ProductDto(p.getId(), p.getSku(), p.getName(), p.getTypeId(), p.getUnit(), p.getSalePrice(),
                     p.getVatRate(), p.getStockQty(), p.getAvgCost(), p.getMinStock(), p.getMaxStock(), p.isActive(), warn,
-                    warn.signum() > 0 && p.getStockQty().compareTo(warn) <= 0);
+                    warn.signum() > 0 && p.getStockQty().compareTo(warn) <= 0, p.getAccountingCode(), null);
         }
     }
 
@@ -54,7 +60,10 @@ public class ProductController {
     @GetMapping
     List<ProductDto> list(@RequestParam(defaultValue = "") String q) {
         BigDecimal warn = settings.get().lowStockDefault();
-        return products.search(q.trim()).stream().map(p -> ProductDto.of(p, warn)).toList();
+        if (com.derli.common.BranchScope.all()) return products.search(q.trim()).stream().map(p -> ProductDto.of(p, warn)).toList();
+        java.util.Map<Long, BigDecimal> here = new java.util.HashMap<>();
+        jdbc.sql("select product_id, sum(qty) from branch_stock where branch_id in (:b) group by product_id").param("b", com.derli.common.BranchScope.ids()).query((rs, n) -> here.put(rs.getLong(1), rs.getBigDecimal(2))).list();
+        return products.search(q.trim()).stream().map(p -> ProductDto.of(p, warn).here(here.getOrDefault(p.getId(), BigDecimal.ZERO))).toList();
     }
 
     @GetMapping("/{id}")
@@ -84,6 +93,25 @@ public class ProductController {
         return dto(find(id));
     }
 
+    public record BranchQty(Long branchId, String name, BigDecimal qty) {}
+    public record TransferInput(@NotNull Long fromBranchId, @NotNull Long toBranchId, @NotNull @Positive @Digits(integer = 12, fraction = 3) BigDecimal qty, @Size(max = 500) String note) {}
+
+    /** Ürünün açık şubelere dağılımı. */
+    @GetMapping("/{id}/branches")
+    List<BranchQty> branches(@PathVariable Long id) {
+        return jdbc.sql("""
+                select b.id as branch_id, case when (select count(*) from company) > 1 then c.name || ', ' else '' end || b.name as name, coalesce(s.qty, 0) as qty
+                from branch b join company c on c.id = b.company_id left join branch_stock s on s.branch_id = b.id and s.product_id = :p
+                where (b.active and c.active) or coalesce(s.qty, 0) <> 0 order by c.id, b.id
+                """).param("p", id).query(BranchQty.class).list();
+    }
+
+    @PostMapping("/{id}/transfer")
+    ProductDto transfer(@PathVariable Long id, @Valid @RequestBody TransferInput in) {
+        stock.transfer(id, in.fromBranchId(), in.toBranchId(), in.qty(), in.note());
+        return dto(find(id));
+    }
+
     @GetMapping("/{id}/moves")
     List<MoveDto> moves(@PathVariable Long id) {
         return moves.findTop100ByProductIdOrderByIdDesc(id).stream().map(m -> new MoveDto(m.getId(), m.getType(),
@@ -109,6 +137,7 @@ public class ProductController {
         p.setVatRate(in.vatRate());
         p.setMinStock(in.minStock());
         p.setMaxStock(in.maxStock());
+        p.setAccountingCode(in.accountingCode() == null || in.accountingCode().isBlank() ? null : in.accountingCode().trim());
         p.setActive(in.active());
         return dto(products.saveAndFlush(p));
     }

@@ -32,6 +32,11 @@ public class ErrorHandler {
     }
 
     @ExceptionHandler
+    ResponseEntity<ErrorBody> tooLarge(org.springframework.web.multipart.MaxUploadSizeExceededException e) {
+        return body(HttpStatus.CONTENT_TOO_LARGE, "Dosya en fazla 25 MB olabilir");
+    }
+
+    @ExceptionHandler
     ResponseEntity<ErrorBody> stale(OptimisticLockingFailureException e) {
         return body(HttpStatus.CONFLICT, "Kayıt bu sırada başkası tarafından değiştirildi, sayfayı yenileyin");
     }

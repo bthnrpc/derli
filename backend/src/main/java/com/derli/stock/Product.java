@@ -23,5 +23,7 @@ public class Product extends BaseEntity {
     /** Bu adede inince uyarılır. Boşsa genel ayar geçerli, 0 ise uyarılmaz. maxStock'a tamamlayacak kadar sipariş önerilir. */
     private BigDecimal minStock;
     private BigDecimal maxStock = BigDecimal.ZERO;
+    /** Muhasebe programındaki stok kodu. */
+    private String accountingCode;
     private boolean active = true;
 }

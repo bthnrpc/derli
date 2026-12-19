@@ -1,13 +1,18 @@
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { getTheme, setTheme, type Theme } from '../theme';
 import { useQueryClient } from '@tanstack/react-query';
-import { api, type Me, useSend } from '../api';
+import { api, isOffice, type Me, type Org, pickBranches, usePickedBranches, useGet, useSend } from '../api';
+import type { Inbox } from './Notifications';
 import { T } from '../format';
 import { toast } from '../toast';
-import { Card, FormPage, Page, Row, useSub } from '../ui';
+import { Card, FormPage, Page, useSub } from '../ui';
 
-export function Account({ me }: { me: Me }) {
+/** Hesap satırları; hem sayfada hem sağdan açılan panelde kullanılır. onInbox verilirse bildirimler panelde açılır. */
+export function AccountRows({ me, onInbox, inboxLink }: { me: Me; onInbox?: () => void; inboxLink?: boolean }) {
   const client = useQueryClient();
-  const [sub, open] = useSub();
-  const send = useSend('Şifre değiştirildi');
+  const [theme, setShown] = useState(getTheme);
+  const inbox = useGet<Inbox>('/notifications');
   const logout = async () => {
     try {
       await api('/auth/logout', 'POST', {});
@@ -16,18 +21,49 @@ export function Account({ me }: { me: Me }) {
       toast((e as Error).message, true);
     }
   };
+  const org = useGet<Org>('/org').data;
+  const allowed = org?.allowed ?? [];
+  const picked = usePickedBranches().filter((id) => allowed.includes(id));
+  // Seçim değişince bütün listeler yeni şubeyle yeniden okunur
+  const pick = (ids: number[]) => { pickBranches(ids.length === allowed.length ? [] : ids); client.invalidateQueries(); };
+  const news = inbox.data?.unseen ? `${inbox.data.unseen} yeni` : '';
+  return (
+    <div className="acct">
+      <div className="acct-who"><span className="avatar">{me.fullName.split(' ').map((w) => w[0]).slice(0, 2).join('')}</span><div><b>{me.fullName}</b><small>{me.username} · {T[me.role]}</small></div></div>
+      {allowed.length > 1 && org && (
+        <div className="acct-branches" role="group" aria-label="Şube">
+          <label><input type="checkbox" checked={!picked.length} onChange={() => pick([])} /><b>Bütün şubeler</b></label>
+          {org.companies.filter((c) => c.branches.some((b) => allowed.includes(b.id))).map((c) => (
+            <div key={c.id}>{org.companies.length > 1 && <small>{c.name}</small>}
+              {c.branches.filter((b) => allowed.includes(b.id)).map((b) => <label key={b.id}><input type="checkbox" checked={picked.includes(b.id)} onChange={() => pick(picked.includes(b.id) ? picked.filter((x) => x !== b.id) : [...picked, b.id])} />{b.name}</label>)}
+            </div>
+          ))}
+          {picked.length > 1 && <p>Yeni kayıt ilk seçili şubeye yazılır: {org.companies.flatMap((c) => c.branches).find((b) => b.id === picked[0])?.name}</p>}
+        </div>
+      )}
+      {onInbox && <button type="button" onClick={onInbox}>Bildirimler{news && <i>{news}</i>}</button>}
+      {!onInbox && inboxLink && <Link to="/bildirimler">Bildirimler{news && <i>{news}</i>}</Link>}
+      {me.modules.includes('personel') && <Link to="/mesaim">Mesaim ve izinlerim</Link>}
+      <Link to="/hesap?s=sifre">Şifre değiştir</Link>
+      {isOffice(me) && <Link to="/ayarlar">Ayarlar</Link>}
+      <div className="acct-theme" role="group" aria-label="Görünüm"><span>Görünüm</span>
+        {([['light', 'Açık'], ['dark', 'Koyu'], ['system', 'Cihaz']] as [Theme, string][]).map(([v, l]) => <button key={v} type="button" aria-pressed={theme === v} onClick={() => { setTheme(v); setShown(v); }}>{l}</button>)}
+      </div>
+      <button type="button" className="acct-out" onClick={logout}>Çıkış yap</button>
+    </div>
+  );
+}
+
+export function Account({ me }: { me: Me }) {
+  const [sub, open] = useSub();
+  const send = useSend('Şifre değiştirildi');
   if (sub === 'sifre')
     return <FormPage title="Şifre değiştir" busy={send.isPending} onClose={() => open(null)}
       fields={[{ name: 'current', label: 'Mevcut şifre', type: 'password', required: true }, { name: 'next', label: 'Yeni şifre', type: 'password', required: true, hint: 'En az 8 karakter.' }]}
       onSubmit={(v) => send.mutate({ path: '/auth/password', body: v }, { onSuccess: () => open(null) })} />;
   return (
     <Page title="Hesabım" narrow>
-      <Card>
-        <Row title={me.fullName} sub={`${me.username}, ${T[me.role]}`} />
-        <Row onClick={() => open('sifre')} title="Şifre değiştir" right="›" />
-        {me.role !== 'TECHNICIAN' && <Row to="/ayarlar" title="Ayarlar" right="›" />}
-        <Row onClick={logout} title="Çıkış yap" right="›" />
-      </Card>
+      <Card><AccountRows me={me} inboxLink /></Card>
     </Page>
   );
 }
