@@ -69,6 +69,7 @@ public class ChequeController {
         cheques.save(c);
         ledger.credit(c.getCustomer(), LedgerEntry.Type.CHEQUE, c.getReceivedOn(), c.getAmount(), c.getSerialNo(), doc, c.getLinkKind(), c.getLinkId());
         String got = (c.getKind() == Cheque.Kind.CHEQUE ? "Çek alındı: " : "Senet alındı: ") + c.getSerialNo() + ", " + c.getAmount().toPlainString() + " ₺";
+        activity.flow("CHEQUE", c.getId(), got + (doc == null ? "" : ", " + doc + " için"));
         activity.log("CUSTOMER", c.getCustomer().getId(), got);
         if (c.getLinkKind() != null && !c.getLinkKind().equals("TICKET")) activity.log(c.getLinkKind(), c.getLinkId(), got);
         return ChequeDto.of(c);
@@ -85,6 +86,14 @@ public class ChequeController {
             c.setEndorsedTo(in.endorsedTo().trim());
         }
         c.setStatus(in.status());
+        activity.flow("CHEQUE", c.getId(), switch (in.status()) {
+            case PORTFOLIO -> "Portföye geri alındı";
+            case DEPOSITED -> "Bankaya verildi";
+            case ENDORSED -> "Ciro edildi: " + c.getEndorsedTo();
+            case COLLECTED -> "Tahsil edildi";
+            case BOUNCED -> "Karşılıksız çıktı, borç geri yazıldı";
+            case RETURNED -> "Müşteriye iade edildi";
+        });
         LocalDate today = LocalDate.now();
         // Tahsil edilen çek bankaya para olarak girer; tahsil geri alınırsa çıkar
         if (in.status() == Cheque.Status.COLLECTED || from == Cheque.Status.COLLECTED)

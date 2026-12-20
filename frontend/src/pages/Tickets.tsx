@@ -1,4 +1,3 @@
-import { Comments, Files } from './Collab';
 import { FilterBox, groupBy } from '../filter';
 import { ExtraCard, useExtraList } from './Extra';
 import { isClosed, usePlace, waitingDays, whereIs, WorkshopBadges, WorkshopCard, workshopPage } from './Workshop';
@@ -7,25 +6,31 @@ import { useDrag } from '../drag';
 import { Avatar } from '../inline';
 import { Dropdown, PickButton } from '../select';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { type DeviceOption, type Me, type Option, type ProductOption, type Settings, type TicketDetail, type TicketRow, type TicketStatus, useDefs, useGet, useSend } from '../api';
-import { day, duration, fold, L, money, moment, num, T, today } from '../format';
-import { Badge, Card, type Column, ConfirmButton, FormPage, Loaded, Page, Picker, Row, Search, Table, Tabs, usePeriod, useSub } from '../ui';
+import { api, type DeviceOption, type Me, type Option, type ProductOption, type Settings, type TicketDetail, type TicketRow, useDefs, useGet, useSend } from '../api';
+import { toast } from '../toast';
+import { day, duration, fold, L, money, num, T, today } from '../format';
+import { Card, type Column, ConfirmButton, FormPage, Loaded, Page, Picker, Row, Search, Table, Tabs, usePeriod, useSub } from '../ui';
 import { TicketKnowledge } from './Knowledge';
+import { RecordSide } from './Collab';
+import { CATEGORY, StateBadge, useTicketStates } from './ticketStates';
 
 export const isOpen = (t: TicketRow) => t.status !== 'COMPLETED' && t.status !== 'CANCELLED';
 export const TicketItem = ({ t }: { t: TicketRow }) => (
   <Row to={`/servis/${t.id}`} title={t.customerTitle} sub={<><span className="clamp">{t.complaint}</span>{[t.deviceLabel ?? t.itemName, t.technicianName ?? 'Atanmamış'].filter(Boolean).join(', ')}</>}
-    right={<><Badge map="ticketStatus" value={t.status} />{t.priority === 'URGENT' && <span className="badge red">Acil</span>}</>} />
+    right={<><StateBadge t={t} />{t.priority === 'URGENT' && <span className="badge red">Acil</span>}</>} />
 );
 const date = (iso: string) => day(new Date(iso).toLocaleDateString('sv-SE'));
 
-type Filter = 'ACTIVE' | 'MINE' | 'URGENT' | 'UNASSIGNED' | 'WAITING_PART' | 'WORKSHOP' | 'QUOTE' | 'READY' | 'TO_INVOICE' | 'ALL';
+/** Hazır süzgeçler: işin durumundan ve cihazın yerinden bağımsız, sık bakılan listeler. Durum ve yer süzgeçleri ayrıdır ve tanımlardan kendiliğinden oluşur. */
+type Filter = 'ACTIVE' | 'MINE' | 'URGENT' | 'UNASSIGNED' | 'QUOTE' | 'TO_INVOICE' | 'ALL';
 const FILTERS: [Filter, string, (t: TicketRow, me: Me) => boolean][] = [
-  ['ACTIVE', 'Açık', isOpen], ['MINE', 'Benim', (t, me) => isOpen(t) && t.technicianId === me.id], ['URGENT', 'Acil', (t) => isOpen(t) && t.priority === 'URGENT'],
-  ['UNASSIGNED', 'Atanmamış', (t) => isOpen(t) && !t.technicianId], ['WAITING_PART', 'Parça bekliyor', (t) => t.status === 'WAITING_PART'],
-  ['WORKSHOP', 'Atölyede', (t) => isOpen(t) && (t.custody === 'WORKSHOP' || t.custody === 'EXTERNAL')], ['QUOTE', 'Teklif onayı bekliyor', (t) => isOpen(t) && t.quoteStatus === 'WAITING'], ['READY', 'Teslime hazır', (t) => isClosed(t) && t.custody === 'WORKSHOP'],
+  ['ACTIVE', 'Açık kayıtlar', isOpen], ['MINE', 'Benim', (t, me) => isOpen(t) && t.technicianId === me.id], ['URGENT', 'Acil', (t) => isOpen(t) && t.priority === 'URGENT'],
+  ['UNASSIGNED', 'Atanmamış', (t) => isOpen(t) && !t.technicianId], ['QUOTE', 'Teklif onayı bekliyor', (t) => isOpen(t) && t.quoteStatus === 'WAITING'],
   ['TO_INVOICE', 'Fatura bekliyor', (t) => t.toInvoice], ['ALL', 'Tümü', () => true],
 ];
+/** Cihazın yeri. Yeni bir yer eklenirse (Ticket.Custody) buraya da eklenir; süzgeç, gruplama ve sayılar bu listeden çıkar. */
+export const WHERE: [TicketRow['custody'], string][] = [['CUSTOMER', 'Müşteride'], ['WORKSHOP', 'Atölyede'], ['EXTERNAL', 'Dış serviste'], ['DELIVERED', 'Teslim edildi']];
+const whereName = (t: TicketRow) => WHERE.find(([k]) => k === t.custody)?.[1] ?? '';
 
 export function Tickets({ me }: { me: Me }) {
   const [params, setParams] = useSearchParams();
@@ -46,14 +51,22 @@ export function Tickets({ me }: { me: Me }) {
   const extra = useExtraList('TICKET', me.role === 'ADMIN' || me.role === 'OFFICE');
   const faults = useDefs('FAULT_GROUP');
   const [fault, setFault] = useState('');
-  const rows = base.filter((t) => (filters.find(([k]) => k === current) ?? filters[0])[2](t, me) && extra.test(t.id) && (!fault || String(t.faultGroupId ?? 0) === fault));
+  const states = useTicketStates();
+  const [state, setState] = useState('');
+  const [where, setWhere] = useState('');
+  // Durum ya da yer seçilince "Açık kayıtlar" süzgeci kapanmış kayıtları saklamasın
+  const widen = (apply: (v: string) => void) => (v: string) => { apply(v); if (v && current === 'ACTIVE') set('f', 'ALL'); };
+  const more = (t: TicketRow) => (!state || String(t.stateId ?? 0) === state) && (!where || t.custody === where);
+  const rows = base.filter((t) => (filters.find(([k]) => k === current) ?? filters[0])[2](t, me) && extra.test(t.id) && (!fault || String(t.faultGroupId ?? 0) === fault) && more(t));
   const techs = [...new Map((list.data ?? []).filter((t) => t.technicianId).map((t) => [t.technicianId, t.technicianName])).entries()];
   return (
     <Page title="Servis kayıtları" views={{ value: board ? 'pano' : 'liste', onChange: (v: string) => set('g', v), options: [['liste', 'Liste'], ['pano', 'Pano']] }} action={<Link className="btn primary small" to="/servis/yeni">Yeni kayıt</Link>}>
-      <FilterBox q={q} onQ={setQ} placeholder="Müşteri, cihaz, seri no, arıza ara" groups={[!board && { label: 'Durum', value: current, onChange: (v: string) => set('f', v), base: 'ALL', options: filters.map(([k, l, f]): [string, string, number?] => [k, l, k === 'ALL' ? undefined : base.filter((t) => f(t, me)).length]) },
+      <FilterBox q={q} onQ={setQ} placeholder="Müşteri, cihaz, seri no, arıza ara" groups={[!board && { label: 'Hazır süzgeç', value: current, onChange: (v: string) => set('f', v), base: 'ALL', options: filters.map(([k, l, f]): [string, string, number?] => [k, l, k === 'ALL' ? undefined : base.filter((t) => f(t, me)).length]) },
+        !board && { label: 'Durum', value: state, onChange: widen(setState), options: [['', 'Tüm durumlar'], ...states.states.filter((x) => x.active || base.some((t) => t.stateId === x.id)).map((x): [string, string, number?] => [String(x.id), x.name, base.filter((t) => t.stateId === x.id).length])] },
+        { label: 'Cihaz nerede', value: where, onChange: widen(setWhere), options: [['', 'Her yerde'], ...WHERE.map(([k, l]): [string, string, number?] => [k, l, base.filter((t) => t.custody === k).length])] },
         me.role !== 'TECHNICIAN' && { label: 'Teknisyen', value: tech, onChange: setTech, options: [['', 'Tüm teknisyenler'], ...techs.map(([id, n]): [string, string] => [String(id), n!]), ['0', 'Atanmamış']] },
-        { label: 'Tür', value: type, onChange: setType, options: [['', 'Tüm türler'], ...types.all.map((d): [string, string] => [String(d.id), d.name])] }, { label: 'Arıza grubu', value: fault, onChange: setFault, options: [['', 'Tüm arızalar'], ...faults.all.map((d): [string, string] => [String(d.id), d.name]), ['0', 'Grubu seçilmemiş']] }, period, ...extra.groups, !board && groupBy(by, setBy, [['tech', 'Teknisyene göre'], ['customer', 'Müşteriye göre'], ['fault', 'Arıza grubuna göre'], ...extra.groupOptions])]}>{periodExtra}</FilterBox>
-      <Loaded q={list}>{() => (board ? <Board rows={base} /> : <TicketTable rows={rows} csv="servis-kayitlari" group={!by ? undefined : (t) => extra.groupOf(by, t.id) ?? (by === 'tech' ? t.technicianName ?? 'Atanmamış' : by === 'fault' ? (t.faultGroupId ? faults.name(t.faultGroupId) : 'Grubu seçilmemiş') : t.customerTitle)} />)}</Loaded>
+        { label: 'Tür', value: type, onChange: setType, options: [['', 'Tüm türler'], ...types.all.map((d): [string, string] => [String(d.id), d.name])] }, { label: 'Arıza grubu', value: fault, onChange: setFault, options: [['', 'Tüm arızalar'], ...faults.all.map((d): [string, string] => [String(d.id), d.name]), ['0', 'Grubu seçilmemiş']] }, period, ...extra.groups, !board && groupBy(by, setBy, [['state', 'Duruma göre'], ['where', 'Cihazın yerine göre'], ['tech', 'Teknisyene göre'], ['customer', 'Müşteriye göre'], ['fault', 'Arıza grubuna göre'], ...extra.groupOptions])]}>{periodExtra}</FilterBox>
+      <Loaded q={list}>{() => (board ? <Board rows={base.filter((t) => !where || t.custody === where)} /> : <TicketTable rows={rows} csv="servis-kayitlari" group={!by ? undefined : (t) => extra.groupOf(by, t.id) ?? (by === 'state' ? states.name(t) : by === 'where' ? whereName(t) : by === 'tech' ? t.technicianName ?? 'Atanmamış' : by === 'fault' ? (t.faultGroupId ? faults.name(t.faultGroupId) : 'Grubu seçilmemiş') : t.customerTitle)} />)}</Loaded>
     </Page>
   );
 }
@@ -107,30 +120,33 @@ export function TicketTable({ rows, csv, hideCustomer, group }: { rows: TicketRo
     { head: 'Tür', cell: (t) => types.name(t.typeId), text: (t) => types.name(t.typeId), sort: (t) => types.name(t.typeId) },
     { head: 'Teknisyen', cell: (t) => t.technicianName ?? <span className="neg">Atanmamış</span>, text: (t) => t.technicianName ?? '', sort: (t) => t.technicianName ?? '' },
     { head: 'Açılış', cell: (t) => date(t.openedAt), text: (t) => date(t.openedAt), sort: (t) => t.openedAt },
-    { head: 'Durum', cell: (t) => <><Badge map="ticketStatus" value={t.status} /> {t.priority === 'URGENT' && <span className="badge red">Acil</span>} <WorkshopBadges t={t} /></>, text: (t) => [L.ticketStatus[t.status][0], whereIs(t)?.[0]].filter(Boolean).join(', '), sort: (t) => t.status },
+    { head: 'Durum', cell: (t) => <><StateBadge t={t} /> {t.priority === 'URGENT' && <span className="badge red">Acil</span>} <WorkshopBadges t={t} /></>, text: (t) => [L.ticketStatus[t.status][0], whereIs(t)?.[0]].filter(Boolean).join(', '), sort: (t) => t.status },
   ];
   return <Table rows={rows} columns={columns} rowKey={(t) => t.id} to={(t) => `/servis/${t.id}`} csv={csv} group={group} empty="Bu listede servis kaydı yok."
-    phone={(t) => ({ title: hideCustomer ? t.no : t.customerTitle, sub: <><span className="clamp">{t.complaint}</span>{[t.deviceLabel ?? t.itemName, t.technicianName ?? 'Atanmamış'].filter(Boolean).join(', ')}</>, right: <><Badge map="ticketStatus" value={t.status} />{t.priority === 'URGENT' && <span className="badge red">Acil</span>}<WorkshopBadges t={t} /></> })} />;
+    phone={(t) => ({ title: hideCustomer ? t.no : t.customerTitle, sub: <><span className="clamp">{t.complaint}</span>{[t.deviceLabel ?? t.itemName, t.technicianName ?? 'Atanmamış'].filter(Boolean).join(', ')}</>, right: <><StateBadge t={t} />{t.priority === 'URGENT' && <span className="badge red">Acil</span>}<WorkshopBadges t={t} /></> })} />;
 }
 
 /** Kartı sürükleyip durum değiştirme. Tamamlama, yapılan iş yazılacağı için kaydın içinden yapılır. */
 function Board({ rows }: { rows: TicketRow[] }) {
   const send = useSend('Durum değişti');
   const navigate = useNavigate();
-  const lanes: [TicketStatus, string][] = [['OPEN', 'blue'], ['IN_PROGRESS', 'amber'], ['WAITING_PART', 'red'], ['COMPLETED', 'green']];
-  const drag = useDrag<TicketStatus>((id, status) => {
+  // Sütunlar Ayarlar'da tanımlı durumlardan oluşur; yeni durum eklenince pano kendiliğinden genişler
+  const states = useTicketStates();
+  const lanes: [number, string][] = states.states.filter((x) => x.active && x.category !== 'CANCELLED').map((x) => [x.id, CATEGORY[x.category][1]]);
+  const drag = useDrag<number>((id, sid) => {
     const t = rows.find((x) => x.id === id);
-    if (!t || t.status === status) return;
-    if (status === 'COMPLETED') navigate(`/servis/${t.id}?s=tamamla`);
-    else send.mutate({ path: `/tickets/${t.id}/status`, method: 'PUT', body: { status } });
+    const to = states.states.find((x) => x.id === sid);
+    if (!t || !to || t.stateId === sid) return;
+    if (to.category === 'COMPLETED') navigate(`/servis/${t.id}?s=tamamla:${sid}`);
+    else send.mutate({ path: `/tickets/${t.id}/state`, method: 'PUT', body: { stateId: sid } });
   });
   return (
     <div className="board">
       {lanes.map(([s, tone]) => {
-        const items = rows.filter((t) => t.status === s).slice(0, 40);
+        const items = rows.filter((t) => t.stateId === s).slice(0, 40);
         return (
           <section key={s} className={drag.active === s ? `lane ${tone} over` : `lane ${tone}`} {...drag.lane(s, false)}>
-            <h2>{L.ticketStatus[s][0]}<span>{rows.filter((t) => t.status === s).length}</span></h2>
+            <h2>{states.states.find((x) => x.id === s)?.name}<span>{rows.filter((t) => t.stateId === s).length}</span></h2>
             {items.map((t) => <Fragment key={t.id}>{drag.line(s, t.id)}
               <Link to={`/servis/${t.id}`} className="ticket" {...drag.card(t.id)}>
                 <b>{t.customerTitle}</b><span className="clamp">{t.complaint}</span><span className="flags">{t.priority === 'URGENT' && <span className="badge red">Acil</span>}<WorkshopBadges t={t} /></span><span className="ticket-foot"><small>{t.no}, {date(t.openedAt)}</small><Avatar name={t.technicianName} /></span>
@@ -155,6 +171,10 @@ export function NewTicket({ me }: { me: Me }) {
   const maintenance = params.get('bakim') === '1';
   const [customerId, setCustomer] = useState(idParam('musteri'));
   const [deviceId, setDevice] = useState(idParam('cihaz'));
+  // Aynı ziyarette bakılacak diğer cihazlar: her biri için ayrı kayıt açılır ve birbirine bağlanır
+  const [also, setAlso] = useState<number[]>([]);
+  const [busy, setBusy] = useState(false);
+  const visit = idParam('ziyaret');
   const [chosen, setType] = useState<number | null>(null);
   const [urgent, setUrgent] = useState(false);
   const [complaint, setComplaint] = useState(maintenance ? 'Periyodik bakım' : '');
@@ -162,8 +182,12 @@ export function NewTicket({ me }: { me: Me }) {
   const where = usePlace(params.get('yer') === 'atolye' ? 'CARRY_IN' : 'ON_SITE');
   const typeId = chosen ?? (types.active.find((d) => d.behavior === (maintenance ? 'MAINTENANCE' : 'REPAIR')) ?? types.active[0])?.id;
   const owned = (devices.data ?? []).filter((d) => !customerId || d.customerId === customerId);
-  const save = () => send.mutate({ path: '/tickets', body: { customerId, deviceId, typeId, priority: urgent ? 'URGENT' : 'NORMAL', complaint, technicianId: tech ? Number(tech) : null, workshop: where.body(!!deviceId) } },
-    { onSuccess: (t) => navigate(`/servis/${t.id}`, { replace: true }) });
+  const body = (device: number | null, withTicketId: number | null) => ({ customerId, deviceId: device, typeId, priority: urgent ? 'URGENT' : 'NORMAL', complaint, technicianId: tech ? Number(tech) : null, workshop: where.body(!!device), withTicketId });
+  const save = () => send.mutate({ path: '/tickets', body: body(deviceId, visit) }, { onSuccess: async (t) => {
+    setBusy(true);
+    try { for (const d of also) await api('/tickets', 'POST', body(d, t.id)); } catch (e) { toast(`Diğer cihazların kaydı açılamadı: ${(e as Error).message}`, true); }
+    navigate(`/servis/${t.id}`, { replace: true });
+  } });
   return (
     <Page title="Yeni servis kaydı" back="/servis" narrow>
       <div className="card form">
@@ -171,12 +195,14 @@ export function NewTicket({ me }: { me: Me }) {
         <div className="cell"><Picker label="Müşteri" required options={customers.data ?? []} value={customerId} onChange={(v) => { setCustomer(v); if (devices.data?.find((d) => d.id === deviceId)?.customerId !== v) setDevice(null); }} /></div>
         {/* Seri numarasından aramak müşteriyi de seçer */}
         {(owned.length > 0 || deviceId) && <div className="cell"><Picker label={customerId ? 'Cihaz' : 'ya da cihaz / seri no'} options={owned} value={deviceId} onChange={(v) => { setDevice(v); const d = devices.data?.find((x) => x.id === v); if (d) setCustomer(d.customerId); }} /></div>}
+        {deviceId && owned.length > 1 && <div className="cell field"><span className="label">Aynı ziyarette başka cihaza da bakılacak mı?</span><div className="chips">{owned.filter((d) => d.id !== deviceId).map((d) => <button key={d.id} type="button" aria-pressed={also.includes(d.id)} className={also.includes(d.id) ? 'chip on' : 'chip'} onClick={() => setAlso(also.includes(d.id) ? also.filter((x) => x !== d.id) : [...also, d.id])}>{d.label}</button>)}</div>
+          <small>{also.length ? `${also.length + 1} cihaz için ayrı kayıt açılır ve birbirine bağlanır; garanti, sözleşme ve sayaç her cihazda ayrı tutulur.` : 'Seçerseniz her cihaz için ayrı kayıt açılır ve aynı ziyarete bağlanır.'}</small></div>}
         {where.ui(!!deviceId)}
         <div className="cell field"><label htmlFor="complaint">Arıza veya yapılacak iş *</label><textarea id="complaint" rows={4} value={complaint} onChange={(e) => setComplaint(e.target.value)} /></div>
         {me.role !== 'TECHNICIAN' && <div className="cell field"><label htmlFor="tech">Teknisyen</label><Dropdown id="tech" label="Teknisyen" value={tech} onChange={(v) => setTech(String(v))} options={[{ id: '', label: 'Sonra atanacak' }, ...(techs.data ?? []).map((t) => ({ id: String(t.id), label: t.label }))]} /></div>}
         <label className="check cell"><input type="checkbox" checked={urgent} onChange={(e) => setUrgent(e.target.checked)} /><span>Acil</span></label>
       </div>
-      <div className="dock"><button className="btn primary" disabled={!customerId || !typeId || !complaint.trim() || !where.ok(!!deviceId) || send.isPending} onClick={save}>{send.isPending ? 'Açılıyor…' : 'Kaydı aç'}</button></div>
+      <div className="dock"><button className="btn primary" disabled={!customerId || !typeId || !complaint.trim() || !where.ok(!!deviceId) || send.isPending || busy} onClick={save}>{send.isPending || busy ? 'Açılıyor…' : also.length ? `${also.length + 1} kaydı aç` : 'Kaydı aç'}</button></div>
     </Page>
   );
 }
@@ -195,11 +221,13 @@ function Detail({ d, me }: { d: TicketDetail; me: Me }) {
   const closed = !isOpen(t);
   const navigate = useNavigate();
   const types = useDefs('TICKET_TYPE');
+  const states = useTicketStates();
+  const siblings = useGet<TicketRow[]>(`/tickets/${t.id}/siblings`);
+  const meter = useGet<{ readOn: string | null; bw: number; color: number; createdBy: string; ours: boolean } | null>(`/tickets/${t.id}/meter`, !!t.deviceId);
   const [sub, open] = useSub();
   const send = useSend<{ invoiceId: number }>('Kaydedildi');
   const products = useGet<ProductOption[]>('/lookup/products', sub === 'parca');
   const settings = useGet<Settings>('/settings', office);
-  const names = useGet<{ id: number; username: string; label: string }[]>('/lookup/mentions');
   const techs = useGet<Option[]>('/lookup/technicians', office);
   const run = (path: string, method: string, body: unknown = {}, close = false) => send.mutate({ path: base + path, method, body }, { onSuccess: () => close && open(null) });
   const setStatus = (status: string, resolution?: string, close = false) => run('/status', 'PUT', { status, resolution }, close);
@@ -214,61 +242,75 @@ function Detail({ d, me }: { d: TicketDetail; me: Me }) {
       ...(office ? [{ name: 'unitPrice', label: 'Birim fiyat (KDV hariç)', type: 'number' as const, hint: 'Boş bırakılırsa ürünün satış fiyatı kullanılır.' }] : [])]} />;
   if (sub === 'sayac') return <FormPage {...form} title="Sayaç oku" initial={{ color: 0 }} onSubmit={(v) => run('/meter', 'POST', { bw: v.bw, color: v.color ?? 0 }, true)}
     fields={[{ name: 'bw', label: 'Siyah/beyaz sayaç', type: 'int', required: true }, ...(d.deviceColor ? [{ name: 'color', label: 'Renkli sayaç', type: 'int' as const, required: true }] : [])]} />;
-  if (sub === 'tamamla' && !closed) return <FormPage {...form} title="Kaydı tamamla" initial={{ resolution: d.resolution }} submit="Tamamla" onSubmit={(v) => setStatus('COMPLETED', v.resolution, true)} fields={[{ name: 'resolution', label: 'Ne yapıldı?', type: 'area', required: true }]} />;
-  if (sub === 'ucret') return <FormPage {...form} title="Ücretlendirme" initial={d} onSubmit={(v) => run('/billing', 'PUT', v, true)}
-    fields={[{ name: 'laborCovered', label: 'İşçilik ücretsiz', type: 'check', hint: 'Garanti veya sözleşme kapsamında' }, { name: 'partsCovered', label: 'Parçalar ücretsiz', type: 'check', hint: 'Garanti veya sözleşme kapsamında' }, { name: 'laborRate', label: 'Saat ücreti (KDV hariç)', type: 'number', required: true }]} />;
+  if (sub?.startsWith('tamamla') && !closed) return <FormPage {...form} title="Kaydı tamamla" initial={{ resolution: d.resolution }} submit="Tamamla" onSubmit={(v) => (sub.includes(':') ? run('/state', 'PUT', { stateId: Number(sub.split(':')[1]), resolution: v.resolution }, true) : setStatus('COMPLETED', v.resolution, true))} fields={[{ name: 'resolution', label: 'Ne yapıldı?', type: 'area', required: true }]} />;
+  if (sub === 'ucret') return <FormPage {...form} title="Ücretlendirme" initial={{ ...d, laborFee: t.laborFee, mode: t.laborFee != null || !d.work.length ? 'fee' : 'rate' }}
+    onSubmit={(v) => run('/billing', 'PUT', { laborCovered: !!v.laborCovered, partsCovered: !!v.partsCovered, laborRate: v.laborRate ?? d.laborRate, laborFee: v.mode === 'fee' && !v.laborCovered ? v.laborFee ?? 0 : null }, true)}
+    fields={[{ name: 'laborCovered', label: 'İşçilik ücretsiz', type: 'check', hint: 'Garanti veya sözleşme kapsamında' },
+      { name: 'mode', label: 'İşçilik nasıl ücretlensin?', type: 'select', show: (v) => !v.laborCovered, options: [{ value: 'fee', label: 'Toplam işçilik ücretini yazacağım' }, { value: 'rate', label: 'Saat ücreti × çalışılan süre' }] },
+      { name: 'laborFee', label: 'İşçilik ücreti (₺, KDV hariç)', type: 'number', required: true, show: (v) => !v.laborCovered && v.mode === 'fee', hint: d.totalMinutes ? `Girilen süre ${duration(d.totalMinutes)}; saatlik karşılığı kendiliğinden hesaplanır.` : 'Süre girerseniz saatlik karşılığı kendiliğinden hesaplanır.' },
+      { name: 'laborRate', label: 'Saat ücreti (₺, KDV hariç)', type: 'number', required: true, show: (v) => !v.laborCovered && v.mode === 'rate', hint: d.totalMinutes ? `Girilen süre ${duration(d.totalMinutes)}.` : 'Tutar, girilen süreyle çarpılarak bulunur.' },
+      { name: 'partsCovered', label: 'Parçalar ücretsiz', type: 'check', hint: 'Garanti veya sözleşme kapsamında' }]} />;
+
+  const cancelled = t.status === 'CANCELLED';
+  // Cihaz atölyeye girdiyse (ya da girecekse) akışta atölye ve teslim adımları da vardır
+  const workshopJob = t.place !== 'ON_SITE' || t.custody !== 'CUSTOMER';
+  const canInvoice = satis && office && t.status === 'COMPLETED' && !t.invoiced && d.billableNet > 0;
+  const invoice = () => send.mutate({ path: `${base}/invoice` }, { onSuccess: (r) => navigate(`/faturalar/${r.invoiceId}`) });
+  const next = states.next(t).filter((x) => x.category !== 'CANCELLED');
+  const quote = { NONE: 'Verilmedi', WAITING: 'cevap bekleniyor', APPROVED: 'onaylandı', REJECTED: 'kabul edilmedi' }[t.quoteStatus];
+  const device = t.deviceLabel ?? t.itemName;
 
   return (
-    <Page title={t.customerTitle} sub={<>{t.no}, {types.name(t.typeId)}</>} back="/servis" action={<>{t.custody === 'CUSTOMER' && <Link className="btn small" to={`/servis/${t.id}/fis`}>Servis formu</Link>}{t.priority === 'URGENT' && <span className="badge red">Acil</span>}<span className={`badge ${t.coverage === 'NONE' ? 'gray' : 'green'}`}>{T[t.coverage]}</span><Badge map="ticketStatus" value={t.status} /></>}>
+    <Page title={t.customerTitle} sub={<>{t.no}, {types.name(t.typeId)}</>} back="/servis" action={<>
+      {t.priority === 'URGENT' && <span className="badge red">Acil</span>}<span className={`badge ${t.coverage === 'NONE' ? 'gray' : 'green'}`}>{T[t.coverage]}</span>{cancelled && <StateBadge t={t} />}
+      {t.custody === 'CUSTOMER' && <Link className="btn small" to={`/servis/${t.id}/fis`}>Servis formu</Link>}
+      {/* Durum, Jira'daki gibi başlıktaki kutudan seçilir; kutuda yalnızca Ayarlar'da tanımlı geçişler çıkar */}
+      {!cancelled && <PickButton title="Durum" className={`btn small status ${states.tone(t)}`} disabled={send.isPending || !next.length} value={[t.stateId ?? '']} options={[{ id: t.stateId ?? '', label: states.name(t) }, ...next.map((x) => ({ id: x.id, label: x.name, tone: CATEGORY[x.category][1] }))]}
+        onPick={(v) => { const to = next.find((x) => x.id === v); if (to) to.category === 'COMPLETED' ? open(`tamamla:${to.id}`) : run('/state', 'PUT', { stateId: to.id }); }}>{states.name(t)}<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M5 7.5l5 5 5-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></PickButton>}
+      {/* Fatura, kayıt tamamlanınca kesilir; teslimden önce de sonra da olur. Tutar yoksa düğme neden basılamadığını söyler. */}
+      {satis && office && t.status === 'COMPLETED' && !t.invoiced && <button className="btn small primary" disabled={!canInvoice || send.isPending} title={canInvoice ? undefined : 'Faturalanacak tutar yok'} onClick={invoice}>Fatura oluştur</button>}
+      {satis && office && d.invoiceId && <Link className="btn small" to={`/faturalar/${d.invoiceId}`}>Faturayı aç</Link>}
+    </>}>
       <div className="grid main">
         <div className="stack">
-          <Card title="Yapılacak iş"><p>{t.complaint}</p>{d.resolution && <p><b>Yapılan işlem: </b>{d.resolution}</p>}</Card>
-          {!closed && <div className="actions">
-            <button className="btn" onClick={() => open('sure')}>Süre ekle</button>
-            {stok && <button className="btn" onClick={() => open('parca')}>Parça ekle</button>}
-            {t.deviceId && <button className="btn" onClick={() => open('sayac')}>Sayaç oku</button>}
-          </div>}
-          <Card title="Çalışma" sub={d.work.length ? `Toplam ${duration(d.totalMinutes)}` : undefined}>
-            {d.work.length ? d.work.map((w) => <Row key={w.id} title={duration(w.minutes)} sub={[w.userName, day(w.date), w.note].filter(Boolean).join(', ')}
-              right={!closed && (office || w.userId === me.id) && <ConfirmButton className="btn small quiet" label="Sil" question={`${duration(w.minutes)} çalışma silinsin mi?`} confirm="Sil" onConfirm={() => run(`/work/${w.id}`, 'DELETE')} />} />) : <p className="muted">Henüz süre girilmedi.</p>}
-          </Card>
-          <WorkshopCard d={d} me={me} open={open} run={run} notice={settings.data?.uncollectedDays ?? 15} />
-          {stok && <Card title="Parçalar">
-            {d.parts.length ? d.parts.map((p) => <Row key={p.id} title={p.name} sub={`${num(p.qty)} ${p.unit} × ${money(p.unitPrice)}`}
-              right={<>{money(p.net)}{!closed && <ConfirmButton className="btn small quiet" label="Çıkar" question={`${p.name} kayıttan çıkarılıp stoğa geri eklensin mi?`} confirm="Çıkar" onConfirm={() => run(`/parts/${p.id}`, 'DELETE')} />}</>} />) : <p className="muted">Parça kullanılmadı.</p>}
-          </Card>}
-          <Comments entity="TICKET" id={t.id} me={me} names={names.data} />
-        </div>
-        <div className="stack">
-          <Card title="Müşteri">
-            <Row to={office ? `/musteriler/${t.customerId}` : undefined} title={t.customerTitle} sub={d.customerAddress} />
-            {(d.customerPhone || d.customerAddress) && <div className="actions">
-              {d.customerPhone && <a className="btn" href={`tel:${d.customerPhone.replace(/[^\d+]/g, '')}`}>Ara</a>}
-              {d.customerAddress && <a className="btn" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(d.customerAddress)}`}>Yol tarifi</a>}
-            </div>}
-            {t.deviceId && <Row to={office ? `/cihazlar/${t.deviceId}` : undefined} title={t.deviceLabel} sub={d.deviceLocation} />}
-          </Card>
           <Card>
-            <Row title="Teknisyen" sub={t.technicianName ?? 'Henüz atanmadı'} right={!closed && (office ? <PickButton title="Teknisyen" className="btn small" options={[{ id: '', label: 'Atanmamış' }, ...(techs.data ?? [])]} value={[t.technicianId ?? '']} onPick={(v) => run('/technician', 'PUT', { technicianId: v || null })}>{t.technicianId ? 'Değiştir' : 'Ata'}</PickButton> : !t.technicianId && <button className="btn small" onClick={() => run('/technician', 'PUT', { technicianId: me.id })}>Üstüme al</button>)} />
-            <Row title="Müşteriye yansıyacak" sub={`İşçilik ${d.laborCovered ? 'ücretsiz' : `${money(d.laborRate)}/saat`}, parça ${d.partsCovered ? 'ücretsiz' : 'ücretli'}. KDV hariç.`} right={<>{money(d.billableNet)}{office && !t.invoiced && t.status !== 'CANCELLED' && <button className="btn small" onClick={() => open('ucret')}>Düzenle</button>}</>} />
+            <div className="sum">
+              <div className="sum-wide"><small>Yapılacak iş</small><p>{t.complaint}</p>{d.resolution && <p><b>Yapılan işlem: </b>{d.resolution}</p>}</div>
+              <div><small>Müşteri</small>{office ? <Link className="link-text" to={`/musteriler/${t.customerId}`}>{t.customerTitle}</Link> : <b>{t.customerTitle}</b>}{d.customerAddress && <span className="muted">{d.customerAddress}</span>}
+                {(d.customerPhone || d.customerAddress) && <span className="inline">
+                  {d.customerPhone && <a className="btn small" href={`tel:${d.customerPhone.replace(/[^\d+]/g, '')}`}>Ara</a>}
+                  {d.customerAddress && <a className="btn small" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(d.customerAddress)}`}>Yol tarifi</a>}
+                </span>}</div>
+              <div><small>Cihaz</small>{!device ? <b>Kayıtlı değil</b> : office && t.deviceId ? <Link className="link-text" to={`/cihazlar/${t.deviceId}`}>{device}</Link> : <b>{device}</b>}{d.deviceLocation && <span className="muted">{d.deviceLocation}</span>}
+                {meter.data?.ours && <span className="badge blue">Bizim, kirada</span>}
+                {meter.data?.readOn && <span className="muted">Son sayaç: S/B {num(meter.data.bw)}{d.deviceColor ? `, renkli ${num(meter.data.color)}` : ''} ({day(meter.data.readOn!)})</span>}
+                {!closed && <span className="inline">{t.deviceId && <button className="btn small" onClick={() => open('sayac')}>Sayaç oku</button>}{!workshopJob && <button className="btn small" onClick={() => open(device ? 'teslimal' : 'atolye')}>Atölyeye al</button>}{!siblings.data?.length && <Link className="btn small" to={`/servis/yeni?musteri=${t.customerId}&ziyaret=${t.id}`}>Başka cihaz ekle</Link>}</span>}</div>
+              <div><small>Teknisyen</small><b>{t.technicianName ?? 'Henüz atanmadı'}</b>{!closed && (office ? <PickButton title="Teknisyen" className="btn small" options={[{ id: '', label: 'Atanmamış' }, ...(techs.data ?? [])]} value={[t.technicianId ?? '']} onPick={(v) => run('/technician', 'PUT', { technicianId: v || null })}>{t.technicianId ? 'Değiştir' : 'Ata'}</PickButton> : !t.technicianId && <button className="btn small" onClick={() => run('/technician', 'PUT', { technicianId: me.id })}>Üstüme al</button>)}</div>
+              <div><small>Müşteriye yansıyacak</small><b>{money(d.billableNet)}</b><span className="muted">İşçilik {d.laborCovered ? 'ücretsiz' : t.laborFee != null ? `${money(t.laborFee)}${d.totalMinutes ? ` (${duration(d.totalMinutes)}, saati ${money(t.laborFee / (d.totalMinutes / 60))})` : ''}` : `${money(d.laborRate)}/saat${d.totalMinutes ? ` × ${duration(d.totalMinutes)}` : ''}`}, parça {d.partsCovered ? 'ücretsiz' : 'ücretli'}. KDV hariç.</span>
+                {satis && office && t.status === 'COMPLETED' && !t.invoiced && !canInvoice && <span className="neg">Faturalanacak tutar yok: süre ya da parça girilmemiş, ya da iş garanti veya sözleşme kapsamında ücretsiz.</span>}
+                {t.invoiced && <span className="muted">Faturalandı</span>}
+                {office && !t.invoiced && !cancelled && <button className="btn small" onClick={() => open('ucret')}>Düzenle</button>}</div>
+              <div><small>Teklif</small><b>{d.quoteAmount != null ? money(d.quoteAmount) : quote}</b>{d.quoteAmount != null && <span className="muted">{quote}</span>}
+                {office && !closed && <button className="btn small" onClick={() => open('teklif')}>{t.quoteStatus === 'NONE' ? 'Teklif ver' : 'Güncelle'}</button>}</div>
+            </div>
           </Card>
-          <ExtraCard entity="TICKET" id={t.id} />
+          {(siblings.data?.length ?? 0) > 0 && <Card title="Aynı ziyaretteki diğer cihazlar" sub="Her cihazın kendi kaydı vardır" action={!closed && <Link className="btn small" to={`/servis/yeni?musteri=${t.customerId}&ziyaret=${t.id}`}>Cihaz ekle</Link>}>
+            {siblings.data!.map((x) => <Row key={x.id} to={`/servis/${x.id}`} title={x.deviceLabel ?? x.itemName ?? 'Cihaz yazılmamış'} sub={`${x.no}, ${x.complaint}`} right={<StateBadge t={x} />} />)}
+          </Card>}
+          <Card title={stok ? 'Çalışma ve parçalar' : 'Çalışma'} sub={d.work.length ? `Toplam ${duration(d.totalMinutes)}` : undefined} action={!closed && <><button className="btn small" onClick={() => open('sure')}>Süre ekle</button>{stok && <button className="btn small" onClick={() => open('parca')}>Parça ekle</button>}</>}>
+            {d.work.map((w) => <Row key={w.id} title={duration(w.minutes)} sub={[w.userName, day(w.date), w.note].filter(Boolean).join(', ')}
+              right={!closed && (office || w.userId === me.id) && <ConfirmButton className="btn small quiet" label="Sil" question={`${duration(w.minutes)} çalışma silinsin mi?`} confirm="Sil" onConfirm={() => run(`/work/${w.id}`, 'DELETE')} />} />)}
+            {stok && d.parts.map((p) => <Row key={p.id} title={p.name} sub={`${num(p.qty)} ${p.unit} × ${money(p.unitPrice)}`}
+              right={<>{money(p.net)}{!closed && <ConfirmButton className="btn small quiet" label="Çıkar" question={`${p.name} kayıttan çıkarılıp stoğa geri eklensin mi?`} confirm="Çıkar" onConfirm={() => run(`/parts/${p.id}`, 'DELETE')} />}</>} />)}
+            {!d.work.length && !(stok && d.parts.length) && <p className="muted">{stok ? 'Henüz süre ya da parça girilmedi.' : 'Henüz süre girilmedi.'}</p>}
+          </Card>
+          <WorkshopCard d={d} open={open} run={run} notice={settings.data?.uncollectedDays ?? 15} />
           <TicketKnowledge ticketId={t.id} faultGroupId={t.faultGroupId} closed={closed} hasResolution={!!d.resolution} />
-          <Files entity="TICKET" id={t.id} me={me} />
-          <Card title="Geçmiş"><ol className="timeline">{d.events.map((e, i) => <li key={i}>{e.message}<small>{e.by}, {moment(e.at)}</small></li>)}</ol></Card>
-          {!closed && <ConfirmButton className="btn danger" label="Kaydı iptal et" question="Servis kaydı iptal edilecek. İptal edilen kayıt yeniden açılamaz." confirm="İptal et" onConfirm={() => setStatus('CANCELLED')} />}
+          <ExtraCard entity="TICKET" id={t.id} />
+          {!closed && <div className="actions"><ConfirmButton className="btn danger" label="Kaydı iptal et" question="Servis kaydı iptal edilecek. İptal edilen kayıt yeniden açılamaz." confirm="İptal et" onConfirm={() => setStatus('CANCELLED')} /></div>}
         </div>
+        <RecordSide entity="TICKET" id={t.id} />
       </div>
-      {t.status !== 'CANCELLED' && (
-        <div className="dock">
-          {!closed && t.status !== 'IN_PROGRESS' && <button className="btn" disabled={send.isPending} onClick={() => setStatus('IN_PROGRESS')}>{t.status === 'OPEN' ? 'İşe başla' : 'Devam et'}</button>}
-          {t.status === 'IN_PROGRESS' && <button className="btn" disabled={send.isPending} onClick={() => setStatus('WAITING_PART')}>Parça bekliyor</button>}
-          {!closed && <button className="btn primary" onClick={() => open('tamamla')}>Tamamla</button>}
-          {t.status === 'COMPLETED' && !t.invoiced && <ConfirmButton label="Yeniden aç" question="Kayıt yeniden işleme alınsın mı?" confirm="Yeniden aç" onConfirm={() => setStatus('IN_PROGRESS')} />}
-          {satis && t.status === 'COMPLETED' && office && !t.invoiced && d.billableNet > 0 && <button className="btn primary" disabled={send.isPending} onClick={() => send.mutate({ path: `${base}/invoice` }, { onSuccess: (r) => navigate(`/faturalar/${r.invoiceId}`) })}>Fatura oluştur</button>}
-          {satis && office && d.invoiceId && <Link className="btn primary" to={`/faturalar/${d.invoiceId}`}>Faturayı aç</Link>}
-        </div>
-      )}
     </Page>
   );
 }

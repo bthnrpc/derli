@@ -204,13 +204,30 @@ Bu sürümde aşağıdakiler **gerçek ortamda henüz denenmedi**. Firmada ilk h
 | Diğer bilgisayardan bağlanmıyor | 1.5'teki adresi ve güvenlik duvarı iznini kontrol edin |
 | E-posta gitmiyor | Ayarlar → E-posta'da sunucu adresini, kapıyı ve şifreyi kontrol edin; Gmail ve Outlook uygulama şifresi ister |
 
-## Bilgi defteri (arıza çözümleri)
+## Bilgi defteri
 
-Teknik servis menüsünde **Bilgi defteri** vardır. Amaç: bir arıza bir kez çözülünce çözümü yazılı kalsın, aynı arıza yine gelince kim bakarsa baksın bulsun.
+Ana ekranda **Bilgi defteri** uygulaması vardır. Firmanın yazılı bilgisi burada durur: kurulum adımları, "nasıl yapılır" notları, sık sorulanlar, arıza çözümleri. Herkes okuyup yazabilir; silmeyi yalnızca ofis yapar.
 
-1. Servis kaydının sayfasında **Arıza ve çözüm** kutusundan arıza grubunu seçin (Kağıt sıkışması, Baskı kalitesi gibi). Grupları **Ayarlar > Teknik servis > Arıza grupları**ndan kendinize göre değiştirebilirsiniz.
-2. Aynı kutuda, deftere daha önce yazılmış benzer çözümler ve aynı model cihazın eski kayıtlarında yazılan çözümler görünür. İşe yarayanın yanındaki **İşe yaradı** düğmesine basın; çözüm o kayda bağlanır.
-3. Kaydı tamamlarken yapılan işi yazdıysanız kutuda **Çözümü deftere yaz** düğmesi çıkar. Basınca şikâyet ve yapılan iş hazır gelir; düzeltip kaydedin.
-4. **Bilgi defteri** listesinde her çözümün kaç işte kullanıldığı görünür; arıza grubuna ve cihaz modeline göre süzebilir, içinde arama yapabilirsiniz.
+1. **Yeni yazı** düğmesine basın. Başlığı yazın, türü seçin (Kurulum, Nasıl yapılır, Arıza çözümü gibi), etiketleri virgülle ayırarak yazın.
+2. Yazının içinde satır başına `# ` yazarsanız başlık, `## ` yazarsanız alt başlık, `- ` yazarsanız madde olur. Başlıklar yazının yanında "İçindekiler" olarak çıkar.
+3. Liste türe göre gruplanmış açılır. Bir etikete tıklarsanız yalnızca o etiketli yazılar kalır; arama kutusu yazıların içinde de arar.
+4. Yazı türlerini ve her türde sorulacak alanları (örneğin Kurulum için "Cihaz modeli") **Ayarlar > Bilgi defteri**nden kendiniz belirlersiniz. Türün alanları yazıyı kaydettikten sonra yazının sayfasındaki **Ek bilgiler** kutusundan doldurulur.
 
-Teknisyenler de çözüm yazabilir ve düzenleyebilir; silmeyi yalnızca ofis yapar.
+**Arıza çözümleri servis kaydına bağlanır:** servis kaydının sayfasındaki **Arıza ve çözüm** kutusunda arıza grubunu seçin; benzer çözümler altında çıkar, işe yarayanın yanındaki **İşe yaradı** düğmesine basın. Kaydı tamamlarken yapılan işi yazdıysanız **Çözümü deftere yaz** düğmesi şikâyeti ve yapılan işi hazır getirir.
+
+## Kayıt sayfaları nasıl dizilir
+
+İşlem düğmeleri (İşe başla, Tamamla, Kesinleştir, Fatura oluştur) sayfanın üstünde, başlığın yanındadır; iptal ve silme en altta durur. Servis kaydının ve işin durumu başlıktaki renkli kutudan seçilir. Sağdaki **Akış** sekmesi yalnızca durum değişikliklerini, **Geçmiş** sekmesi yapılan her şeyi gösterir.
+
+Bütün kayıt sayfaları (satış, fatura, alış, müşteri, sözleşme, cihaz, servis kaydı, iş, çek ve senet) aynı düzendedir: solda kaydın kendisi, sağda dört sekme (Akış, Geçmiş, Notlar, Bildirimler). **Geçmiş** kimin ne zaman ne yaptığını kendiliğinden yazar. **Notlar**a herkes not düşer; `@` ile birini anarsanız ona bildirim gider. **Bildirimler** o kayıt için gönderilen e-postaları gösterir. Dosya eklenebilen kayıtlarda dosyalar da sağda, sekmelerin altındadır.
+
+## Servis kaydının durumları
+
+Servis kaydının durumu başlıktaki renkli kutudan seçilir. Hazır gelen durumlar: Açık, İşlemde, Parça bekliyor, Müşteri onayı bekliyor, Tamamlandı, İptal edildi.
+
+**Ayarlar > Teknik servis**te iki şey belirlenir:
+
+1. **Durumlar:** kendi durumunuzu ekleyebilirsiniz ("Yerinde işlemde", "Test ediliyor" gibi). Her durumun bir sınıfı vardır (Açık, İşlemde, Beklemede, Tamamlandı, İptal); program fatura ve iptal kurallarını sınıfa göre uygular.
+2. **Geçişler:** tabloda satırdaki durumdan sütundaki duruma geçilebiliyorsa kutu işaretlidir. Kayıttaki durum kutusunda yalnızca işaretli geçişler çıkar.
+
+"İşlemde" cihazın nerede olduğunu söylemez: iş müşterinin yerinde de atölyede de işlemde olabilir. Cihazın yeri (atölyede, dış serviste, teslim edildi) kaydın **Atölye** kutusundaki düğmelerle değişir ve sağdaki **Akış** sekmesinde görünür.

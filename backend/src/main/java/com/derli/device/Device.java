@@ -26,6 +26,11 @@ public class Device extends BaseEntity {
     private Integer maintenanceMonths;
     private LocalDate nextMaintenanceOn;
     private boolean active = true;
+    /** CUSTOMER: müşterinin kendi cihazı. RENTED: bizim, müşteride kirada. RETURNED: kiradan döndü, stoğa alındı. */
+    private String ownership = "CUSTOMER";
+    /** Kiralık cihazın stoktaki ürünü ve stoktan çıktığı maliyet (dönüşte aynı maliyetle girer). */
+    private Long productId;
+    private java.math.BigDecimal rentCost;
 
     public String label() {
         return brand + " " + model + " (" + serialNo + ")";

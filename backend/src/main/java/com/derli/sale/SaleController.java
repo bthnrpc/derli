@@ -32,7 +32,7 @@ public class SaleController {
     public record LineInput(Long productId, @Size(max = 300) String description, @NotNull @Positive @Digits(integer = 12, fraction = 3) BigDecimal qty,
                             @NotNull @PositiveOrZero @Digits(integer = 11, fraction = 4) BigDecimal unitPrice, @Min(0) @Max(100) Integer vatRate) {}
     /** quote: teklif olarak kaydet. moveStock: ürünleri stoktan düş. done: fatura kesilmeyecek, tamamlandı olarak kaydet. Üçü birbirinden bağımsızdır. */
-    public record SaleInput(@NotNull Long customerId, LocalDate date, LocalDate validUntil, @Size(max = 1000) String note, boolean quote, boolean moveStock, Boolean done, @NotEmpty @Size(max = 200) List<@Valid LineInput> lines) {}
+    public record SaleInput(@NotNull Long customerId, LocalDate date, LocalDate validUntil, @Size(max = 1000) String note, boolean quote, boolean moveStock, Boolean done, Long contractId, @NotEmpty @Size(max = 200) List<@Valid LineInput> lines) {}
     public record ConfirmInput(boolean moveStock) {}
 
     @GetMapping
@@ -47,8 +47,11 @@ public class SaleController {
 
     @PostMapping
     SaleService.Detail create(@Valid @RequestBody SaleInput in) {
-        return sales.create(in.customerId(), in.date(), in.validUntil(), in.note(), in.quote(), in.moveStock(), Boolean.TRUE.equals(in.done()),
+        SaleService.Detail d = sales.create(in.customerId(), in.date(), in.validUntil(), in.note(), in.quote(), in.moveStock(), Boolean.TRUE.equals(in.done()),
                 in.lines().stream().map(l -> new SaleService.LineInput(l.productId(), l.description(), l.qty(), l.unitPrice(), l.vatRate())).toList());
+        if (in.contractId() == null) return d;
+        sales.setContract(d.sale().id(), in.contractId());
+        return sales.get(d.sale().id());
     }
 
     @PostMapping("/{id}/confirm")

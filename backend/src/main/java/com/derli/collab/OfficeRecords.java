@@ -12,9 +12,9 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 @Configuration
 @RequiredArgsConstructor
 class OfficeRecords {
-    private static final Map<String, String> TABLE = Map.of("PURCHASE", "purchase", "CUSTOMER", "customer", "PERSON", "person", "SALE", "sale_order", "INVOICE", "invoice");
+    private static final Map<String, String> TABLE = Map.of("PURCHASE", "purchase", "CUSTOMER", "customer", "PERSON", "person", "SALE", "sale_order", "INVOICE", "invoice", "CHEQUE", "cheque");
     /** Bildirimde ve geçmişte görünen ad sütunu ile kaydın sayfası. */
-    private static final Map<String, String[]> SHOWN = Map.of("PURCHASE", new String[] {"no", "/alislar/"}, "CUSTOMER", new String[] {"title", "/musteriler/"}, "SALE", new String[] {"no", "/satislar/"}, "INVOICE", new String[] {"coalesce(no, 'Fatura taslağı')", "/faturalar/"});
+    private static final Map<String, String[]> SHOWN = Map.of("PURCHASE", new String[] {"no", "/alislar/"}, "CUSTOMER", new String[] {"title", "/musteriler/"}, "SALE", new String[] {"no", "/satislar/"}, "INVOICE", new String[] {"coalesce(no, 'Fatura taslağı')", "/faturalar/"}, "CHEQUE", new String[] {"serial_no", "/cekler/"});
     private final JdbcClient jdbc;
     private final ProjectService projects;
 
@@ -41,6 +41,11 @@ class OfficeRecords {
     @Bean
     RecordAccess invoiceRecord() {
         return office("INVOICE");
+    }
+
+    @Bean
+    RecordAccess chequeRecord() {
+        return office("CHEQUE");
     }
 
     private RecordAccess office(String entity) {

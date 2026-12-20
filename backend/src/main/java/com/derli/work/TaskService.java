@@ -216,7 +216,8 @@ public class TaskService {
     private static final Map<String, String> LINK = Map.of("BLOCKS", "Blokluyor", "RELATES", "İlişkili", "DUPLICATES", "Aynısı");
 
     public void log(Long id, String message) {
-        jdbc.sql("insert into task_event (task_id, by_user, message) values (:t, :u, :m)").param("t", id).param("u", currentUser.get().getFullName())
+        // İşin açılması ve durum değişiklikleri Akış sekmesinde de görünür
+        jdbc.sql("insert into task_event (task_id, by_user, message, flow) values (:t, :u, :m, :f)").param("t", id).param("u", currentUser.get().getFullName()).param("f", message.equals("İş açıldı") || message.startsWith("Durum: "))
                 .param("m", message.length() > 500 ? message.substring(0, 497) + "..." : message).update();
     }
 

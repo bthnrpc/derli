@@ -6,6 +6,7 @@ import { Chart, monthLabel, seriesColor } from '../charts';
 import { day, fold, L, money, T, today } from '../format';
 import { Badge, Card, ConfirmButton, Facts, FormPage, Loaded, Page, Stat, Table, useSub } from '../ui';
 import { linkOf, useCustomerDocs } from './customerDocs';
+import { RecordSide } from './Collab';
 
 const ACTION: Record<string, string> = { PORTFOLIO: 'Portföye geri al', DEPOSITED: 'Bankaya ver', ENDORSED: 'Ciro et', COLLECTED: 'Tahsil edildi', BOUNCED: 'Karşılıksız çıktı', RETURNED: 'Müşteriye iade et' };
 const waiting = (c: Cheque) => ['PORTFOLIO', 'DEPOSITED'].includes(c.status);
@@ -53,10 +54,12 @@ export function ChequePage() {
   const move = (status: string, endorsedTo?: string) => send.mutate({ path: `/cheques/${c.id}/status`, method: 'PUT', body: { status, endorsedTo } }, { onSuccess: () => sub && open(null) });
   if (sub === 'ciro') return <FormPage title="Ciro et" sub={`${T[c.kind]} ${c.serialNo}`} submit="Ciro et" busy={send.isPending} onClose={() => open(null)} fields={[{ name: 'endorsedTo', label: 'Kime?', required: true }]} onSubmit={(v) => move('ENDORSED', v.endorsedTo)} />;
   return (
-    <Page title={`${T[c.kind]} ${c.serialNo}`} sub={c.customerTitle} back="/cekler" action={<Badge map="chequeStatus" value={c.status} />} narrow>
+    <Page title={`${T[c.kind]} ${c.serialNo}`} sub={c.customerTitle} back="/cekler" action={<Badge map="chequeStatus" value={c.status} />}>
+      <div className="grid main"><div className="stack">
       <Card><Facts items={[['Tutar', <b key="t">{money(c.amount)}</b>], ['Vade', day(c.dueOn)], ['Müşteri', c.customerTitle], ['Banka', c.bank], ['Keşideci', c.drawer], ['Ciro edilen', c.endorsedTo], ['Alınma', day(c.receivedOn)], ['Not', c.note]]} /></Card>
       {c.next.length > 0 && <Card title="Ne oldu?"><div className="actions">{c.next.map((s) => s === 'ENDORSED' ? <button key={s} className="btn" onClick={() => open('ciro')}>{ACTION[s]}</button>
         : <ConfirmButton key={s} label={ACTION[s]} confirm="Onayla" disabled={send.isPending} onConfirm={() => move(s)} question={s === 'BOUNCED' || (s === 'RETURNED' && c.status !== 'BOUNCED') ? `${money(c.amount)} müşterinin borcuna geri yazılacak.` : `Durum "${L.chequeStatus[s][0]}" olarak değişecek.`} />)}</div></Card>}
+      </div><RecordSide entity="CHEQUE" id={c.id} /></div>
     </Page>
   );
 }

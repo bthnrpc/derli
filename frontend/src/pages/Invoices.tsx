@@ -7,7 +7,7 @@ import { Chart, monthLabel, seriesColor } from '../charts';
 import { day, fold, money, num, T, today } from '../format';
 import { Card, ConfirmButton, Facts, FormPage, Loaded, Page, Row, Stat, Table, usePeriod, useSub } from '../ui';
 import { PrintButton } from '../doc';
-import { RecordPanel } from './Collab';
+import { RecordSide } from './Collab';
 
 /** Ödeme durumu cari bakiyeden hesaplanır: tahsilat en eski faturadan düşülür. */
 const pay = (i: Invoice): [string, string] => {
@@ -67,24 +67,23 @@ export function InvoicePage() {
     onSubmit={(v) => send.mutate({ path: `/invoices/${i.id}/withholding`, method: 'PUT', body: v }, { onSuccess: () => open(null) })} />;
   return (
     <Page title={i.no ?? 'Fatura taslağı'} sub={i.customerTitle} back="/faturalar" action={<><PayBadge i={i} /><PrintButton doc={{ kind: i.status === 'DRAFT' ? 'Fatura taslağı' : 'Fatura', no: i.no ?? 'Taslak', date: i.issueDate, extra: i.dueDate ? [['Vade', day(i.dueDate)]] : [], lines: i.lines, net: i.net, vat: i.vat, total: i.payable,
-      totals: i.withheld ? [['KDV tevkifatı', -i.withheld]] : [], ref: { kind: 'INVOICE', id: i.id }, customer: { title: i.customerTitle, taxNo: i.customerTaxNo, taxOffice: i.customerTaxOffice, address: i.customerAddress } }} />{i.status === 'ISSUED' && i.openAmount > 0 && <Link className="btn small" to={`/musteriler/${i.customerId}?s=tahsilat&belge=INVOICE:${i.id}&tutar=${i.openAmount}`}>Tahsilat gir</Link>}</>}>
+      totals: i.withheld ? [['KDV tevkifatı', -i.withheld]] : [], ref: { kind: 'INVOICE', id: i.id }, customer: { title: i.customerTitle, taxNo: i.customerTaxNo, taxOffice: i.customerTaxOffice, address: i.customerAddress } }} />{i.status === 'ISSUED' && i.openAmount > 0 && <Link className="btn small" to={`/musteriler/${i.customerId}?s=tahsilat&belge=INVOICE:${i.id}&tutar=${i.openAmount}`}>Tahsilat gir</Link>}{i.status === 'DRAFT' && <ConfirmButton className="btn small primary" label="Kesinleştir" confirm="Kesinleştir" disabled={send.isPending} onConfirm={() => act('issue')} question={`${money(i.payable)} tutarında fatura numaralanıp ${i.customerTitle} hesabına borç yazılacak.`} />}</>}>
       <div className="grid main">
+        <div className="stack">
         <Table rows={i.lines.map((l, n) => ({ ...l, n }))} rowKey={(l) => l.n} empty="Kalem yok."
           columns={[{ head: 'Kalem', cell: (l) => l.description }, { head: 'Miktar', num: true, cell: (l) => `${num(l.qty)} ${l.unit}` }, { head: 'Birim fiyat', num: true, cell: (l) => `${num(l.unitPrice)} ₺` }, { head: 'KDV', num: true, cell: (l) => `%${l.vatRate}` }, { head: 'Tutar', num: true, cell: (l) => money(l.net) }]}
           phone={(l) => ({ title: l.description, sub: `${num(l.qty)} ${l.unit} × ${num(l.unitPrice)} ₺, KDV %${l.vatRate}`, right: money(l.net) })} />
-        <div className="stack">
+          <div className="grid two">
           <Card title="Toplam" action={i.status === 'DRAFT' && <button className="btn small quiet" onClick={() => open('tevkifat')}>Tevkifat</button>}>
             <dl className="facts total"><div><dt>Ara toplam</dt><dd>{money(i.net)}</dd></div><div><dt>KDV</dt><dd>{money(i.vat)}</dd></div>{i.withholdingCode && <div><dt>Tevkifat ({i.withholdingCode}, {i.withholdingTenths}/10)</dt><dd>−{money(i.withheld)}</dd></div>}<div><dt>Ödenecek</dt><dd>{money(i.payable)}</dd></div></dl>
           </Card>
           <Card title="Bilgiler"><Row to={`/musteriler/${i.customerId}`} title={i.customerTitle} sub={[i.customerTaxOffice, i.customerTaxNo].filter(Boolean).join(', ') || 'Müşteri kartını aç'} /><Facts items={[['Kaynak', [T[i.source], i.sourceRef].filter(Boolean).join(', ')], ['Tarih', i.issueDate && day(i.issueDate)], ['Vade', i.dueDate && day(i.dueDate)], ['Kalan borç', i.status === 'ISSUED' && money(i.openAmount)]]} /></Card>
+          </div>
           <EInvoiceCard i={i} />
-          <RecordPanel entity="INVOICE" id={i.id} />
+          {i.status !== 'CANCELLED' && <div className="actions"><ConfirmButton className="btn danger" label={i.status === 'DRAFT' ? 'Taslağı iptal et' : 'İptal et'} confirm="İptal et" disabled={send.isPending} onConfirm={() => act('cancel')} question={i.status === 'DRAFT' ? 'Taslak iptal edilecek. Bağlı servis veya sözleşme yeniden faturalanabilir.' : 'Fatura iptal edilecek; hesap ve stok ters kayıtla düzeltilecek.'} /></div>}
         </div>
+        <RecordSide entity="INVOICE" id={i.id} />
       </div>
-      {i.status !== 'CANCELLED' && <div className="dock">
-        <ConfirmButton label={i.status === 'DRAFT' ? 'Taslağı iptal et' : 'İptal et'} confirm="İptal et" disabled={send.isPending} onConfirm={() => act('cancel')} question={i.status === 'DRAFT' ? 'Taslak iptal edilecek. Bağlı servis veya sözleşme yeniden faturalanabilir.' : 'Fatura iptal edilecek; hesap ve stok ters kayıtla düzeltilecek.'} />
-        {i.status === 'DRAFT' ? <ConfirmButton className="btn primary" label="Kesinleştir" confirm="Kesinleştir" disabled={send.isPending} onConfirm={() => act('issue')} question={`${money(i.payable)} tutarında fatura numaralanıp ${i.customerTitle} hesabına borç yazılacak.`} /> : <button className="btn" onClick={() => window.print()}>Yazdır</button>}
-      </div>}
     </Page>
   );
 }

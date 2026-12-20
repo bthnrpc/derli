@@ -575,6 +575,78 @@ class FlowTests {
         assertThat(JsonPath.<java.util.List<Number>>read(ok(send("admin", get("/api/kb"), null)), "$[?(@.id==" + article + ")].uses")).extracting(Number::intValue).containsExactly(2);
         // Başka teknisyenin kaydına çözüm bağlanamaz
         fails(403, send("tuna", post("/api/kb/" + article + "/tickets/" + second), null));
+        // Silmeyi yalnızca ofis yapar; servis kaydının geçmişi ortak geçmiş ucundan okunur
+        fails(403, send("tekin", org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/kb/" + article), null));
+        assertThat(JsonPath.<java.util.List<String>>read(ok(send("tekin", get("/api/activity/TICKET/" + second), null)), "$[*].message")).anyMatch(m -> m.startsWith("Bilgi defterinden çözüm bağlandı"));
+        assertThat(JsonPath.<java.util.List<Object>>read(ok(send("tekin", get("/api/activity/TICKET/" + second + "/sent"), null)), "$")).isEmpty();
+    }
+
+    @Test
+    void servisDurumlariVeGecisleriTanimlanir() throws Exception {
+        long customer = customer("null");
+        long ticket = ticket(customer, device(customer, "null"));
+        String flow = ok(send("tekin", get("/api/tickets/states"), null));
+        java.util.function.Function<String, Long> state = name -> JsonPath.<java.util.List<Number>>read(flow, "$.states[?(@.name=='" + name + "')].id").get(0).longValue();
+        assertThat(JsonPath.<Number>read(ok(send("tekin", get("/api/tickets/" + ticket), null)), "$.ticket.stateId").longValue()).isEqualTo(state.apply("Açık"));
+        // Tanımlı geçiş yapılır, sınıf (status) durumla birlikte değişir ve akışa yazılır
+        ok(send("tekin", put("/api/tickets/" + ticket + "/state"), "{\"stateId\":" + state.apply("Müşteri onayı bekliyor") + "}"));
+        String now = ok(send("tekin", get("/api/tickets/" + ticket), null));
+        assertThat(JsonPath.<String>read(now, "$.ticket.status")).isEqualTo("WAITING_PART");
+        assertThat(JsonPath.<java.util.List<String>>read(ok(send("tekin", get("/api/activity/TICKET/" + ticket), null)), "$[?(@.flow==true)].message")).first().isEqualTo("Müşteri onayı bekliyor");
+        // Tanımlı olmayan geçiş reddedilir (beklemeden açığa dönülmez); tamamlamak için yapılan iş yazılır
+        fails(422, send("tekin", put("/api/tickets/" + ticket + "/state"), "{\"stateId\":" + state.apply("Açık") + "}"));
+        fails(422, send("tekin", put("/api/tickets/" + ticket + "/state"), "{\"stateId\":" + state.apply("Tamamlandı") + "}"));
+        ok(send("tekin", put("/api/tickets/" + ticket + "/state"), "{\"stateId\":" + state.apply("Tamamlandı") + ",\"resolution\":\"Bitti\"}"));
+        // Yönetici yeni durum ekler; teknisyen ekleyemez
+        fails(403, send("tekin", post("/api/tickets/states"), "{\"name\":\"Yerinde işlemde\",\"category\":\"IN_PROGRESS\",\"sort\":25,\"active\":true}"));
+        long added = id(send("admin", post("/api/tickets/states"), "{\"name\":\"Sınama durumu\",\"category\":\"IN_PROGRESS\",\"sort\":25,\"active\":true}"), "$.id");
+        ok(send("admin", org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/tickets/states/" + added), null));
+    }
+
+    @Test
+    void birZiyarettenBirdenFazlaCihaz() throws Exception {
+        long customer = customer("null");
+        long first = ticket(customer, device(customer, "null"));
+        long other = id(send("admin", post("/api/devices"), "{\"customerId\":%d,\"brand\":\"Canon\",\"model\":\"iR 2630\",\"serialNo\":\"SN-IKINCI-%d\",\"color\":false,\"warrantyUntil\":null,\"active\":true}".formatted(customer, customer)), "$.id");
+        long tech = users.findByUsername("tekin").orElseThrow().getId();
+        long second = id(send("admin", post("/api/tickets"), "{\"customerId\":%d,\"deviceId\":%d,\"typeId\":%d,\"priority\":\"NORMAL\",\"complaint\":\"Bakım\",\"technicianId\":%d,\"withTicketId\":%d}"
+                .formatted(customer, other, definition("Arıza"), tech, first)), "$.id");
+        // Her cihazın kendi kaydı vardır, ikisi birbirini gösterir
+        assertThat(JsonPath.<java.util.List<Number>>read(ok(send("tekin", get("/api/tickets/" + first + "/siblings"), null)), "$[*].id")).extracting(Number::longValue).containsExactly(second);
+        assertThat(JsonPath.<java.util.List<Number>>read(ok(send("tekin", get("/api/tickets/" + second + "/siblings"), null)), "$[*].id")).extracting(Number::longValue).containsExactly(first);
+        // Başka müşterinin kaydına bağlanamaz
+        long stranger = customer("null");
+        fails(422, send("admin", post("/api/tickets"), "{\"customerId\":%d,\"typeId\":%d,\"priority\":\"NORMAL\",\"complaint\":\"x\",\"withTicketId\":%d}".formatted(stranger, definition("Arıza"), first)));
+    }
+
+    @Test
+    void iscilikToplamUcretleDeYazilir() throws Exception {
+        long customer = customer("null");
+        long ticket = ticket(customer, device(customer, "null"));
+        ok(send("tekin", post("/api/tickets/" + ticket + "/work"), "{\"minutes\":90,\"date\":\"" + java.time.LocalDate.now() + "\"}"));
+        // Toplam işçilik yazılınca süre x saat ücreti yerine o yansır ve tek kalem faturalanır
+        ok(send("admin", put("/api/tickets/" + ticket + "/billing"), "{\"laborCovered\":false,\"partsCovered\":false,\"laborRate\":750,\"laborFee\":1200}"));
+        assertThat(JsonPath.<Number>read(ok(send("admin", get("/api/tickets/" + ticket), null)), "$.billableNet").doubleValue()).isEqualTo(1200);
+        complete(ticket);
+        long invoice = id(send("admin", post("/api/tickets/" + ticket + "/invoice"), null), "$.invoiceId");
+        assertThat(JsonPath.<Number>read(ok(send("admin", get("/api/invoices/" + invoice), null)), "$.net").doubleValue()).isEqualTo(1200);
+    }
+
+    @Test
+    void stoktakiCihazKirayaVerilirVeGeriDoner() throws Exception {
+        long customer = customer("null");
+        long product = product("40000");
+        ok(send("admin", post("/api/products/" + product + "/receive"), "{\"qty\":2,\"unitCost\":25000}"));
+        // Kiraya verilince stoktan bir adet düşer, cihaz "bizim, kirada" olur
+        String device = ok(send("admin", post("/api/devices"), "{\"customerId\":%d,\"brand\":\"Canon\",\"model\":\"iR 2630\",\"serialNo\":\"SN-KIRA-%d\",\"color\":false,\"active\":true,\"rentProductId\":%d}".formatted(customer, customer, product)));
+        assertThat(JsonPath.<String>read(device, "$.ownership")).isEqualTo("RENTED");
+        assertThat(JsonPath.<Number>read(ok(send("admin", get("/api/products/" + product), null)), "$.stockQty").doubleValue()).isEqualTo(1);
+        long id = JsonPath.<Number>read(device, "$.id").longValue();
+        // Geri dönünce stoğa girer, cihaz kartı pasife alınır; ikinci kez döndürülemez
+        ok(send("admin", post("/api/devices/" + id + "/return-rental"), null));
+        assertThat(JsonPath.<Number>read(ok(send("admin", get("/api/products/" + product), null)), "$.stockQty").doubleValue()).isEqualTo(2);
+        assertThat(JsonPath.<Boolean>read(ok(send("admin", get("/api/devices/" + id), null)), "$.active")).isFalse();
+        fails(422, send("admin", post("/api/devices/" + id + "/return-rental"), null));
     }
 
     private long definition(String name) throws Exception {

@@ -55,7 +55,7 @@ public class InvoiceService {
         }
         inv.recalculate();
         Invoice saved = invoices.saveAndFlush(inv);
-        activity.log("INVOICE", saved.getId(), "Taslak oluşturuldu" + (ref == null ? "" : " (" + ref + ")"));
+        activity.flow("INVOICE", saved.getId(), "Taslak oluşturuldu" + (ref == null ? "" : " (" + ref + ")"));
         return saved;
     }
 
@@ -79,7 +79,7 @@ public class InvoiceService {
             if (l.isMovesStock())
                 l.setUnitCost(stock.issue(l.getProduct().getId(), l.getQty(), StockMove.Type.SALE, inv.getNo()));
         ledger.debit(inv.getCustomer(), LedgerEntry.Type.INVOICE, inv.getIssueDate(), inv.getPayable(), inv.getNo(), null);
-        activity.log("INVOICE", id, "Fatura kesildi: " + inv.getNo());
+        activity.flow("INVOICE", id, "Fatura kesildi: " + inv.getNo());
         return inv;
     }
 
@@ -96,7 +96,7 @@ public class InvoiceService {
             ledger.credit(inv.getCustomer(), LedgerEntry.Type.INVOICE_CANCEL, LocalDate.now(), inv.getPayable(), inv.getNo(), null);
         }
         inv.setStatus(Invoice.Status.CANCELLED);
-        activity.log("INVOICE", id, "İptal edildi");
+        activity.flow("INVOICE", id, "İptal edildi");
         events.publishEvent(new InvoiceCancelled(id));
         return inv;
     }

@@ -21,19 +21,22 @@ public class DeviceController {
     private final CustomerRepository customers;
     private final MeterReadingRepository readings;
     private final MeterService meters;
+    private final com.derli.stock.StockService stock;
+    private final com.derli.settings.Modules modules;
 
     public record DeviceInput(@NotNull Long customerId, @NotBlank @Size(max = 80) String brand,
                               @NotBlank @Size(max = 120) String model, @NotBlank @Size(max = 80) String serialNo,
                               boolean color, @Size(max = 200) String location, LocalDate warrantyUntil,
-                              @Min(1) @Max(60) Integer maintenanceMonths, LocalDate nextMaintenanceOn, boolean active) {}
+                              @Min(1) @Max(60) Integer maintenanceMonths, LocalDate nextMaintenanceOn, boolean active, Long rentProductId,
+                              @jakarta.validation.constraints.Pattern(regexp = "CUSTOMER|RENTED") String ownership) {}
 
     public record DeviceDto(Long id, Long customerId, String customerTitle, String brand, String model, String serialNo,
                             boolean color, String location, LocalDate warrantyUntil, Integer maintenanceMonths,
-                            LocalDate nextMaintenanceOn, boolean active) {
+                            LocalDate nextMaintenanceOn, boolean active, String ownership, Long productId) {
         static DeviceDto of(Device d) {
             return new DeviceDto(d.getId(), d.getCustomer().getId(), d.getCustomer().getTitle(), d.getBrand(),
                     d.getModel(), d.getSerialNo(), d.isColor(), d.getLocation(), d.getWarrantyUntil(),
-                    d.getMaintenanceMonths(), d.getNextMaintenanceOn(), d.isActive());
+                    d.getMaintenanceMonths(), d.getNextMaintenanceOn(), d.isActive(), d.getOwnership(), d.getProductId());
         }
     }
 
@@ -56,7 +59,26 @@ public class DeviceController {
 
     @PostMapping
     DeviceDto create(@Valid @RequestBody DeviceInput in) {
-        return save(new Device(), in);
+        Device d = new Device();
+        if (in.rentProductId() != null) {
+            // Stoktaki ürün kiraya verilir: satılabilir stoktan bir adet düşer, mülkiyet bizde kalır
+            if (!modules.has(com.derli.settings.Modules.STOK)) throw ApiException.rule("Stoktan kiraya vermek için Stok modülü açık olmalı");
+            d.setRentCost(stock.issue(in.rentProductId(), java.math.BigDecimal.ONE, com.derli.stock.StockMove.Type.RENTAL, "Kiraya verildi: " + in.serialNo().trim().toUpperCase(Locale.ROOT)));
+            d.setProductId(in.rentProductId());
+            d.setOwnership("RENTED");
+        }
+        return save(d, in);
+    }
+
+    /** Kiradaki cihaz geri döndü: stoğa çıktığı maliyetle girer, cihaz kartı pasife alınır (geçmişi durur). */
+    @PostMapping("/{id}/return-rental")
+    DeviceDto returnRental(@PathVariable Long id) {
+        Device d = find(id);
+        if (!"RENTED".equals(d.getOwnership())) throw ApiException.rule("Bu cihaz kirada değil");
+        stock.giveBack(d.getProductId(), java.math.BigDecimal.ONE, d.getRentCost(), "Kiradan döndü: " + d.getSerialNo());
+        d.setOwnership("RETURNED");
+        d.setActive(false);
+        return DeviceDto.of(d);
     }
 
     @PutMapping("/{id}")
@@ -91,6 +113,8 @@ public class DeviceController {
         d.setNextMaintenanceOn(in.maintenanceMonths() == null ? null : in.nextMaintenanceOn() != null
                 ? in.nextMaintenanceOn() : LocalDate.now().plusMonths(in.maintenanceMonths()));
         d.setActive(in.active());
+        // Stoktan çıkmamış cihazın kimin olduğu elle işaretlenebilir (program kurulmadan önce kiraya verilmiş cihazlar için)
+        if (in.ownership() != null && d.getProductId() == null) d.setOwnership(in.ownership());
         return DeviceDto.of(devices.saveAndFlush(d));
     }
 }

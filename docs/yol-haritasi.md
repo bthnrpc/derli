@@ -21,8 +21,8 @@
 15. **Kontakları birleştirme:** müşteri ve tedarikçi bugün ayrı kart; aynı firma ikisi birden olabiliyor (Odoo'daki Kontaklar gibi tek kart, iki rol)
 16. **Parametrik modüller (kullanıcının istediği yön):** sözleşme türleri ve türe bağlı alanlar; atölye aşamalarının tanımlanabilir olması; tanımlı alanların liste süzgecinde, sütunda ve raporda kullanılması
 17. **Odoo'dan alınabilecekler (menü karşılaştırması, 19 Aralık 2026):** satışta "faturalanacaklar" ayrı listesi (bizde süzgeç olarak var), müşteriye ve tedarikçiye iade / fiyat farkı faturası, fiyat listeleri (müşteri grubuna göre fiyat), ürün varyantları, satış temsilcisi ve ekibi bazında rapor, tedarikçi fiyat listesi ve alım teklif talebi, seri numarası ve parti takibi, stok hareket analizi ve konum (raf) raporu, otomatik tedarik önerisi (bizde azalan stok önerisi var), müşteri ve tedarikçi ödemeleri için ayrı liste, satış ve satınalma için ayrı raporlama sayfası
-18. **Kayıt geçmişinin kalanı:** Geçmiş ve Notlar satış, fatura, müşteri, sözleşme, alış ve cihazda; Bildirimler sekmesi satış ve faturada gönderilen e-postaları gösterir (19 Aralık 2026). Kalan: sekmeden doğrudan ileti gönderme, Mattermost, servis kaydı ve işteki eski geçmişin aynı yapıya taşınması
-19. **Bilgi defterinin kalanı:** arıza grupları, çözüm yazıları, servis kaydına bağlama ve benzer çözüm önerisi yapıldı (19 Aralık 2026). Kalan: yazıya fotoğraf ekleme, etiketlerin tanım listesi olması, arıza grubuna göre rapor (en çok hangi arıza, hangi modelde)
+18. **Kayıt geçmişinin kalanı:** bütün kayıt sayfaları tek düzende: solda kayıt, sağda Geçmiş, Notlar, Bildirimler ve Dosyalar (20 Aralık 2026). Kalan: Bildirimler sekmesinden doğrudan ileti gönderme, Mattermost
+19. **Bilgi defterinin kalanı:** ayrı uygulama oldu; konu, etiket, başlıklı yazı, servis kaydına bağlama ve öneri var (20 Aralık 2026). Kalan: yazıya fotoğraf ekleme, arıza grubuna göre rapor
 
 Fotokopi firması denemeye başlarsa 2. madde öne alınır: onların ihtiyacı proje modülü değil, servis tarafıdır.
 

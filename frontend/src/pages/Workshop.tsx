@@ -42,10 +42,10 @@ export function workshopPage(sub: string | null, d: TicketDetail, me: Me, run: (
   return null;
 }
 
-export function WorkshopCard({ d, me, open, run, notice }: { d: TicketDetail; me: Me; open: (s: string) => void; run: (path: string, method: string, body: unknown) => void; notice: number }) {
+export function WorkshopCard({ d, open, run, notice }: { d: TicketDetail; open: (s: string) => void; run: (path: string, method: string, body: unknown) => void; notice: number }) {
   const t = d.ticket;
-  const office = isOffice(me);
-  if (t.place === 'ON_SITE' && t.quoteStatus === 'NONE') return <Card title="Yerinde servis"><p className="muted">Cihazın getirilmesi gerekirse atölyeye alabilirsiniz.</p>{!isClosed(t) && <div className="actions">{t.deviceId ? <button className="btn small" onClick={() => open('teslimal')}>Atölyeye al</button> : <button className="btn small" onClick={() => open('atolye')}>Atölyeye al</button>}{office && <button className="btn small" onClick={() => open('teklif')}>Teklif ver</button>}</div>}</Card>;
+  // Yerinde yapılan işte atölye bilgisi yoktur; atölyeye alma akıştaki adımdan yapılır
+  if (t.place === 'ON_SITE' && t.custody === 'CUSTOMER') return null;
   const late = t.promisedOn && !isClosed(t) && t.promisedOn < today();
   const waits = t.custody === 'WORKSHOP' && isClosed(t) ? waitingDays(t) : 0;
   return (
@@ -60,7 +60,6 @@ export function WorkshopCard({ d, me, open, run, notice }: { d: TicketDetail; me
         {t.custody === 'WORKSHOP' && isClosed(t) && <button className="btn primary" onClick={() => open('teslim')}>Teslim et</button>}
         {t.custody === 'EXTERNAL' && <button className="btn primary" onClick={() => run('/custody', 'POST', { to: 'WORKSHOP' })}>Dış servisten döndü</button>}
         {t.custody === 'WORKSHOP' && !isClosed(t) && <button className="btn" onClick={() => open('disservis')}>Dış servise gönder</button>}
-        {office && !isClosed(t) && <button className="btn" onClick={() => open('teklif')}>{t.quoteStatus === 'NONE' ? 'Teklif ver' : 'Teklifi güncelle'}</button>}
         {t.custody !== 'DELIVERED' && <button className="btn" onClick={() => open('atolye')}>Bilgileri düzenle</button>}
         {t.custody !== 'CUSTOMER' && <Link className="btn" to={`/servis/${t.id}/fis`}>{t.custody === 'DELIVERED' ? 'Teslim fişi' : 'Kabul fişi'}</Link>}
         {t.custody === 'DELIVERED' && <ConfirmButton className="btn quiet" label="Teslimi geri al" confirm="Geri al" question="Cihaz yeniden atölyede görünecek." onConfirm={() => run('/custody', 'POST', { to: 'WORKSHOP' })} />}
@@ -80,12 +79,25 @@ export function Receipt() {
   return <Page title="Fiş" back={`/servis/${id}`} narrow action={<><Link className="btn small" to={`/servis/${id}/imza`}>{sign ? 'İmzayı yenile' : 'İmza al'}</Link><button className="btn small primary" onClick={() => window.print()}>Yazdır</button></>}><Loaded q={q}>{(d) => {
     const t = d.ticket;
     const out = t.custody === 'DELIVERED';
+    const onSite = t.custody === 'CUSTOMER';
+    const title = onSite ? 'Servis formu' : out ? 'Cihaz teslim fişi' : 'Cihaz kabul fişi';
+    const done = (out || onSite) && d.resolution;
     return <section className="card receipt">
-      <header><div><h2>{d.company.name || 'Firma adı (Ayarlar, Genel)'}</h2><p>{[d.company.address, d.company.phone].filter(Boolean).join(', ')}</p></div><div><b>{t.custody === 'CUSTOMER' ? 'Servis formu' : out ? 'Cihaz teslim fişi' : 'Cihaz kabul fişi'}</b><p>{t.no}</p><p>{moment((out ? d.deliveredAt : t.receivedAt) ?? t.openedAt)}</p></div></header>
-      <Facts items={[['Müşteri', t.customerTitle], ['Telefon', d.customerPhone], ['Cihaz', t.deviceLabel ?? t.itemName], ['Şikâyet', t.complaint], ['Yapılan iş', t.custody === 'CUSTOMER' && d.resolution], ['Yanında gelenler', d.accessories ?? 'Yok'], ['Dış durumu', d.conditionNote], ['Söz verilen gün', !out && t.promisedOn && day(t.promisedOn)], ['Tahmini tutar', !out && d.quoteAmount != null && `${money(d.quoteAmount)} + KDV`], ['Yedek cihaz', d.loaner], ['Yapılan işlem', out && (d.resolution ?? 'Onarım yapılmadan iade edildi')], ['Kullanılan parçalar', out && d.parts.map((p) => p.name).join(', ')]]} />
+      <header>
+        <div className="r-brand"><h2>{d.company.name || 'Firma adı (Ayarlar, Genel)'}</h2>{d.company.address && <p>{d.company.address}</p>}{d.company.phone && <p>Tel: {d.company.phone}</p>}</div>
+        <div className="r-doc"><b>{title}</b><dl><div><dt>Belge no</dt><dd>{t.no}</dd></div><div><dt>Tarih</dt><dd>{moment((out ? d.deliveredAt : t.receivedAt) ?? t.openedAt)}</dd></div>{t.technicianName && <div><dt>Teknisyen</dt><dd>{t.technicianName}</dd></div>}</dl></div>
+      </header>
+      <div className="r-grid">
+        <div><h3>Müşteri</h3><p><b>{t.customerTitle}</b></p>{d.customerPhone && <p>Tel: {d.customerPhone}</p>}{d.customerAddress && <p>{d.customerAddress}</p>}</div>
+        <div><h3>Cihaz</h3><p><b>{t.deviceLabel ?? t.itemName ?? 'Belirtilmedi'}</b></p>{!onSite && <p>Yanında gelenler: {d.accessories ?? 'Yok'}</p>}{d.conditionNote && <p>Dış durumu: {d.conditionNote}</p>}{d.loaner && <p>Yedek cihaz: {d.loaner}</p>}</div>
+      </div>
+      <div className="r-block"><h3>{onSite ? 'Yapılacak iş' : 'Müşterinin şikâyeti'}</h3><p>{t.complaint}</p></div>
+      {(done || out) && <div className="r-block"><h3>Yapılan işlem</h3><p>{d.resolution ?? 'Onarım yapılmadan iade edildi'}</p>{d.parts.length > 0 && <p>Kullanılan parçalar: {d.parts.map((p) => p.name).join(', ')}</p>}</div>}
+      {!out && (t.promisedOn || d.quoteAmount != null) && <Facts items={[['Söz verilen gün', t.promisedOn && day(t.promisedOn)], ['Tahmini tutar', d.quoteAmount != null && `${money(d.quoteAmount)} + KDV`]]} />}
       {d.company.terms && !out && <p className="terms">{d.company.terms}</p>}
-      <div className="signs"><div>{t.custody === 'CUSTOMER' ? 'Teknisyen' : 'Teslim eden'}<br /><small>{out ? d.company.name : ''}</small></div><div>{t.custody === 'CUSTOMER' ? 'Müşteri' : 'Teslim alan'}<br /><small>{t.custody === 'CUSTOMER' ? t.customerTitle : out ? d.deliveredTo : d.company.name}</small></div></div>
+      <div className="signs"><div><small>{onSite ? 'Teknisyen' : 'Teslim eden'}</small><b>{onSite ? t.technicianName ?? '' : out ? d.company.name : t.customerTitle}</b></div><div><small>{onSite ? 'Müşteri' : 'Teslim alan'}</small><b>{onSite ? t.customerTitle : out ? d.deliveredTo : d.company.name}</b></div></div>
       {sign && <div className="sign-shot"><img src={`/api/files/${sign.id}`} alt={`${signer ?? 'Müşteri'} imzası`} /><p>Müşteri imzası{signer ? `: ${signer}` : ''}, {moment(sign.createdAt)}</p></div>}
+      <footer>{[d.company.name, d.company.phone, t.no].filter(Boolean).join('  ·  ')}</footer>
     </section>;
   }}</Loaded></Page>;
 }

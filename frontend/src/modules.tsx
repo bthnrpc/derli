@@ -12,7 +12,7 @@ export const MODULES: (Module & { needs?: string; office?: boolean; staff?: bool
   {
     key: 'servis', area: 'servis', needs: 'servis', sector: true, name: 'Teknik servis', path: '/servis', color: '#c94f22', desc: 'Yerinde ve atölyede onarım, bakım',
     icon: 'M14.500 5.500a4 4 0 0 0 4.800 4.800L21 8.600A6 6 0 0 1 13.300 16L7 22l-5-5 6.300-6.300A6 6 0 0 1 15.800 3z',
-    links: [['/servis', 'Kayıtlar', [['/servis', 'Kayıt listesi'], ['/servis/yeni', 'Yeni servis kaydı']]], ['/atolye', 'Atölye'], ['/bilgi', 'Bilgi defteri', [['/bilgi', 'Çözüm listesi'], ['/bilgi/yeni', 'Yeni çözüm']]], ['/cihazlar', 'Cihazlar', [['/cihazlar', 'Cihaz listesi'], ['/cihazlar/yeni', 'Yeni cihaz']]], ['/sozlesmeler', 'Sözleşmeler', [['/sozlesmeler', 'Sözleşme listesi'], ['/sozlesmeler/yeni', 'Yeni sözleşme']]], ['/ayarlar/servis', 'Ayarlar']],
+    links: [['/servis', 'Kayıtlar', [['/servis', 'Kayıt listesi'], ['/servis/yeni', 'Yeni servis kaydı']]], ['/atolye', 'Atölye'], ['/cihazlar', 'Cihazlar', [['/cihazlar', 'Cihaz listesi'], ['/cihazlar/yeni', 'Yeni cihaz']]], ['/sozlesmeler', 'Sözleşmeler', [['/sozlesmeler', 'Sözleşme listesi'], ['/sozlesmeler/yeni', 'Yeni sözleşme']]], ['/ayarlar/servis', 'Ayarlar']],
     status: (d) => (d.urgent ? { text: `${d.urgent} acil iş`, alert: true } : d.toDeliver ? { text: `${d.toDeliver} cihaz teslime hazır` } : { text: d.open ? `${d.open} açık iş` : 'Açık iş yok' }),
   },
   {
@@ -23,6 +23,11 @@ export const MODULES: (Module & { needs?: string; office?: boolean; staff?: bool
   {
     key: 'jira', integration: true, area: 'proje', needs: 'proje', office: true, name: 'Jira', path: '/jira', color: '#1d5fd0', desc: 'Jira projelerini buradan izleyin ve yönetin',
     icon: 'M12 3l9 9-9 9-9-9zM12 8l4 4-4 4-4-4z', links: [['/jira', 'Projeler'], ['/jira/ayarlar', 'Bağlantı']],
+    status: () => null,
+  },
+  {
+    key: 'bilgi', name: 'Bilgi defteri', path: '/bilgi', color: '#7a5a12', desc: 'Kurulum, nasıl yapılır, arıza çözümleri',
+    icon: 'M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11M9 8h6M9 11h4', links: [['/bilgi', 'Yazılar', [['/bilgi', 'Yazı listesi'], ['/bilgi/yeni', 'Yeni yazı']]], ['/ayarlar/bilgi', 'Ayarlar']],
     status: () => null,
   },
   {

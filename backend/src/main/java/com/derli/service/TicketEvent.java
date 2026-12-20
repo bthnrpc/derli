@@ -17,4 +17,6 @@ public class TicketEvent extends BaseEntity {
     private Instant at = Instant.now();
     private String byUser;
     private String message;
+    /** Durum değiştiren adım; kayıt sayfasındaki Akış sekmesinde görünür. */
+    private boolean flow;
 }

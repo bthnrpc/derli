@@ -18,7 +18,7 @@ import org.springframework.web.servlet.HandlerInterceptor;
 public class Modules implements HandlerInterceptor {
     public static final String SERVIS = "servis", STOK = "stok", SATIS = "satis", PROJE = "proje", PERSONEL = "personel";
     private static final Map<String, List<String>> NEEDS = Map.ofEntries(
-            Map.entry("/api/tickets", List.of(SERVIS)), Map.entry("/api/kb", List.of(SERVIS)), Map.entry("/api/devices", List.of(SERVIS)),
+            Map.entry("/api/tickets", List.of(SERVIS)), Map.entry("/api/devices", List.of(SERVIS)),
             Map.entry("/api/contracts", List.of(SERVIS, SATIS)), Map.entry("/api/products", List.of(STOK)),
             Map.entry("/api/invoices", List.of(SATIS)), Map.entry("/api/sales", List.of(SATIS)), Map.entry("/api/cheques", List.of(SATIS)), Map.entry("/api/plans", List.of(PROJE)),
             Map.entry("/api/details", List.of(PROJE)), Map.entry("/api/projects", List.of(PROJE)), Map.entry("/api/tasks", List.of(PROJE)), Map.entry("/api/suppliers", List.of(SATIS)), Map.entry("/api/purchases", List.of(SATIS)), Map.entry("/api/reports", List.of(SATIS)),

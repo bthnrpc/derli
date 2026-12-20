@@ -4,7 +4,7 @@ import { day, editNumber } from '../format';
 import { Dropdown } from '../select';
 import { Card, ConfirmButton, Facts, type FieldSpec, FormPage, Loaded, Page, Row, useSub, type Values } from '../ui';
 
-export type Entity = 'TASK' | 'PROJECT' | 'TICKET' | 'CUSTOMER' | 'DEVICE' | 'PERSON' | 'CONTRACT';
+export type Entity = 'TASK' | 'PROJECT' | 'TICKET' | 'CUSTOMER' | 'DEVICE' | 'PERSON' | 'CONTRACT' | 'ARTICLE';
 export interface CustomField { id: number; entity: Entity; name: string; kind: 'TEXT' | 'NUMBER' | 'DATE' | 'CHOICE' | 'CHECK'; choices: string[]; typeIds: number[]; required: boolean; sort: number; active: boolean; used: boolean }
 interface FieldValue { field: CustomField; value: string | null }
 const KIND: Record<CustomField['kind'], string> = { TEXT: 'Yazı', NUMBER: 'Sayı', DATE: 'Tarih', CHOICE: 'Listeden seçim', CHECK: 'Evet / hayır' };
@@ -53,12 +53,12 @@ export function FieldList({ entity, title, admin }: { entity: Entity; title: str
 
 export function FieldForm({ entity, id, onClose }: { entity: Entity; id: string; onClose: () => void }) {
   const q = useGet<CustomField[]>('/lookup/fields');
-  const types = useDefs(entity === 'TICKET' ? 'TICKET_TYPE' : entity === 'CONTRACT' ? 'CONTRACT_TYPE' : 'TASK_TYPE');
+  const types = useDefs(entity === 'TICKET' ? 'TICKET_TYPE' : entity === 'CONTRACT' ? 'CONTRACT_TYPE' : entity === 'ARTICLE' ? 'KB_TOPIC' : 'TASK_TYPE');
   const send = useSend('Alan kaydedildi');
   if (!q.data || !types.ready) return <Page title="Alan" onBack={onClose}><Loaded q={q}>{() => null}</Loaded></Page>;
   const own = q.data.filter((f) => f.entity === entity);
   const f = own.find((x) => String(x.id) === id);
-  const typed = entity === 'TASK' || entity === 'TICKET' || entity === 'CONTRACT';
+  const typed = entity === 'TASK' || entity === 'TICKET' || entity === 'CONTRACT' || entity === 'ARTICLE';
   const fields: FieldSpec[] = [
     { name: 'name', label: 'Alanın adı', required: true }, { name: 'kind', label: 'Ne girilecek?', type: 'select', options: Object.entries(KIND).map(([value, label]) => ({ value, label })) },
     { name: 'choices', label: 'Seçenekler', type: 'area', required: true, hint: 'Her satıra bir seçenek yazın.', show: (v) => v.kind === 'CHOICE' },

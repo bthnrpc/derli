@@ -37,7 +37,7 @@ export function Files({ entity, id, me }: { entity: 'TASK' | 'TICKET' | 'PURCHAS
   const rows = list.data ?? [];
   const images = rows.filter((f) => /^image\/(jpeg|png|webp|gif)$/.test(f.contentType));
   return (
-    <Card title="Dosyalar ve fotoğraflar" action={<button className="btn small" disabled={busy} onClick={() => input.current?.click()}>{busy ? 'Yükleniyor…' : 'Ekle'}</button>}>
+    <Card title="Dosyalar ve fotoğraflar" action={<button className="btn small with-icon" disabled={busy} onClick={() => input.current?.click()}><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M21 12.5l-8.5 8.5a5.5 5.5 0 0 1-7.8-7.8l9-9a3.7 3.7 0 0 1 5.2 5.2l-9 9a1.8 1.8 0 0 1-2.6-2.6l8.3-8.3" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" /></svg>{busy ? 'Yükleniyor…' : 'Dosya ekle'}</button>}>
       <input ref={input} type="file" multiple hidden onChange={(e) => upload(e.target.files)} />
       {!rows.length && <p className="muted">Henüz dosya yok.</p>}
       {images.length > 0 && <div className="photos">{images.map((f) => <a key={f.id} href={`/api/files/${f.id}`} target="_blank" rel="noreferrer"><img src={`/api/files/${f.id}`} alt={f.name} loading="lazy" /></a>)}</div>}
@@ -51,40 +51,50 @@ export function Files({ entity, id, me }: { entity: 'TASK' | 'TICKET' | 'PURCHAS
   );
 }
 
-/** Yorumlar. @kullanıcıadı yazılan kişiye bildirim gider. */
-/** Not düşülebilen ve geçmişi tutulan kayıtlar. */
-export type Noted = 'SALE' | 'INVOICE' | 'CUSTOMER' | 'CONTRACT' | 'PURCHASE' | 'DEVICE';
+/** Geçmişi tutulan ve not düşülebilen kayıtlar. */
+export type Noted = 'SALE' | 'INVOICE' | 'CUSTOMER' | 'CONTRACT' | 'PURCHASE' | 'DEVICE' | 'CHEQUE' | 'TASK' | 'TICKET';
+const FILED: Noted[] = ['TASK', 'TICKET', 'PURCHASE'];
 
 /**
- * Kaydın yanındaki sekmeli bölüm: Geçmiş (kim ne zaman ne yaptı, program kendiliğinden yazar) ve Notlar (herkesin düşebildiği yorum).
- * İleride aynı yere Bildirimler sekmesi gelecek (e-posta, Mattermost). Yeni kayıt sayfası yazarken sağ sütuna bu bölüm konur.
+ * Kayıt sayfasının sağ sütunu. HER kayıt sayfasında aynıdır ve başka bir şey içermez:
+ * üstte Akış | Geçmiş | Notlar | Bildirimler sekmeleri (Akış: yalnızca durum değişiklikleri; Geçmiş: her şey), altında (dosya eklenebilen kayıtlarda) Dosyalar.
+ * Kaydın kendi bilgileri, kalemleri ve işlem düğmeleri sol sütunda durur. Yeni kayıt sayfası yazarken:
+ * <div className="grid main"><div className="stack">…kaydın kartları…</div><RecordSide entity="…" id={…} /></div>
  */
-export function RecordPanel({ entity, id }: { entity: Noted; id: number }) {
+export function RecordSide({ entity, id }: { entity: Noted; id: number }) {
   const me = useGet<Me>('/auth/me').data;
-  const history = useGet<{ id: number; at: string; byUser: string; message: string }[]>(`/activity/${entity}/${id}`);
+  if (!me) return <div className="stack" />;
+  return <div className="stack"><RecordPanel entity={entity} id={id} me={me} />{FILED.includes(entity) && <Files entity={entity as 'TASK' | 'TICKET' | 'PURCHASE'} id={id} me={me} />}</div>;
+}
+
+function RecordPanel({ entity, id, me }: { entity: Noted; id: number; me: Me }) {
+  const history = useGet<{ id: number; at: string; byUser: string; message: string; flow: boolean }[]>(`/activity/${entity}/${id}`);
   const notes = useGet<CommentRow[]>(`/comments/${entity}/${id}`);
-  // E-postayla gönderilebilen belgelerde üçüncü sekme: kime ne zaman gönderildi
-  const mailed = entity === 'SALE' || entity === 'INVOICE';
-  const sent = useGet<{ to: string; subject: string; sentAt: string; sentBy: string }[]>(`/mail/sent/${entity}/${id}`, mailed);
-  const [tab, setTab] = useState<'gecmis' | 'not' | 'bildirim'>('gecmis');
-  if (!me) return null;
+  const sent = useGet<{ to: string; subject: string; sentAt: string; sentBy: string }[]>(`/activity/${entity}/${id}/sent`);
+  const names = useGet<{ username: string; label: string }[]>('/lookup/mentions');
+  const [tab, setTab] = useState<'akis' | 'gecmis' | 'not' | 'bildirim'>('akis');
+  const flow = (history.data ?? []).filter((h) => h.flow);
+  const count = (n?: number) => (n ? <i>{n}</i> : null);
   return (
     <section className="card record-panel">
       <div className="viewtabs" role="group" aria-label="Kayıt bilgileri">
-        <button type="button" aria-pressed={tab === 'gecmis'} onClick={() => setTab('gecmis')}>Geçmiş{history.data && <i>{history.data.length}</i>}</button>
-        <button type="button" aria-pressed={tab === 'not'} onClick={() => setTab('not')}>Notlar{notes.data && notes.data.length > 0 && <i>{notes.data.length}</i>}</button>
-        {mailed && <button type="button" aria-pressed={tab === 'bildirim'} onClick={() => setTab('bildirim')}>Bildirimler{sent.data && sent.data.length > 0 && <i>{sent.data.length}</i>}</button>}
+        <button type="button" aria-pressed={tab === 'akis'} onClick={() => setTab('akis')}>Akış</button>
+        <button type="button" aria-pressed={tab === 'gecmis'} onClick={() => setTab('gecmis')}>Geçmiş{count(history.data?.length)}</button>
+        <button type="button" aria-pressed={tab === 'not'} onClick={() => setTab('not')}>Notlar{count(notes.data?.length)}</button>
+        <button type="button" aria-pressed={tab === 'bildirim'} onClick={() => setTab('bildirim')}>Bildirimler{count(sent.data?.length)}</button>
       </div>
+      {tab === 'akis' && <ol className="timeline flowline">{flow.map((h, n) => <li key={h.id} className={n === 0 ? 'now' : ''}>{h.message}<small>{h.byUser}, {moment(h.at)}</small></li>)}
+        {history.data && !flow.length && <li className="muted">Bu kayıtta henüz durum değişikliği yok.</li>}</ol>}
       {tab === 'gecmis' && <ol className="timeline">{(history.data ?? []).map((h) => <li key={h.id}>{h.message}<small>{h.byUser}, {moment(h.at)}</small></li>)}
         {history.data && !history.data.length && <li className="muted">Bu kayıtta henüz bir işlem yok.</li>}</ol>}
-      {tab === 'not' && <Comments entity={entity} id={id} me={me} bare />}
+      {tab === 'not' && <Comments entity={entity} id={id} me={me} names={names.data} bare />}
       {tab === 'bildirim' && <ol className="timeline">{(sent.data ?? []).map((m, n) => <li key={n}>E-posta: {m.to}<small>{m.subject}</small><small>{m.sentBy}, {moment(m.sentAt)}</small></li>)}
-        {sent.data && !sent.data.length && <li className="muted">Bu belge henüz kimseye gönderilmedi. "Yazdır / PDF" penceresinden e-postayla gönderebilirsiniz.</li>}</ol>}
+        {sent.data && !sent.data.length && <li className="muted">Bu kayıt için gönderilmiş bildirim yok.{(entity === 'SALE' || entity === 'INVOICE') && ' Belgeyi "Yazdır / PDF" penceresinden e-postayla gönderebilirsiniz.'}</li>}</ol>}
     </section>
   );
 }
 
-export function Comments({ entity, id, me, names, bare }: { entity: 'TASK' | 'TICKET' | Noted; id: number; me: Me; names?: { username: string; label: string }[]; bare?: boolean }) {
+export function Comments({ entity, id, me, names, bare }: { entity: Noted; id: number; me: Me; names?: { username: string; label: string }[]; bare?: boolean }) {
   const list = useGet<CommentRow[]>(`/comments/${entity}/${id}`);
   const send = useSend();
   const [text, setText] = useState('');

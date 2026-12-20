@@ -845,3 +845,54 @@ button.bar-search { cursor: pointer; font: inherit; }
 .record-panel .viewtabs { padding: 0 10px; } .record-panel .timeline { margin: 0; max-height: 420px; overflow-y: auto; }
 .record-panel .timeline li { padding-left: 14px; border-left: 2px solid var(--line); line-height: 1.4; }
 .record-panel .comment:first-of-type { border-top: 0; }
+/* Başlığından başka bir şeyi olmayan kartta düğme alt kenara yapışmasın */
+.card > .card-head:last-child { padding-bottom: 16px; }
+
+.btn.status { gap: 4px; font-weight: 600; } .btn.status.blue { color: var(--blue); background: var(--blue-bg); border-color: currentColor; } .btn.status.green { color: var(--green); background: var(--green-bg); border-color: currentColor; } .btn.status.gray { color: var(--gray); background: var(--gray-bg); border-color: currentColor; }
+/* Bilgi defteri yazısı */
+.card > .rich { margin: 14px 20px 20px; } .rich { display: grid; gap: 10px; line-height: 1.55; overflow-wrap: anywhere; }
+.rich h3 { font-size: 1.12rem; margin-top: 8px; scroll-margin-top: 110px; } .rich h4 { font-size: 1rem; margin-top: 4px; scroll-margin-top: 110px; } .rich ul { padding-left: 20px; display: grid; gap: 4px; }
+.toc { display: grid; gap: 6px; margin: 14px 16px; padding: 0; list-style: none; } .toc .sub { padding-left: 14px; } .toc a { color: var(--accent); }
+/* Kaydın akışı: adımlar yan yana; geçilebilen adıma tıklanır */
+.flow { list-style: none; display: flex; margin: 0; padding: 0; overflow-x: auto; scrollbar-width: none; background: var(--surface); border: 1px solid var(--line); border-radius: 4px; box-shadow: var(--shadow); }
+.flow li { flex: 1 0 auto; display: flex; } .flow li + li { border-left: 1px solid var(--line); }
+.flow button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 0 16px; border: 0; border-bottom: 3px solid transparent; background: transparent; color: var(--muted); font-weight: 580; white-space: nowrap; }
+.flow button:enabled { color: var(--ink); cursor: pointer; } .flow button:enabled:hover { background: var(--soft); }
+.flow-n { flex: none; width: 22px; height: 22px; display: grid; place-items: center; border: 1.5px solid currentColor; border-radius: 50%; font-size: 0.78rem; font-weight: 700; }
+.flow .done button { color: var(--green); } .flow .done .flow-n { background: var(--green); border-color: var(--green); color: #fff; }
+.flow .on button { color: var(--accent); background: var(--blue-bg); border-bottom-color: var(--accent); } .flow .on .flow-n { background: var(--accent); border-color: var(--accent); color: #fff; }
+.flow .skip button:disabled, .flow.off button { opacity: 0.5; }
+/* Kaydın özeti: küçük kutular halinde, tek kartta */
+.sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 16px 24px; padding: 16px 20px 18px; }
+.sum > div { display: grid; gap: 3px; align-content: start; justify-items: start; min-width: 0; } .sum small { color: var(--muted); font-size: 0.82rem; } .sum .muted { font-size: 0.93rem; }
+.sum .sum-wide { grid-column: 1 / -1; padding-bottom: 14px; border-bottom: 1px solid var(--line); justify-items: stretch; } .sum .btn.small { margin-top: 5px; } .sum .inline { display: flex; gap: 6px; flex-wrap: wrap; }
+.btn.with-icon { gap: 6px; } .card-head { flex-wrap: wrap; }
+/* Liste sayfasının şeridi her sayfada ve her sekmede aynıdır: yeni kayıt düğmeleri solda durur, arama kutusu olsun olmasın yer değiştirmez.
+   Sayfanın adı üst menüde yazdığı için şeritte ayrıca gösterilmez (düğmesi olmayan sayfada gösterilir). */
+.page-head.root:has(.page-actions) { justify-content: flex-start; }
+.page-head.root:has(.page-actions) .page-title { position: absolute; width: 1px; height: 1px; min-width: 0; overflow: hidden; clip-path: inset(50%); }
+.page-head.root .page-actions { margin: 0; justify-content: flex-start; }
+.page-head.root .page-actions .primary { order: -1; }
+/* Akış sekmesi: durum değişiklikleri; nokta ve çizgi aynı eksende, en yenisi üstte ve belirgin */
+.record-panel .flowline { gap: 0; } .record-panel .flowline li { position: relative; border-left: 0; padding: 0 0 16px 24px; } .record-panel .flowline li:last-child { padding-bottom: 0; }
+.flowline li::before { content: ''; position: absolute; left: 0; top: 4px; width: 12px; height: 12px; box-sizing: border-box; border-radius: 50%; background: var(--surface); border: 2px solid var(--line); z-index: 1; }
+.flowline li::after { content: ''; position: absolute; left: 5px; top: 16px; bottom: -4px; width: 2px; background: var(--line); } .flowline li:last-child::after, .flowline li.muted::before, .flowline li.muted::after { display: none; }
+.flowline li.now { font-weight: 600; } .flowline li.now::before { background: var(--accent); border-color: var(--accent); } .flowline li.muted { padding-left: 0; }
+/* Durum geçiş tablosu */
+.scroll-x { overflow-x: auto; } .matrix { border-collapse: collapse; margin: 6px 16px 16px; font-size: 0.93rem; } .matrix th, .matrix td { padding: 8px 12px; border: 1px solid var(--line); text-align: center; white-space: nowrap; }
+.matrix tbody th, .matrix thead th:first-child { text-align: left; } .matrix thead th { color: var(--muted); font-weight: 580; } .matrix input { width: 18px; height: 18px; } .matrix input:disabled { opacity: 0.3; }
+/* Servis formu, kabul ve teslim fişi: kurumsal belge görünümü; ekranda ve kâğıtta aynı */
+.receipt { padding: 0; gap: 0; border-top: 5px solid var(--accent); color: #17232b; background: #fff; }
+.receipt > * { margin: 0; padding: 18px 28px; } .receipt header { align-items: flex-start; border-bottom: 1px solid #d5dde2; padding-block: 24px; }
+.r-brand h2 { font-size: 1.35rem; letter-spacing: 0.01em; } .r-brand p { color: #55646e; font-size: 0.92rem; margin-top: 3px; }
+.r-doc { min-width: 230px; } .r-doc > b { display: block; font-size: 1.1rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent); margin-bottom: 8px; }
+.r-doc dl { display: grid; gap: 3px; margin: 0; } .r-doc dl div { display: flex; justify-content: flex-end; gap: 10px; font-size: 0.92rem; } .r-doc dt { color: #55646e; } .r-doc dd { margin: 0; font-weight: 600; min-width: 120px; }
+.r-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0; padding: 0 !important; border-bottom: 1px solid #d5dde2; } .r-grid > div { padding: 18px 28px; display: grid; gap: 3px; align-content: start; } .r-grid > div + div { border-left: 1px solid #d5dde2; }
+.receipt h3 { font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.09em; color: #55646e; font-weight: 700; margin-bottom: 5px; }
+.r-block { border-bottom: 1px solid #d5dde2; display: grid; gap: 4px; } .r-block p { white-space: pre-wrap; }
+.receipt > .facts { margin: 0; border-bottom: 1px solid #d5dde2; } .receipt .terms { font-size: 0.82rem; line-height: 1.45; border-bottom: 1px solid #d5dde2; }
+.receipt .signs { padding-top: 26px; min-height: 0; gap: 40px; } .receipt .signs > div { border-top: 0; padding: 0; text-align: left; display: grid; gap: 4px; } .receipt .signs small { color: #55646e; text-transform: uppercase; letter-spacing: 0.08em; font-size: 0.72rem; }
+.receipt .signs b { min-height: 62px; border-bottom: 1px solid #17232b; font-weight: 600; }
+.receipt footer { text-align: center; font-size: 0.78rem; color: #55646e; border-top: 1px solid #d5dde2; margin-top: 14px; padding-block: 12px; }
+@media (max-width: 600px) { .r-grid { grid-template-columns: 1fr; } .r-grid > div + div { border-left: 0; border-top: 1px solid #d5dde2; } .receipt > *, .r-grid > div { padding-inline: 16px; } .r-doc dl div { justify-content: flex-start; } }
+@media print { .receipt { border: 0; border-top: 5px solid var(--accent); box-shadow: none; } }

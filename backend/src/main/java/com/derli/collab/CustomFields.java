@@ -38,7 +38,7 @@ public class CustomFields {
 
     /** typeIds: yalnızca bu iş veya servis türlerinde görünür; boşsa hepsinde. */
     public record Field(Long id, String entity, String name, String kind, List<String> choices, List<Long> typeIds, boolean required, int sort, boolean active, boolean used) {}
-    public record FieldInput(@NotNull @Pattern(regexp = "TASK|PROJECT|TICKET|CUSTOMER|DEVICE|PERSON|CONTRACT") String entity, @NotBlank @Size(max = 80) String name,
+    public record FieldInput(@NotNull @Pattern(regexp = "TASK|PROJECT|TICKET|CUSTOMER|DEVICE|PERSON|CONTRACT|ARTICLE") String entity, @NotBlank @Size(max = 80) String name,
                              @NotNull @Pattern(regexp = "TEXT|NUMBER|DATE|CHOICE|CHECK") String kind, @NotNull @Size(max = 100) List<@NotBlank @Size(max = 100) String> choices,
                              @NotNull List<@NotNull Long> typeIds, boolean required, @Min(0) @Max(10000) int sort, boolean active) {}
     public record Value(Field field, String value) {}

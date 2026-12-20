@@ -8,6 +8,7 @@ import { type RoleDef, Roles } from './Roles';
 import { OrgSettings } from './Org';
 import { MailSettings } from './MailSettings';
 import { ImportPage } from './Import';
+import { TicketWorkflow } from './ticketStates';
 
 const SECTIONS: { key: string; name: string; desc: string; needs?: string; admin?: boolean; lists: DefinitionKind[]; fields: (keyof Settings)[] }[] = [
   { key: 'genel', name: 'Genel', desc: 'Firma bilgileri ve adres', lists: [], fields: ['companyName', 'taxNo', 'taxOffice', 'address', 'district', 'city', 'phone', 'email'] },
@@ -16,6 +17,7 @@ const SECTIONS: { key: string; name: string; desc: string; needs?: string; admin
   { key: 'stok', name: 'Stok', desc: 'Uyarı sınırı, ürün türleri, birimler', needs: 'stok', lists: ['PRODUCT_TYPE', 'UNIT'], fields: ['lowStockDefault'] },
   { key: 'satis', name: 'Satış', desc: 'Ödeme yöntemleri, gider türleri, e-Fatura', needs: 'satis', lists: ['PAYMENT_METHOD', 'EXPENSE_TYPE'], fields: ['chequeNoticeDays', 'einvoicePrefix', 'serviceAccountingCode'] },
   { key: 'proje', name: 'Projeler', desc: 'Şablonlar, durumlar, iş türleri, özel alanlar', needs: 'proje', lists: ['TASK_TYPE'], fields: [] },
+  { key: 'bilgi', name: 'Bilgi defteri', desc: 'Yazı türleri ve her türün alanları', lists: ['KB_TOPIC'], fields: [] },
   { key: 'personel', name: 'İnsan kaynakları', desc: 'Çalışma saatleri, mesai, izin ve belge türleri', needs: 'personel', lists: ['LEAVE_TYPE', 'DOCUMENT_TYPE', 'EMPLOYMENT_TYPE'], fields: ['documentNoticeDays'] },
   { key: 'kullanici', name: 'Kullanıcılar', desc: 'Kim girebilir, hangi rolde', admin: true, lists: [], fields: [] },
   { key: 'eposta', name: 'E-posta', desc: 'Fatura ve teklifin müşteriye gideceği hesap', admin: true, lists: [], fields: [] },
@@ -27,7 +29,7 @@ const LIST: Record<DefinitionKind, [string, string]> = {
   PRODUCT_TYPE: ['Ürün türleri', 'Örn. Toner, Drum, Yazıcı'], UNIT: ['Birimler', 'Örn. Adet, Kutu, Litre'], TICKET_TYPE: ['Servis türleri', 'Örn. Arıza, Keşif, Eğitim'],
   PAYMENT_METHOD: ['Ödeme yöntemleri', 'Örn. Nakit, Kapıda ödeme'], CUSTOMER_GROUP: ['Müşteri grupları', 'Örn. Kamu, Okul, Bayi'],
   TASK_TYPE: ['İş türleri', 'Örn. Görev, Hata, İyileştirme'], EXPENSE_TYPE: ['Gider türleri', 'Örn. Kira, Yakıt, Maaş'], LEAVE_TYPE: ['İzin türleri', 'Örn. Yıllık izin, Rapor, Babalık izni'],
-  DOCUMENT_TYPE: ['Belge türleri', 'Örn. Sürücü belgesi, İSG eğitimi, Diploma'], EMPLOYMENT_TYPE: ['Çalışma şekilleri', 'Örn. Tam zamanlı, Stajyer'], CONTRACT_TYPE: ['Sözleşme türleri', 'Örn. Bakım, Kopya başı, Kiralama'], WORKSHOP_STAGE: ['Atölye aşamaları', 'Örn. Sırada, Arıza tespiti, Onarımda, Test'], FAULT_GROUP: ['Arıza grupları', 'Örn. Kağıt sıkışması, Baskı kalitesi, Ağ ve bağlantı'],
+  DOCUMENT_TYPE: ['Belge türleri', 'Örn. Sürücü belgesi, İSG eğitimi, Diploma'], EMPLOYMENT_TYPE: ['Çalışma şekilleri', 'Örn. Tam zamanlı, Stajyer'], CONTRACT_TYPE: ['Sözleşme türleri', 'Örn. Bakım, Kopya başı, Kiralama'], WORKSHOP_STAGE: ['Atölye aşamaları', 'Örn. Sırada, Arıza tespiti, Onarımda, Test'], KB_TOPIC: ['Yazı türleri', 'Örn. Kurulum, Nasıl yapılır, Arıza çözümü'], FAULT_GROUP: ['Arıza grupları', 'Örn. Kağıt sıkışması, Baskı kalitesi, Ağ ve bağlantı'],
 };
 const FIELD: Record<keyof Settings, FieldSpec & { show?: never; read: (s: Settings) => string }> = {
   companyName: { name: 'companyName', label: 'Firma adı', hint: 'e-Fatura için ticaret sicilindeki tam unvan', read: (s) => s.companyName || 'Girilmedi' },
@@ -51,7 +53,7 @@ const FIELD: Record<keyof Settings, FieldSpec & { show?: never; read: (s: Settin
   chequeNoticeDays: { name: 'chequeNoticeDays', label: 'Çek vadesi kaç gün önceden hatırlatılsın?', type: 'int', required: true, read: (s) => `${s.chequeNoticeDays} gün` },
 };
 
-const FIELDS: Record<string, [Entity, string][]> = { proje: [['TASK', 'İşe eklenen alanlar'], ['PROJECT', 'Projeye eklenen alanlar']], servis: [['TICKET', 'Servis kaydına eklenen alanlar'], ['DEVICE', 'Cihaza eklenen alanlar'], ['CONTRACT', 'Sözleşmeye eklenen alanlar']], musteri: [['CUSTOMER', 'Müşteriye eklenen alanlar']], personel: [['PERSON', 'Çalışana eklenen alanlar']] };
+const FIELDS: Record<string, [Entity, string][]> = { proje: [['TASK', 'İşe eklenen alanlar'], ['PROJECT', 'Projeye eklenen alanlar']], servis: [['TICKET', 'Servis kaydına eklenen alanlar'], ['DEVICE', 'Cihaza eklenen alanlar'], ['CONTRACT', 'Sözleşmeye eklenen alanlar']], musteri: [['CUSTOMER', 'Müşteriye eklenen alanlar']], bilgi: [['ARTICLE', 'Yazıya eklenen alanlar']], personel: [['PERSON', 'Çalışana eklenen alanlar']] };
 
 export function SettingsPage({ me }: { me: Me }) {
   const { section } = useParams();
@@ -75,6 +77,7 @@ function Section({ s, admin }: { s: (typeof SECTIONS)[number]; admin: boolean })
     onSubmit={(v) => send.mutate({ path: '/settings', method: 'PUT', body: { ...q.data, ...Object.fromEntries(Object.entries(v).map(([k, x]) => [k, x ?? ''])) } }, { onSuccess: () => open(null) })} />;
   const [kind, id, part] = (sub ?? '').split(':');
   if (kind === 'alan') return <FieldForm entity={id as Entity} id={part} onClose={() => open(null)} />;
+  if (s.key === 'servis' && kind === 'durum') return <TicketWorkflow admin={admin} sub={sub} onOpen={open} />;
   if (s.key === 'personel' && (kind === 'duzen' || kind === 'kapali')) return <WorkRules admin={admin} sub={kind} onOpen={open} />;
   if (s.lists.includes(kind as DefinitionKind)) return <DefinitionForm kind={kind as DefinitionKind} id={id} onClose={() => open(null)} />;
   return (
@@ -83,6 +86,7 @@ function Section({ s, admin }: { s: (typeof SECTIONS)[number]; admin: boolean })
       {s.fields.length > 0 && <Card title="Değerler" action={admin && <button className="btn small" onClick={() => open('duzenle')}>Değiştir</button>}><Loaded q={q}>{(d) => s.fields.map((f) => <Row key={f} title={FIELD[f].label.replace(/ \(.*\)$/, '')} sub={FIELD[f].hint} right={FIELD[f].read(d)} />)}</Loaded></Card>}
       {s.lists.map((k) => <DefinitionList key={k} kind={k} admin={admin} onOpen={(x) => open(`${k}:${x}`)} />)}
       {s.key === 'proje' && <Card title="Proje şablonları" sub="Durum akışı, iş türleri ve hazır işler"><Row to="/sablonlar" title="Şablonları aç" sub="Yeni projenin durumlarını varsayılan şablon belirler" right="›" /></Card>}
+      {s.key === 'servis' && <TicketWorkflow admin={admin} sub={null} onOpen={open} />}
       {(FIELDS[s.key] ?? []).map(([e, title]) => <FieldList key={e} entity={e} title={title} admin={admin} />)}
       {s.key === 'proje' && <Card title="Yeni planların başlangıç hali"><p>Aşamalar, ekip, çalışma günleri ve varsayımlar plandan plana kopyalanır. Beğendiğiniz bir <Link to="/planlar"><u>planı açıp</u></Link> Varsayımlar sekmesinden "Yeni planlar böyle başlasın" deyin.</p></Card>}
     </Page>

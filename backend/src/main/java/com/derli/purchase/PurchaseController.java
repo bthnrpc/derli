@@ -84,7 +84,7 @@ public class PurchaseController {
                 insert into purchase (no, supplier_id, doc_date, due_date, net, vat, total, note, created_by, branch_id) values (:no, :s, :d, :due, :net, :vat, :total, :note, :u, :branch) returning id
                 """).param("branch", com.derli.common.BranchScope.active(), Types.BIGINT).param("no", in.no().trim()).param("s", s.id()).param("d", in.docDate()).param("due", due).param("net", t.net()).param("vat", t.vat()).param("total", t.payable())
                 .param("note", in.note(), Types.VARCHAR).param("u", currentUser.get().getFullName()).query(Long.class).single();
-        activity.log("PURCHASE", id, "Alış kaydedildi: " + in.no().trim());
+        activity.flow("PURCHASE", id, "Alış kaydedildi: " + in.no().trim());
         for (Ready l : lines) {
             jdbc.sql("""
                     insert into purchase_line (purchase_id, product_id, expense_type_id, description, qty, unit, unit_price, vat_rate, net) values (:p, :pr, :e, :t, :q, :un, :up, :v, :n)

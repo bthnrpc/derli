@@ -5,7 +5,8 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { type Me, type Option, useDefs, useGet, useSend } from '../../api';
 import { day, duration, fold, moment, num, today } from '../../format';
 import { Card, ConfirmButton, type FieldSpec, FormPage, Loaded, Page, Row, useSub, type Values } from '../../ui';
-import { Comments, Files } from '../Collab';
+import { RecordSide } from '../Collab';
+import { PickButton } from '../../select';
 import { ExtraCard } from '../Extra';
 import { late, taskGroup, TaskTable } from './TaskTable';
 import { type Priority, PRIORITY, PRIORITY_OPTIONS, type ProjectDetail, type Summary, type Task, type TaskDetail, TONE } from './types';
@@ -80,7 +81,6 @@ function Detail({ d, me }: { d: TaskDetail; me: Me }) {
   const [sub, open] = useSub();
   const form = useTaskForm(t.projectId, t.id, String(t.typeId));
   const types = useDefs('TASK_TYPE');
-  const users = useGet<{ id: number; username: string; label: string }[]>('/lookup/mentions');
   const send = useSend('Kaydedildi');
   const quiet = useSend();
   const close = () => open(null);
@@ -105,21 +105,12 @@ function Detail({ d, me }: { d: TaskDetail; me: Me }) {
   const spent = d.work.reduce((s, w) => s + w.minutes, 0);
   return (
     <Page title={<EditTitle value={t.title} disabled={busy} onSave={(title) => patch({ title })} />} sub={<><Link to={`/projeler/${t.projectId}`}><u>{t.projectName}</u></Link>, {t.code}{d.parent && <>, üst iş <Link to={`/isler/${d.parent.id}`}><u>{d.parent.title}</u></Link></>}</>} back={`/projeler/${t.projectId}`} action={<>
+      <PickButton title="Durum" className={`btn small status ${TONE[t.category]}`} disabled={send.isPending} value={[t.statusId]} options={d.statuses.map((x) => ({ id: x.id, label: x.name, tone: TONE[x.category] }))} onPick={(v) => v !== t.statusId && run('/move', 'PUT', { statusId: v })}>{d.statuses.find((x) => x.id === t.statusId)?.name ?? 'Durum'}<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M5 7.5l5 5 5-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></PickButton>
       <button className="btn small quiet" onClick={() => run('/watch')}>{d.watching ? 'Takibi bırak' : 'Takip et'}</button></>}>
-      <div className="steps" role="group" aria-label="Durum">{d.statuses.map((x) => <button key={x.id} className={TONE[x.category]} aria-pressed={x.id === t.statusId} disabled={send.isPending} onClick={() => x.id !== t.statusId && run('/move', 'PUT', { statusId: x.id })}>{x.name}</button>)}</div>
       {t.blocked && t.category !== 'DONE' && <div className="notice">Önce şu iş bitmeli: {d.links.filter((l) => l.kind === 'BLOCKS' && !l.outgoing && l.category !== 'DONE').map((l) => <Link key={l.id} to={`/isler/${l.taskId}`}><u>{l.code} {l.title}</u> </Link>)}</div>}
       <div className="grid main">
         <div className="stack">
           <Card title="Açıklama"><EditArea label="Açıklama" value={d.description} empty="Açıklama eklemek için tıklayın" disabled={busy} onSave={(description) => patch({ description })} /></Card>
-          <Card title="Alt işler" sub={d.children.length ? `${d.children.filter((c) => c.category === 'DONE').length}/${d.children.length} bitti` : undefined} action={<Link className="btn small" to={`/isler/yeni?proje=${t.projectId}&ust=${t.id}`}>Ekle</Link>}>
-            {d.children.map((c) => <Row key={c.id} to={`/isler/${c.id}`} title={c.title} sub={[c.code, c.assigneeName ?? 'Atanmamış', c.dueOn && day(c.dueOn)].filter(Boolean).join(', ')} right={<span className={`badge ${TONE[c.category]}`}>{c.statusName}</span>} />)}
-          </Card>
-          <Card title="Bağlı işler" action={<button className="btn small" onClick={() => open('bag')}>Bağla</button>}>
-            {d.links.map((l) => <Row key={l.id} title={<Link to={`/isler/${l.taskId}`}><u>{l.code} {l.title}</u></Link>} sub={linkText(l)} right={<><span className={`badge ${TONE[l.category]}`}>{l.statusName}</span><ConfirmButton className="btn small quiet" label="Kaldır" confirm="Kaldır" question={`${l.code} ile bağ kaldırılsın mı?`} onConfirm={() => run(`/links/${l.id}`, 'DELETE')} /></>} />)}
-          </Card>
-          <Comments entity="TASK" id={t.id} me={me} names={users.data} />
-        </div>
-        <div className="stack">
           <Card title="Bilgiler" sub="Değiştirmek için üzerine tıklayın"><EditList>
             <PickRow label="Atanan" disabled={busy} value={t.assigneeId} options={[{ id: '', label: 'Atanmamış' }, ...(people.some((p) => p.id === me.id) ? [{ id: me.id, label: 'Bana ata' }] : []), ...people.filter((p) => p.id !== me.id)]} onPick={(v) => patch({ assigneeId: v ? Number(v) : null })}><span className="who"><Avatar name={t.assigneeName} />{t.assigneeName ?? 'Atanmamış'}</span></PickRow>
             <PickRow label="Öncelik" disabled={busy} value={t.priority} options={PRIORITY_OPTIONS.map((o) => ({ id: o.value, label: o.label, tone: PRIORITY[o.value][1] }))} onPick={(v) => patch({ priority: v as Priority })}><span className={`badge ${PRIORITY[t.priority][1]}`}>{PRIORITY[t.priority][0]}</span></PickRow>
@@ -130,16 +121,25 @@ function Detail({ d, me }: { d: TaskDetail; me: Me }) {
             {t.category !== 'DONE' && <InputRow label="Yüzde kaçı bitti" type="number" disabled={busy} value={t.progress} onSave={(v) => patch({ progress: Math.max(0, Math.min(99, Math.round(Number(v ?? 0)))) })}>{`%${t.progress}`}</InputRow>}
             <InputRow label="Etiketler" disabled={busy} value={t.labels.split(',').join(', ')} onSave={(v) => patch({ labels: String(v ?? '').split(',').map((x) => x.trim()).filter(Boolean) })}>{t.labels && <span className="tags">{t.labels.split(',').map((l) => <span className="tag" key={l}>{l}</span>)}</span>}</InputRow>
             <PickRow label="Üst iş" disabled={busy} value={t.parentId} options={[{ id: '', label: 'Yok' }, ...form.tasks.filter((x) => x.id !== t.id).map((x) => ({ id: x.id, label: x.title, hint: x.code }))]} onPick={(v) => patch({ parentId: v ? Number(v) : null })}>{d.parent?.title ?? <span className="muted">Yok</span>}</PickRow>
+            <ReadRow label="Harcanan süre"><span className="inline">{spent ? duration(spent) : 'Girilmedi'}<button className="btn small" onClick={() => open('sure')}>Süre ekle</button></span></ReadRow>
             <ReadRow label="Plandaki bitiş">{t.plannedFinish && t.plannedFinish !== t.dueOn && day(t.plannedFinish)}</ReadRow><ReadRow label="Açan">{t.reporterName}, {moment(t.createdAt)}</ReadRow><ReadRow label="Bitiş">{t.doneAt && moment(t.doneAt)}</ReadRow>
-          </EditList></Card>
-          <Card title="Harcanan süre" sub={spent ? `Toplam ${duration(spent)}` : undefined} action={<button className="btn small" onClick={() => open('sure')}>Ekle</button>}>
+          </EditList>
             {d.work.map((w) => <Row key={w.id} title={duration(w.minutes)} sub={[w.userName, day(w.date), w.note].filter(Boolean).join(', ')} right={(manager || w.userId === me.id) && <ConfirmButton className="btn small quiet" label="Sil" confirm="Sil" question={`${duration(w.minutes)} çalışma silinsin mi?`} onConfirm={() => run(`/work/${w.id}`, 'DELETE')} />} />)}
           </Card>
+          <div className="grid two">
+          <Card title="Alt işler" sub={d.children.length ? `${d.children.filter((c) => c.category === 'DONE').length}/${d.children.length} bitti` : undefined} action={<Link className="btn small" to={`/isler/yeni?proje=${t.projectId}&ust=${t.id}`}>Ekle</Link>}>
+            {d.children.map((c) => <Row key={c.id} to={`/isler/${c.id}`} title={c.title} sub={[c.code, c.assigneeName ?? 'Atanmamış', c.dueOn && day(c.dueOn)].filter(Boolean).join(', ')} right={<span className={`badge ${TONE[c.category]}`}>{c.statusName}</span>} />)}
+            {!d.children.length && <p className="muted">Alt iş yok.</p>}
+          </Card>
+          <Card title="Bağlı işler" action={<button className="btn small" onClick={() => open('bag')}>Bağla</button>}>
+            {d.links.map((l) => <Row key={l.id} title={<Link to={`/isler/${l.taskId}`}><u>{l.code} {l.title}</u></Link>} sub={linkText(l)} right={<><span className={`badge ${TONE[l.category]}`}>{l.statusName}</span><ConfirmButton className="btn small quiet" label="Kaldır" confirm="Kaldır" question={`${l.code} ile bağ kaldırılsın mı?`} onConfirm={() => run(`/links/${l.id}`, 'DELETE')} /></>} />)}
+            {!d.links.length && <p className="muted">Başka bir işe bağlı değil.</p>}
+          </Card>
+          </div>
           <ExtraCard entity="TASK" id={t.id} />
-          <Files entity="TASK" id={t.id} me={me} />
-          <Card title="Geçmiş"><ol className="timeline">{d.events.slice(0, 30).map((e, i) => <li key={i}>{e.message}<small>{e.by}, {moment(e.at)}</small></li>)}</ol></Card>
           {manager && <ConfirmButton className="btn quiet danger" label="İşi sil" confirm="Sil" question={`${t.code} kalıcı olarak silinecek.`} onConfirm={() => send.mutate({ path: base, method: 'DELETE' }, { onSuccess: () => navigate(`/projeler/${t.projectId}`, { replace: true }) })} />}
         </div>
+        <RecordSide entity="TASK" id={t.id} />
       </div>
     </Page>
   );

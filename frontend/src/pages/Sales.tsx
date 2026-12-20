@@ -1,15 +1,15 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { type Customer, type Option, type ProductOption, useGet, useSend } from '../api';
+import { type Contract, type Customer, type Me, type Option, type ProductOption, useGet, useSend } from '../api';
 import { type DocData, PrintButton } from '../doc';
 import { FilterBox } from '../filter';
 import { day, editNumber, fold, money, num, parseNumber, today } from '../format';
-import { Card, ConfirmButton, Facts, Loaded, Page, Picker, Stat, Table } from '../ui';
-import { RecordPanel } from './Collab';
+import { Card, ConfirmButton, Facts, Loaded, Page, Row, Picker, Stat, Table } from '../ui';
+import { RecordSide } from './Collab';
 
 export interface Sale {
   id: number; no: string; customerId: number; customerTitle: string; status: 'QUOTE' | 'CONFIRMED' | 'DONE' | 'CANCELLED'; orderDate: string; validUntil: string | null; note: string | null; movedStock: boolean;
-  net: number; vat: number; total: number; invoiceId: number | null; invoiceNo: string | null; invoiceStatus: string | null; createdBy: string; branchId: number;
+  net: number; vat: number; total: number; invoiceId: number | null; invoiceNo: string | null; invoiceStatus: string | null; createdBy: string; branchId: number; contractId: number | null;
 }
 interface SaleLine { id: number; productId: number | null; description: string; qty: number; unit: string; unitPrice: number; vatRate: number; net: number }
 interface Detail { sale: Sale; lines: SaleLine[]; openAmount: number }
@@ -57,6 +57,11 @@ export function NewSaleOrder({ quote }: { quote?: boolean }) {
   const [note, setNote] = useState('');
   const [moveStock, setMove] = useState(true);
   const [done, setDone] = useState(false);
+  // Sözleşme Teknik servis modülünün kaydıdır; modül açık değilse satışta hiç sorulmaz
+  const servis = !!useGet<Me>('/auth/me').data?.modules.includes('servis');
+  const contracts = useGet<Contract[]>('/contracts', servis);
+  const [contractId, setContract] = useState<number | null>(null);
+  const owned = (contracts.data ?? []).filter((x) => x.active && x.customerId === customerId);
   const [lines, setLines] = useState<Line[]>(() => [emptyLine()]);
   const customer = useGet<Customer>(`/customers/${customerId}`, !!customerId);
   const send = useSend<Detail>(quote ? 'Teklif kaydedildi' : 'Satış kaydedildi');
@@ -68,7 +73,8 @@ export function NewSaleOrder({ quote }: { quote?: boolean }) {
   return (
     <Page title={quote ? 'Yeni teklif' : 'Yeni satış'} sub={quote ? 'Onaylanınca satışa döner; stok ve cari teklifle değişmez.' : 'Fatura ayrı adımdır; satışı kaydettikten sonra istediğiniz zaman oluşturursunuz.'} back="/satislar" narrow>
       <div className="card form">
-        <div className="cell"><Picker label="Müşteri" required options={customers.data ?? []} value={customerId} onChange={setCustomer} /></div>
+        <div className="cell"><Picker label="Müşteri" required options={customers.data ?? []} value={customerId} onChange={(v) => { setCustomer(v); setContract(null); }} /></div>
+        {servis && owned.length > 0 && <div className="cell"><Picker label="Sözleşme (varsa)" options={owned.map((x) => ({ id: x.id, label: x.deviceLabel, hint: `${day(x.startOn)} – ${day(x.endOn)}` }))} value={contractId} onChange={setContract} /></div>}
         <div className="field cell half"><label htmlFor="s-date">Tarih</label><input id="s-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></div>
         {quote && <div className="field cell half"><label htmlFor="s-valid">Geçerlilik tarihi</label><input id="s-valid" type="date" value={validUntil} onChange={(e) => setValid(e.target.value)} /></div>}
         {!quote && c?.creditLimit != null && c.balance + total > c.creditLimit && <p className="form-error cell">Bu satışla müşterinin risk limiti ({money(c.creditLimit)}) aşılıyor. Bakiye: {money(c.balance)}</p>}
@@ -95,13 +101,14 @@ export function NewSaleOrder({ quote }: { quote?: boolean }) {
       </div>
       <Card><Facts items={[['Toplam (KDV hariç)', <b key="t">{money(total)}</b>]]} /></Card>
       <div className="dock"><button className="btn primary" disabled={!valid || send.isPending}
-        onClick={() => send.mutate({ path: '/sales', body: { customerId, date, validUntil: validUntil || null, note, quote: !!quote, moveStock, done: !quote && done, lines: parsed } }, { onSuccess: (d) => navigate(`/satislar/${d.sale.id}`, { replace: true }) })}>{quote ? 'Teklifi kaydet' : 'Satışı kaydet'}</button></div>
+        onClick={() => send.mutate({ path: '/sales', body: { customerId, date, validUntil: validUntil || null, note, quote: !!quote, moveStock, done: !quote && done, contractId, lines: parsed } }, { onSuccess: (d) => navigate(`/satislar/${d.sale.id}`, { replace: true }) })}>{quote ? 'Teklifi kaydet' : 'Satışı kaydet'}</button></div>
     </Page>
   );
 }
 
 export function SalePage() {
   const { id } = useParams();
+  const servis = !!useGet<Me>('/auth/me').data?.modules.includes('servis');
   const navigate = useNavigate();
   const q = useGet<Detail>(`/sales/${id}`);
   const customer = useGet<Customer>(`/customers/${q.data?.sale.customerId}`, !!q.data);
@@ -127,18 +134,22 @@ export function SalePage() {
       <div className="stats"><Stat label="Toplam" value={money(s.total)} hint={`KDV ${money(s.vat)}`} /><Stat label="Tarih" value={day(s.orderDate)} hint={s.validUntil ? `${day(s.validUntil)} tarihine kadar geçerli` : undefined} />
         <Stat label="Stok" value={s.movedStock ? 'Düşüldü' : 'Düşülmedi'} hint={s.status === 'QUOTE' ? 'Onaylanınca düşer' : undefined} /><Stat label="Fatura" value={invoiced(s) ? s.invoiceNo ?? 'Taslak' : 'Yok'} hint={invoiced(s) ? undefined : s.status === 'CONFIRMED' ? 'Henüz oluşturulmadı' : s.status === 'DONE' ? `Kesilmeyecek, kalan borç ${money(d.openAmount)}` : undefined} /></div>
       <div className="grid main">
+        <div className="stack">
         <Table rows={d.lines} rowKey={(l) => l.id} empty=""
           columns={[{ head: 'Kalem', cell: (l) => l.description }, { head: 'Miktar', num: true, cell: (l) => `${num(l.qty)} ${l.unit}` }, { head: 'Birim fiyat', num: true, cell: (l) => money(l.unitPrice) }, { head: 'KDV', num: true, cell: (l) => `%${l.vatRate}` }, { head: 'Tutar', num: true, cell: (l) => money(l.net) }]}
           phone={(l) => ({ title: l.description, sub: `${num(l.qty)} ${l.unit} × ${money(l.unitPrice)}`, right: money(l.net) })} />
-        <div className="stack">
-          <Card title="Bilgi"><Facts items={[['Müşteri', <Link key="c" className="link-text" to={`/musteriler/${s.customerId}`}>{s.customerTitle}</Link>], ['Kaydeden', s.createdBy], ['Ara toplam', money(s.net)], ['KDV', money(s.vat)], ['Genel toplam', <b key="t">{money(s.total)}</b>]]} /></Card>
+          <Card title="Bilgi"><Facts items={[['Müşteri', <Link key="c" className="link-text" to={`/musteriler/${s.customerId}`}>{s.customerTitle}</Link>], ['Sözleşme', s.contractId && <Link key="z" className="link-text" to={`/sozlesmeler/${s.contractId}`}>Sözleşmeyi aç</Link>], ['Kaydeden', s.createdBy], ['Ara toplam', money(s.net)], ['KDV', money(s.vat)], ['Genel toplam', <b key="t">{money(s.total)}</b>]]} /></Card>
+          {/* Teknik servis modülü açıksa satılan ürün müşterinin cihazı olarak kaydedilebilir (seri no gerektiği için kendiliğinden açılmaz) */}
+          {servis && s.status !== 'QUOTE' && s.status !== 'CANCELLED' && d.lines.some((l) => l.productId) && <Card title="Satılan cihazı kaydet" sub="Cihaz kartı açılınca garanti, bakım ve servis geçmişi izlenir">
+            {d.lines.filter((l) => l.productId).map((l) => <Row key={l.id} to={`/cihazlar/yeni?musteri=${s.customerId}&urun=${encodeURIComponent(l.description)}`} title={l.description} sub="Seri numarasını yazıp cihaz kartı aç" right="›" />)}
+          </Card>}
           {s.note && <Card title="Belgedeki not"><p className="pre">{s.note}</p></Card>}
-          <RecordPanel entity="SALE" id={s.id} />
           {s.status !== 'CANCELLED' && <div className="actions">
             {s.status === 'QUOTE' && <button className="btn quiet" disabled={send.isPending} onClick={() => confirm(false)}>Stoktan düşmeden onayla</button>}
             <ConfirmButton className="btn danger" label={s.status === 'QUOTE' ? 'Teklifi iptal et' : 'Satışı iptal et'} confirm="İptal et" question={s.movedStock ? 'Satış iptal edilsin mi? Stoktan düşen ürünler geri eklenir.' : 'Kayıt iptal edilsin mi?'} onConfirm={() => send.mutate({ path: `/sales/${s.id}/cancel` })} disabled={send.isPending} />
           </div>}
         </div>
+        <RecordSide entity="SALE" id={s.id} />
       </div>
     </Page>
   );

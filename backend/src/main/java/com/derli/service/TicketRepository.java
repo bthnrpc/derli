@@ -24,7 +24,8 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
     /** Tamamlanmış, faturalanmamış ve kapsam dışı ücretli kalemi olan kayıtlar. */
     @Query(value = """
             select t.id from ticket t where t.status = 'COMPLETED' and t.invoice_id is null and (
-              (not t.labor_covered and t.labor_rate > 0 and exists (select 1 from work_log w where w.ticket_id = t.id)) or
+              (not t.labor_covered and t.labor_fee > 0) or
+              (not t.labor_covered and t.labor_fee is null and t.labor_rate > 0 and exists (select 1 from work_log w where w.ticket_id = t.id)) or
               (not t.parts_covered and exists (select 1 from ticket_part p where p.ticket_id = t.id and p.unit_price > 0)))
             """, nativeQuery = true)
     Set<Long> idsToInvoice();

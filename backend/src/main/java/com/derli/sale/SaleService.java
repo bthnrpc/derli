@@ -43,19 +43,34 @@ public class SaleService {
     private final com.derli.customer.LedgerService ledger;
     private final com.derli.customer.Balances balances;
     private final com.derli.collab.Activity activity;
+    private final com.derli.settings.Modules modules;
 
     public record LineInput(Long productId, String description, BigDecimal qty, BigDecimal unitPrice, Integer vatRate) {}
     public record Line(Long id, Long productId, String description, BigDecimal qty, String unit, BigDecimal unitPrice, int vatRate, BigDecimal net, BigDecimal unitCost) {}
     public record Sale(Long id, String no, Long customerId, String customerTitle, String status, LocalDate orderDate, LocalDate validUntil, String note, boolean movedStock,
-                       BigDecimal net, BigDecimal vat, BigDecimal total, Long invoiceId, String invoiceNo, String invoiceStatus, String createdBy, Long branchId) {}
+                       BigDecimal net, BigDecimal vat, BigDecimal total, Long invoiceId, String invoiceNo, String invoiceStatus, String createdBy, Long branchId, Long contractId) {}
     /** openAmount: faturasız tamamlanan satışın kalan borcu; diğer durumlarda sıfır (borç faturadadır ya da henüz yoktur). */
     public record Detail(Sale sale, List<Line> lines, BigDecimal openAmount) {}
 
     private static final String SELECT = """
             select o.id, o.no, o.customer_id, c.title as customer_title, o.status, o.order_date, o.valid_until, o.note, o.moved_stock, o.net, o.vat, o.total,
-                   o.invoice_id, i.no as invoice_no, i.status as invoice_status, o.created_by, o.branch_id
+                   o.invoice_id, i.no as invoice_no, i.status as invoice_status, o.created_by, o.branch_id, o.contract_id
             from sale_order o join customer c on c.id = o.customer_id left join invoice i on i.id = o.invoice_id
             """;
+
+    /**
+     * Satışı müşterinin bir sözleşmesine bağlar. Modüller arası alan örneğidir: sözleşme Teknik servis modülünündür,
+     * o modül kapalıysa satışta bu alan ne sorulur ne kabul edilir.
+     */
+    public void setContract(long id, Long contractId) {
+        if (contractId == null) return;
+        if (!modules.has(com.derli.settings.Modules.SERVIS)) throw ApiException.rule("Sözleşme, Teknik servis modülü açıkken seçilebilir");
+        if (jdbc.sql("select count(*) from contract c join sale_order o on o.customer_id = c.customer_id where c.id = :c and o.id = :o").param("c", contractId).param("o", id).query(Long.class).single() == 0)
+            throw ApiException.rule("Seçilen sözleşme bu müşteriye ait değil");
+        jdbc.sql("update sale_order set contract_id = :c where id = :o").param("c", contractId).param("o", id).update();
+        activity.log("SALE", id, "Sözleşmeye bağlandı");
+        activity.log("CONTRACT", contractId, "Satış bağlandı: " + jdbc.sql("select no from sale_order where id = :o").param("o", id).query(String.class).single());
+    }
 
     @Transactional(readOnly = true)
     public List<Sale> list(long customerId) {
@@ -93,7 +108,7 @@ public class SaleService {
         for (Ready r : ready)
             jdbc.sql("insert into sale_order_line (order_id, product_id, description, qty, unit, unit_price, vat_rate, net) values (:o, :p, :d, :q, :u, :pr, :v, :n)").param("o", id).param("p", r.productId(), Types.BIGINT)
                     .param("d", r.description().length() > 300 ? r.description().substring(0, 300) : r.description()).param("q", r.qty()).param("u", r.unit()).param("pr", r.price()).param("v", r.vat()).param("n", r.net()).update();
-        activity.log("SALE", id, quote ? "Teklif oluşturuldu" : "Satış kaydedildi" + (done ? ", fatura kesilmeyecek" : ""));
+        activity.flow("SALE", id, quote ? "Teklif oluşturuldu" : "Satış kaydedildi" + (done ? ", fatura kesilmeyecek" : ""));
         if (!quote && moveStock) moveStock(id);
         if (!quote && done) debt(id, false);
         return get(id);
@@ -105,7 +120,7 @@ public class SaleService {
         if (!s.status().equals("CONFIRMED")) throw ApiException.rule("Yalnızca onaylı satış tamamlandı olarak kapatılabilir");
         if (s.invoiceId() != null && !"CANCELLED".equals(s.invoiceStatus())) throw ApiException.rule("Bu satışın faturası var, zaten faturalandı");
         jdbc.sql("update sale_order set status = 'DONE' where id = :id").param("id", id).update();
-        activity.log("SALE", id, "Faturasız tamamlandı, müşteriye borç yazıldı");
+        activity.flow("SALE", id, "Faturasız tamamlandı, müşteriye borç yazıldı");
         debt(id, false);
         return get(id);
     }
@@ -115,7 +130,7 @@ public class SaleService {
         if (!get(id).sale().status().equals("DONE")) throw ApiException.rule("Yalnızca tamamlanmış satış yeniden açılabilir");
         debt(id, true);
         jdbc.sql("update sale_order set status = 'CONFIRMED' where id = :id").param("id", id).update();
-        activity.log("SALE", id, "Yeniden açıldı, borç geri alındı");
+        activity.flow("SALE", id, "Yeniden açıldı, borç geri alındı");
         return get(id);
     }
 
@@ -132,7 +147,7 @@ public class SaleService {
         Sale s = get(id).sale();
         if (!s.status().equals("QUOTE")) throw ApiException.rule("Yalnızca teklif onaylanabilir");
         jdbc.sql("update sale_order set status = 'CONFIRMED' where id = :id").param("id", id).update();
-        activity.log("SALE", id, "Teklif onaylandı, satışa döndü");
+        activity.flow("SALE", id, "Teklif onaylandı, satışa döndü");
         if (moveStock) moveStock(id);
         return get(id);
     }
@@ -158,7 +173,7 @@ public class SaleService {
         List<InvoiceLine> made = inv.getLines();
         for (int i = 0; i < made.size() && i < d.lines().size(); i++) if (d.lines().get(i).unitCost() != null) made.get(i).setUnitCost(d.lines().get(i).unitCost());
         jdbc.sql("update sale_order set invoice_id = :i where id = :id").param("i", inv.getId()).param("id", id).update();
-        activity.log("SALE", id, "Fatura taslağı oluşturuldu");
+        activity.flow("SALE", id, "Fatura taslağı oluşturuldu");
         return inv.getId();
     }
 
@@ -171,7 +186,7 @@ public class SaleService {
             for (Line l : d.lines())
                 if (l.productId() != null) stock.giveBack(l.productId(), l.qty(), l.unitCost() == null ? BigDecimal.ZERO : l.unitCost(), d.sale().no());
         jdbc.sql("update sale_order set status = 'CANCELLED', moved_stock = false where id = :id").param("id", id).update();
-        activity.log("SALE", id, "İptal edildi" + (d.sale().movedStock() ? ", ürünler stoğa geri eklendi" : ""));
+        activity.flow("SALE", id, "İptal edildi" + (d.sale().movedStock() ? ", ürünler stoğa geri eklendi" : ""));
         return get(id);
     }
 }

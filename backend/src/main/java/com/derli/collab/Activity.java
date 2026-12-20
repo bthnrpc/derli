@@ -17,8 +17,17 @@ public class Activity {
     private final CurrentUser currentUser;
 
     public void log(String entity, Long id, String message) {
+        write(entity, id, message, false);
+    }
+
+    /** Kaydın durumunu değiştiren adım: geçmişe de yazılır, kayıt sayfasındaki "Akış" sekmesinde de görünür. */
+    public void flow(String entity, Long id, String message) {
+        write(entity, id, message, true);
+    }
+
+    private void write(String entity, Long id, String message, boolean flow) {
         if (id == null) return;
-        jdbc.sql("insert into activity (entity, entity_id, by_user, message) values (:e, :i, :b, :m)").param("e", entity).param("i", id).param("b", currentUser.get().getFullName())
-                .param("m", message.length() > 500 ? message.substring(0, 500) : message).update();
+        jdbc.sql("insert into activity (entity, entity_id, by_user, message, flow) values (:e, :i, :b, :m, :f)").param("e", entity).param("i", id).param("b", currentUser.get().getFullName())
+                .param("m", message.length() > 500 ? message.substring(0, 500) : message).param("f", flow).update();
     }
 }

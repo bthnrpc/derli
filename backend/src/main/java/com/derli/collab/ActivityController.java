@@ -24,14 +24,30 @@ public class ActivityController {
         this.records = records.stream().collect(Collectors.toMap(RecordAccess::entity, Function.identity()));
     }
 
-    public record Entry(Long id, Instant at, String byUser, String message) {}
+    public record Entry(Long id, Instant at, String byUser, String message, boolean flow) {}
+
+    public record Sent(String to, String subject, Instant sentAt, String sentBy) {}
+
+    /** Bu kayıt için gönderilen bildirimler (şimdilik e-posta). */
+    @GetMapping("/{entity}/{id}/sent")
+    List<Sent> sent(@PathVariable String entity, @PathVariable Long id) {
+        RecordAccess r = records.get(entity);
+        if (r == null) throw ApiException.notFound("Kayıt");
+        r.read(id);
+        return jdbc.sql("select to_address, subject, sent_at, sent_by from mail_log where kind = :k and ref_id = :i order by id desc limit 100").param("k", entity).param("i", id)
+                .query((rs, n) -> new Sent(rs.getString(1), rs.getString(2), rs.getTimestamp(3).toInstant(), rs.getString(4))).list();
+    }
 
     @GetMapping("/{entity}/{id}")
     List<Entry> list(@PathVariable String entity, @PathVariable Long id) {
         RecordAccess r = records.get(entity);
         if (r == null) throw ApiException.notFound("Kayıt");
         r.read(id);
-        return jdbc.sql("select id, at, by_user, message from activity where entity = :e and entity_id = :i order by id desc limit 200").param("e", entity).param("i", id)
-                .query((rs, n) -> new Entry(rs.getLong(1), rs.getTimestamp(2).toInstant(), rs.getString(3), rs.getString(4))).list();
+        // Servis kaydı ve iş geçmişini kendi tablosunda tutar; ekranda aynı bölümde gösterilir
+        String sql = entity.equals("TICKET") ? "select id, at, by_user, message, flow from ticket_event where ticket_id = :i order by id desc limit 200"
+                : entity.equals("TASK") ? "select id, at, by_user, message, flow from task_event where task_id = :i order by id desc limit 200"
+                : "select id, at, by_user, message, flow from activity where entity = :e and entity_id = :i order by id desc limit 200";
+        return jdbc.sql(sql).param("e", entity).param("i", id)
+                .query((rs, n) -> new Entry(rs.getLong(1), rs.getTimestamp(2).toInstant(), rs.getString(3), rs.getString(4), rs.getBoolean(5))).list();
     }
 }

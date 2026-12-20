@@ -5,7 +5,7 @@ import { type BillingPreview, type Contract, type DeviceOption, useDefs, useGet,
 import { ExtraCard, useExtraList } from './Extra';
 import { addYear, day, fold, money, num, today } from '../format';
 import { Card, ConfirmButton, Facts, FormPage, Loaded, Page, Table } from '../ui';
-import { RecordPanel } from './Collab';
+import { RecordSide } from './Collab';
 
 const due = (c: Contract) => { const m = today().slice(0, 7); return c.active && c.startOn.slice(0, 7) <= m && c.endOn.slice(0, 7) >= m && (c.lastPeriod ?? '') < m; };
 const soon = (c: Contract) => c.active && (Date.parse(c.endOn) - Date.parse(today())) / 86_400_000 <= 45;
@@ -60,7 +60,8 @@ export function ContractPage() {
   const c = list.data?.find((x) => x.id === Number(id));
   if (!c) return <Page title="Sözleşme" back="/sozlesmeler"><Loaded q={list}>{() => <p className="hint">Sözleşme bulunamadı.</p>}</Loaded></Page>;
   return (
-    <Page title={c.customerTitle} sub={c.deviceLabel} back="/sozlesmeler">
+    <Page title={c.customerTitle} sub={c.deviceLabel} back="/sozlesmeler" action={<button className="btn small primary" disabled={!preview.data || preview.isError || send.isPending} onClick={() => send.mutate({ path: `/contracts/${c.id}/bill` }, { onSuccess: (r) => navigate(`/faturalar/${r.invoiceId}`) })}>Fatura taslağı oluştur</button>}>
+      <div className="grid main"><div className="stack">
       <div className="grid two">
         <Card title="Sözleşme"><Facts items={[['Süre', `${day(c.startOn)} – ${day(c.endOn)}`], ['Aylık ücret', money(c.monthlyFee)], ['Dahil S/B', `${num(c.includedBw)}, aşan ${num(c.bwPrice)} ₺`], ['Dahil renkli', c.includedColor || c.colorPrice ? `${num(c.includedColor)}, aşan ${num(c.colorPrice)} ₺` : null], ['Kapsam', [c.coversLabor && 'işçilik', c.coversParts && 'parça ve toner'].filter(Boolean).join(', ') || 'yok'], ['Son faturalanan ay', c.lastPeriod]]} /></Card>
         <Card title="Sıradaki fatura">
@@ -68,11 +69,8 @@ export function ContractPage() {
         </Card>
       </div>
       <ExtraCard entity="CONTRACT" id={c.id} />
-      <RecordPanel entity="CONTRACT" id={c.id} />
-      <div className="dock">
-        {c.active && <ConfirmButton label="Sonlandır" question="Sözleşme pasife alınacak. Yeni servisler kapsam dışı sayılır." confirm="Sonlandır" onConfirm={() => send.mutate({ path: `/contracts/${c.id}/deactivate` })} />}
-        <button className="btn primary" disabled={!preview.data || preview.isError || send.isPending} onClick={() => send.mutate({ path: `/contracts/${c.id}/bill` }, { onSuccess: (r) => navigate(`/faturalar/${r.invoiceId}`) })}>Fatura taslağı oluştur</button>
-      </div>
+      <div className="actions">{c.active && <ConfirmButton className="btn danger" label="Sonlandır" question="Sözleşme pasife alınacak. Yeni servisler kapsam dışı sayılır." confirm="Sonlandır" onConfirm={() => send.mutate({ path: `/contracts/${c.id}/deactivate` })} />}</div>
+      </div><RecordSide entity="CONTRACT" id={c.id} /></div>
     </Page>
   );
 }

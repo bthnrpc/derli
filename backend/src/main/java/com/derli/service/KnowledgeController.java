@@ -1,6 +1,7 @@
 package com.derli.service;
 
 import com.derli.common.ApiException;
+import com.derli.security.AppUser;
 import com.derli.security.CurrentUser;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -27,9 +28,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Bilgi defteri: arızaların nasıl çözüldüğünü yazılı tutar ve yeni servis kaydında benzer çözümleri önerir.
+ * Bilgi defteri: firmanın yazılı bilgisi (arıza çözümü, kurulum, nasıl yapılır). Konular Ayarlar'dan tanımlanır; herkes okur ve yazar, silmeyi ofis yapar.
+ * Arıza çözümleri yeni servis kaydında benzer çözüm olarak önerilir.
  * Çözüm yazıları servis kayıtlarına bağlanır; hangi çözümün kaç işte işe yaradığı böylece görülür.
- * Teknisyen de okur ve yazar, çünkü çözümü bulan odur. Arıza grupları Ayarlar'dan tanımlanır.
+ * Arıza grupları da Ayarlar'dan tanımlanır.
  */
 @RestController
 @RequestMapping("/api/kb")
@@ -37,7 +39,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Transactional
 public class KnowledgeController {
     private static final String SELECT = """
-            select a.id, a.title, a.body, a.fault_group_id, a.device_model, a.tags, a.created_by, a.updated_at,
+            select a.id, a.title, a.body, a.topic_id, a.fault_group_id, a.device_model, a.tags, a.created_by, a.updated_at,
                    (select count(*) from kb_link l where l.article_id = a.id) as uses
             from kb_article a
             """;
@@ -45,8 +47,8 @@ public class KnowledgeController {
     private final TicketService tickets;
     private final CurrentUser currentUser;
 
-    public record Article(Long id, String title, String body, Long faultGroupId, String deviceModel, String tags, String createdBy, Instant updatedAt, long uses) {}
-    public record ArticleInput(@NotBlank @Size(max = 200) String title, @NotBlank @Size(max = 20000) String body, Long faultGroupId, @Size(max = 200) String deviceModel, @Size(max = 400) String tags, Long ticketId) {}
+    public record Article(Long id, String title, String body, Long topicId, Long faultGroupId, String deviceModel, String tags, String createdBy, Instant updatedAt, long uses) {}
+    public record ArticleInput(@NotBlank @Size(max = 200) String title, @NotBlank @Size(max = 20000) String body, Long topicId, @Size(max = 400) String tags, Long ticketId) {}
     public record Linked(Long id, String no, String customerTitle, String device) {}
     public record Detail(Article article, List<Linked> tickets) {}
     /** Benzer, daha önce tamamlanmış servis kaydı ve orada yazılan çözüm. */
@@ -69,26 +71,34 @@ public class KnowledgeController {
                 """).param("a", id).query(Linked.class).list());
     }
 
-    /** ticketId verilirse çözüm o servis kaydına bağlı olarak açılır. */
+    /**
+     * ticketId verilirse yazı o servis kaydına bağlı açılır; kaydın arıza grubu ve cihaz modeli yazıya kendiliğinden işlenir.
+     * Bu ikisi formda sorulmaz: yalnızca benzer servis kaydında öneri çıkarmak için tutulur. Yazının diğer alanları türüne göre Ayarlar'dan tanımlanır.
+     */
     @PostMapping
     public Map<String, Long> create(@Valid @RequestBody ArticleInput in) {
-        group(in.faultGroupId());
-        Long id = params(jdbc.sql("insert into kb_article (title, body, fault_group_id, device_model, tags, created_by) values (:t, :b, :g, :m, :tags, :by) returning id"), in)
-                .param("by", currentUser.get().getFullName()).query(Long.class).single();
-        if (in.ticketId() != null) link(id, in.ticketId());
+        topic(in.topicId());
+        Ticket t = in.ticketId() == null ? null : tickets.find(in.ticketId());
+        String model = t == null ? null : t.getDevice() != null ? t.getDevice().getBrand() + " " + t.getDevice().getModel() : t.getItemName();
+        Long id = params(jdbc.sql("insert into kb_article (title, body, topic_id, fault_group_id, device_model, tags, created_by) values (:t, :b, :topic, :g, :m, :tags, :by) returning id"), in)
+                .param("g", t == null ? null : t.getFaultGroupId(), Types.BIGINT).param("m", blank(model), Types.VARCHAR).param("by", currentUser.get().getFullName()).query(Long.class).single();
+        if (t != null) link(id, in.ticketId());
         return Map.of("id", id);
     }
 
     @PutMapping("/{id}")
     public void update(@PathVariable long id, @Valid @RequestBody ArticleInput in) {
         find(id);
-        group(in.faultGroupId());
-        params(jdbc.sql("update kb_article set title = :t, body = :b, fault_group_id = :g, device_model = :m, tags = :tags, updated_at = now() where id = :id"), in).param("id", id).update();
+        topic(in.topicId());
+        params(jdbc.sql("update kb_article set title = :t, body = :b, topic_id = :topic, tags = :tags, updated_at = now() where id = :id"), in).param("id", id).update();
     }
 
     @DeleteMapping("/{id}")
     public void delete(@PathVariable long id) {
+        AppUser.Role role = currentUser.get().getRole();
+        if (role != AppUser.Role.ADMIN && role != AppUser.Role.OFFICE) throw ApiException.forbidden();
         find(id);
+        jdbc.sql("delete from custom_value where entity_id = :id and field_id in (select id from custom_field where entity = 'ARTICLE')").param("id", id).update();
         jdbc.sql("delete from kb_article where id = :id").param("id", id).update();
     }
 
@@ -143,12 +153,12 @@ public class KnowledgeController {
         return jdbc.sql(SELECT + " where a.id = :id").param("id", id).query(Article.class).optional().orElseThrow(() -> ApiException.notFound("Çözüm"));
     }
 
-    private void group(Long id) {
-        if (id != null && jdbc.sql("select count(*) from definition where id = :i and kind = 'FAULT_GROUP'").param("i", id).query(Long.class).single() == 0) throw ApiException.notFound("Arıza grubu");
+    private void topic(Long id) {
+        if (id != null && jdbc.sql("select count(*) from definition where id = :i and kind = 'KB_TOPIC'").param("i", id).query(Long.class).single() == 0) throw ApiException.notFound("Konu");
     }
 
     private static JdbcClient.StatementSpec params(JdbcClient.StatementSpec sql, ArticleInput in) {
-        return sql.param("t", in.title().trim()).param("b", in.body().trim()).param("g", in.faultGroupId(), Types.BIGINT).param("m", blank(in.deviceModel()), Types.VARCHAR).param("tags", in.tags() == null ? "" : in.tags().trim());
+        return sql.param("topic", in.topicId(), Types.BIGINT).param("t", in.title().trim()).param("b", in.body().trim()).param("tags", in.tags() == null ? "" : in.tags().trim());
     }
 
     private static String blank(String s) {

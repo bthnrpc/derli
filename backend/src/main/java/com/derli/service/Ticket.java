@@ -18,6 +18,10 @@ import lombok.Setter;
 public class Ticket extends BaseEntity {
     /** Firmanın tanımladığı atölye aşaması; boş olabilir. */
     private Long stageId;
+    /** Firmanın tanımladığı durum (ticket_state); status bu durumun sınıfıdır ve onunla birlikte değişir. */
+    private Long stateId;
+    /** Aynı ziyarette bakılan cihazların kayıtlarını bağlar; tek cihazlı işte boştur. */
+    private String visitNo;
     /** Firmanın tanımladığı arıza grubu; bilgi defteri önerileri ve raporlar buna bakar. */
     private Long faultGroupId;
 
@@ -77,6 +81,8 @@ public class Ticket extends BaseEntity {
     private boolean laborCovered;
     private boolean partsCovered;
     private BigDecimal laborRate;
+    /** Doğrudan yazılan toplam işçilik ücreti; doluysa saat ücreti x süre yerine bu faturalanır. */
+    private BigDecimal laborFee;
     private Instant openedAt = Instant.now();
     private Instant completedAt;
     @ManyToOne(fetch = FetchType.LAZY)

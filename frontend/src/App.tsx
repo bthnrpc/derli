@@ -179,7 +179,7 @@ function Shell({ user }: { user: Me }) {
           <>
             <Route path="/alislar" element={<Purchases />} />
             <Route path="/alislar/yeni" element={<NewPurchase />} />
-            <Route path="/alislar/:id" element={<PurchasePage me={user} />} />
+            <Route path="/alislar/:id" element={<PurchasePage />} />
             <Route path="/tedarikciler" element={<Suppliers />} />
             <Route path="/tedarikciler/yeni" element={<NewSupplier />} />
             <Route path="/tedarikciler/:id" element={<SupplierPage />} />

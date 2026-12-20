@@ -52,6 +52,7 @@ public class TicketService {
     private final SettingsController settings;
     private final Definitions definitions;
     private final Modules modules;
+    private final TicketStates states;
     private final org.springframework.jdbc.core.simple.JdbcClient jdbc;
 
     public void setFaultGroup(Long id, Long groupId) {
@@ -103,9 +104,10 @@ public class TicketService {
             t.setReceivedAt(Instant.now());
         }
         detectCoverage(t);
+        t.setStateId(states.first(Ticket.Status.OPEN).id());
         tickets.saveAndFlush(t);
-        log(t, "Kayıt açıldı");
-        if (t.getCustody() == Ticket.Custody.WORKSHOP) log(t, "Cihaz müşteriden teslim alındı");
+        flow(t, "Kayıt açıldı");
+        if (t.getCustody() == Ticket.Custody.WORKSHOP) flow(t, "Cihaz müşteriden teslim alındı");
         if (technicianId != null) assign(t.getId(), technicianId);
         return t;
     }
@@ -164,7 +166,7 @@ public class TicketService {
                 if (from == Ticket.Custody.CUSTOMER) t.setReceivedAt(Instant.now());
                 t.setDeliveredAt(null);
                 t.setDeliveredTo(null);
-                log(t, switch (from) {
+                flow(t, switch (from) {
                     case EXTERNAL -> "Cihaz dış servisten döndü";
                     case DELIVERED -> "Teslim geri alındı, cihaz atölyede";
                     default -> "Cihaz müşteriden teslim alındı" + (who == null ? "" : ", teslim eden: " + who);
@@ -173,7 +175,7 @@ public class TicketService {
             case EXTERNAL -> {
                 if (from != Ticket.Custody.WORKSHOP) throw ApiException.rule("Yalnızca atölyedeki cihaz dış servise gönderilir");
                 if (who == null) throw ApiException.rule("Nereye gönderildiğini yazın");
-                log(t, "Dış servise gönderildi: " + who);
+                flow(t, "Dış servise gönderildi: " + who);
             }
             case DELIVERED -> {
                 if (from != Ticket.Custody.WORKSHOP) throw ApiException.rule("Cihaz atölyede değil");
@@ -182,7 +184,7 @@ public class TicketService {
                 if (t.getLoaner() != null && !t.isLoanerReturned()) throw ApiException.rule("Yedek cihaz geri alınmadı: " + t.getLoaner());
                 t.setDeliveredAt(Instant.now());
                 t.setDeliveredTo(who);
-                log(t, "Teslim edildi: " + who);
+                flow(t, "Teslim edildi: " + who);
             }
             case CUSTOMER -> throw ApiException.rule("Teslim için \"Teslim et\" kullanın");
         }
@@ -235,22 +237,80 @@ public class TicketService {
         return t;
     }
 
-    public Ticket setBilling(Long id, boolean laborCovered, boolean partsCovered, BigDecimal laborRate) {
+    /** Müşteriye yansıyacak işçilik: toplam ücret yazıldıysa o, yoksa saat ücreti x çalışılan süre. */
+    public static BigDecimal laborNet(Ticket t, BigDecimal hours) {
+        if (t.isLaborCovered()) return BigDecimal.ZERO;
+        return t.getLaborFee() != null ? t.getLaborFee() : com.derli.billing.InvoiceTotals.lineNet(hours, t.getLaborRate());
+    }
+
+    public Ticket setBilling(Long id, boolean laborCovered, boolean partsCovered, BigDecimal laborRate, BigDecimal laborFee) {
         requireOffice();
         Ticket t = find(id);
         if (t.getInvoice() != null) throw ApiException.rule("Faturalanmış kayıt değiştirilemez");
         t.setLaborCovered(laborCovered);
         t.setPartsCovered(partsCovered);
         t.setLaborRate(laborRate);
-        log(t, "Ücretlendirme güncellendi");
+        t.setLaborFee(laborFee);
+        log(t, laborFee == null ? "Ücretlendirme güncellendi" : "Ücretlendirme güncellendi, işçilik " + laborFee.toPlainString() + " ₺");
         return t;
     }
 
+    public record Meter(java.time.LocalDate readOn, Long bw, Long color, String createdBy, boolean ours) {}
+
+    /** Kaydın cihazında okunan son sayaç ve cihazın bizim (kirada) olup olmadığı; servis kaydının sayfasında gösterilir. */
+    @Transactional(readOnly = true)
+    public Meter lastMeter(Long id) {
+        Ticket t = find(id);
+        if (t.getDevice() == null) return null;
+        boolean ours = "RENTED".equals(t.getDevice().getOwnership());
+        return jdbc.sql("select read_on, bw, color, created_by from meter_reading where device_id = :d order by id desc limit 1").param("d", t.getDevice().getId())
+                .query((rs, n) -> new Meter(rs.getDate(1).toLocalDate(), rs.getLong(2), rs.getLong(3), rs.getString(4), ours)).optional().orElse(new Meter(null, null, null, null, ours));
+    }
+
+    /** Kaydı, aynı müşterinin başka bir kaydıyla aynı ziyarete bağlar. */
+    public void joinVisit(Ticket t, Long otherId) {
+        Ticket other = find(otherId);
+        if (!other.getCustomer().getId().equals(t.getCustomer().getId())) throw ApiException.rule("Aynı ziyarete yalnızca aynı müşterinin kayıtları bağlanır");
+        if (other.getVisitNo() == null) other.setVisitNo(other.getNo());
+        t.setVisitNo(other.getVisitNo());
+        log(t, "Aynı ziyaret: " + other.getNo());
+    }
+
+    /** Aynı ziyaretteki diğer kayıtlar. */
+    @Transactional(readOnly = true)
+    public List<Ticket> siblings(Long id) {
+        Ticket t = find(id);
+        if (t.getVisitNo() == null) return List.of();
+        return tickets.findAllById(jdbc.sql("select id from ticket where visit_no = :v and id <> :i order by id").param("v", t.getVisitNo()).param("i", id).query(Long.class).list());
+    }
+
+    /** Sınıfa göre durum değişikliği (iptal düğmesi, fatura iptali gibi yerler): o sınıfın ilk durumuna geçer. */
     public Ticket move(Long id, Ticket.Status next, String resolution) {
         Ticket t = find(id);
+        apply(t, next, resolution);
+        TicketStates.State state = states.first(next);
+        t.setStateId(state.id());
+        flow(t, state.name());
+        return t;
+    }
+
+    /** Firmanın tanımladığı duruma geçiş; yalnızca Ayarlar'da izin verilen geçişler yapılır. */
+    public Ticket moveTo(Long id, long stateId, String resolution) {
+        Ticket t = find(id);
+        if (t.getStateId() != null && t.getStateId() == stateId) return t;
+        TicketStates.State state = states.find(stateId);
+        if (!state.active()) throw ApiException.rule("Bu durum kullanımdan kaldırılmış");
+        if (!states.allowed(t.getStateId(), stateId)) throw ApiException.rule("Bu durumdan \"" + state.name() + "\" durumuna geçiş tanımlı değil (Ayarlar, Teknik servis)");
+        if (state.category() != t.getStatus()) apply(t, state.category(), resolution);
+        t.setStateId(stateId);
+        flow(t, state.name());
+        return t;
+    }
+
+    private void apply(Ticket t, Ticket.Status next, String resolution) {
         if (!t.getStatus().canMoveTo(next)) throw ApiException.rule("Bu durum değişikliği yapılamaz");
         if (t.getInvoice() != null) throw ApiException.rule("Faturalanmış kayıt yeniden açılamaz, önce faturayı iptal edin");
-        if (next == Ticket.Status.CANCELLED && parts.existsByTicketId(id))
+        if (next == Ticket.Status.CANCELLED && parts.existsByTicketId(t.getId()))
             throw ApiException.rule("İptal etmeden önce kullanılan parçaları çıkarın");
         if (next == Ticket.Status.COMPLETED) {
             if (resolution == null || resolution.isBlank()) throw ApiException.rule("Yapılan işlemi yazmadan kayıt kapatılamaz");
@@ -260,14 +320,6 @@ public class TicketService {
         }
         t.setCompletedAt(next == Ticket.Status.COMPLETED ? Instant.now() : null);
         t.setStatus(next);
-        log(t, switch (next) {
-            case IN_PROGRESS -> "İşleme alındı";
-            case WAITING_PART -> "Parça bekleniyor";
-            case COMPLETED -> "Tamamlandı";
-            case CANCELLED -> "İptal edildi";
-            case OPEN -> "Açıldı";
-        });
-        return t;
     }
 
     /** Parça anında stoktan düşer. unitPrice boşsa ürünün satış fiyatı kullanılır. */
@@ -334,7 +386,10 @@ public class TicketService {
         if (t.getInvoice() != null) throw ApiException.rule("Bu kayıt zaten faturalandı");
         List<InvoiceService.NewLine> lines = new ArrayList<>();
         BigDecimal hours = hours(logs.findByTicketIdOrderById(id));
-        if (!t.isLaborCovered() && hours.signum() > 0 && t.getLaborRate().signum() > 0)
+        if (!t.isLaborCovered() && t.getLaborFee() != null) {
+            // Toplam işçilik ücreti yazılmışsa tek kalem olarak faturalanır
+            if (t.getLaborFee().signum() > 0) lines.add(new InvoiceService.NewLine(null, "Servis işçiliği - " + t.getNo(), BigDecimal.ONE, "Adet", t.getLaborFee(), settings.get().laborVatRate(), false));
+        } else if (!t.isLaborCovered() && hours.signum() > 0 && t.getLaborRate().signum() > 0)
             lines.add(new InvoiceService.NewLine(null, "Servis işçiliği - " + t.getNo(), hours, "Saat", t.getLaborRate(),
                     settings.get().laborVatRate(), false));
         if (!t.isPartsCovered())
@@ -383,7 +438,17 @@ public class TicketService {
     }
 
     private void log(Ticket t, String message) {
+        write(t, message, false);
+    }
+
+    /** Kaydın durumunu ya da cihazın yerini değiştiren adım; Akış sekmesinde de görünür. */
+    private void flow(Ticket t, String message) {
+        write(t, message, true);
+    }
+
+    private void write(Ticket t, String message, boolean flow) {
         TicketEvent e = new TicketEvent();
+        e.setFlow(flow);
         e.setTicket(t);
         e.setByUser(currentUser.get().getFullName());
         e.setMessage(message);
