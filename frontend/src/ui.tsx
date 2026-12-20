@@ -300,7 +300,8 @@ export interface FieldSpec {
   type?: 'text' | 'area' | 'number' | 'int' | 'date' | 'check' | 'select' | 'pick' | 'multi' | 'tel' | 'email' | 'password' | 'time';
   required?: boolean;
   options?: { value: string; label: string }[];
-  pick?: { id: number | string; label: string; hint?: string }[];
+  /** Seçenekler başka bir alana bağlıysa işlev verilir; seçili değer listede kalmazsa boş sayılır. */
+  pick?: { id: number | string; label: string; hint?: string }[] | ((v: Values) => { id: number | string; label: string; hint?: string }[]);
   hint?: string;
   half?: boolean;
   /** Bu alandan önce bölüm başlığı koyar. */
@@ -328,6 +329,8 @@ export function FormPage({ title, sub, fields, initial = {}, submit = 'Kaydet', 
   const [error, setError] = useState<{ name: string; text: string } | null>(null);
   const formId = useId();
   const visible = fields.filter((f) => !f.show || f.show(values));
+  const picks = (f: FieldSpec) => (typeof f.pick === 'function' ? f.pick(values) : f.pick ?? []);
+  const picked = (f: FieldSpec) => (typeof f.pick === 'function' && !picks(f).some((o) => o.id === values[f.name]) ? null : values[f.name]);
   const set = (name: string, v: unknown) => setValues((old) => ({ ...old, [name]: v }));
   const fail = (name: string, text: string) => {
     setError({ name, text });
@@ -338,7 +341,7 @@ export function FormPage({ title, sub, fields, initial = {}, submit = 'Kaydet', 
     e.preventDefault();
     const out: Values = {};
     for (const f of visible) {
-      const raw = values[f.name];
+      const raw = f.type === 'pick' ? picked(f) : values[f.name];
       if (f.type === 'check' || f.type === 'multi') { out[f.name] = raw; continue; }
       if (raw == null || String(raw).trim() === '') {
         if (f.required) return fail(f.name, `${f.label} alanı boş bırakılamaz`);
@@ -356,8 +359,8 @@ export function FormPage({ title, sub, fields, initial = {}, submit = 'Kaydet', 
   const render = (f: FieldSpec) => {
     const id = `${formId}-${f.name}`;
     const v = values[f.name];
-    if (f.type === 'pick') return <Picker label={f.label} required={f.required} options={f.pick ?? []} value={v} onChange={(x) => set(f.name, x)} />;
-    if (f.type === 'multi') return <MultiPicker label={f.label} options={f.pick ?? []} value={v} onChange={(x) => set(f.name, x)} />;
+    if (f.type === 'pick') return <Picker label={f.label} required={f.required} options={picks(f)} value={picked(f)} onChange={(x) => set(f.name, x)} />;
+    if (f.type === 'multi') return <MultiPicker label={f.label} options={picks(f)} value={v} onChange={(x) => set(f.name, x)} />;
     if (f.type === 'check') return <label className="check"><input type="checkbox" checked={v} onChange={(e) => set(f.name, e.target.checked)} /><span>{f.label}{f.hint && <small>{f.hint}</small>}</span></label>;
     const numeric = f.type === 'number' || f.type === 'int';
     const bad = error?.name === f.name;

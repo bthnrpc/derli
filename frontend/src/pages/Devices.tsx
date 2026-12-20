@@ -43,7 +43,7 @@ export function NewDevice() {
   const navigate = useNavigate();
   // Satıştan gelindiyse ürün adı marka ve model olarak hazır gelir
   const name = (params.get('urun') ?? '').trim();
-  return <DeviceForm customerId={Number(params.get('musteri')) || undefined} prefill={name ? { brand: name.split(' ')[0], model: name.split(' ').slice(1).join(' ') } : undefined} onClose={() => navigate(-1)} onSaved={(d) => navigate(`/cihazlar/${d.id}`, { replace: true })} />;
+  return <DeviceForm customerId={Number(params.get('musteri')) || undefined} prefill={name ? { brand: name.split(' ')[0], model: name.split(' ').slice(1).join(' ') } : undefined} onClose={() => navigate(-1)} onSaved={(d) => navigate(params.get('sonra') === 'sozlesme' ? `/sozlesmeler/yeni?cihaz=${d.id}` : `/cihazlar/${d.id}`, { replace: true })} />;
 }
 
 function DeviceForm({ device, customerId, prefill, onClose, onSaved }: { device?: Device; customerId?: number; prefill?: { brand?: string; model?: string }; onClose: () => void; onSaved: (d: Device) => void }) {
