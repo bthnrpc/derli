@@ -133,7 +133,8 @@ a.stat:hover { background: var(--hover); }
 input:not([type='checkbox']), select, textarea { width: 100%; min-height: 48px; padding: 10px 13px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); font-size: 16px; }
 input:hover, select:hover, textarea:hover { border-color: var(--muted); }
 textarea { resize: vertical; }
-.field { display: grid; gap: 6px; align-content: start; min-width: 0; }
+/* Tek sütun içeriğe göre genişlemez: uzun seçim yazısı kutuyu taşırmaz, üç noktayla kısalır */
+.field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; align-content: start; min-width: 0; }
 .field label, .field .label { font-weight: 600; }
 .field small, .check small { color: var(--muted); display: block; font-size: 0.92rem; }
 .field.bad input, .field.bad textarea { border-color: var(--red); }
@@ -799,7 +800,9 @@ button.bar-search { cursor: pointer; font: inherit; }
 
 /* ---- Satış kalemi ve belge yazdırma penceresi (19 Aralık 2026) ---- */
 [data-readonly] a[href$='/teklif'] { display: none !important; }
-@media (min-width: 900px) { .sale-line.order { grid-template-columns: 2fr 2fr 1fr 1fr 36px; } .sale-line.order > .field:first-child { grid-column: auto; } }
+.sale-line.order { grid-template-columns: 1fr 1fr 1fr 36px; } .sale-line.order > .field:first-child, .sale-line.order > .field:nth-child(2) { grid-column: 1 / -1; }
+@media (min-width: 900px) { .sale-line.order { grid-template-columns: 2fr 2fr 1fr 1fr 96px 36px; } .sale-line.order > .field:first-child, .sale-line.order > .field:nth-child(2) { grid-column: auto; } }
+.link-plain { text-decoration: underline; text-underline-offset: 3px; }
 .doc-layer { position: fixed; inset: 0; z-index: 60; overflow: auto; padding: 0 12px 40px; background: rgb(10 35 48 / 0.6); }
 .doc-bar { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; max-width: 860px; margin: 0 auto 12px; padding: 10px 12px; background: var(--surface); border: 1px solid var(--line); border-top: 0; border-radius: 0 0 4px 4px; box-shadow: var(--lift); }
 .doc-bar-right { display: flex; gap: 8px; margin-left: auto; }
@@ -823,7 +826,8 @@ button.bar-search { cursor: pointer; font: inherit; }
 .doc.t-kalin .doc-title h1 { font-size: 34px; text-transform: uppercase; letter-spacing: 0.04em; } .doc.t-kalin .doc-lines th { background: var(--d-ink); color: #fff; border: 0; } .doc.t-kalin .doc-totals .grand { padding: 10px 12px; background: var(--d-ink); color: #fff; border: 0; } .doc.t-kalin .doc-totals .grand dt { color: #fff; }
 .doc.t-cizgili .doc-head { border-bottom: 1px solid var(--d-line); } .doc.t-cizgili .doc-lines tbody tr:nth-child(odd) td { background: #f2f6f9; } .doc.t-cizgili .doc-lines td { border-bottom: 0; } .doc.t-cizgili .doc-lines th { border-bottom: 2px solid var(--d-accent); color: var(--d-accent); }
 .doc.t-serit { border-left: 14px solid var(--d-accent); } .doc.t-serit .doc-head { border-bottom: 1px solid var(--d-line); } .doc.t-serit .doc-title h1, .doc.t-serit .doc-company { color: var(--d-accent); } .doc.t-serit .doc-lines th { border-bottom: 2px solid var(--d-accent); } .doc.t-serit .doc-totals .grand { border-top-color: var(--d-accent); color: var(--d-accent); } .doc.t-serit .doc-totals .grand dt { color: var(--d-accent); }
-@media (max-width: 619px) { .doc { padding: 24px 18px; min-height: 0; font-size: 13px; } .doc-head, .doc-meta, .doc-foot { flex-direction: column; gap: 14px; } .doc-title { text-align: left; } .doc-lines th:nth-child(4), .doc-lines td:nth-child(4) { display: none; } .doc-bar .seg button { padding: 0 9px; } }
+@media (max-width: 619px) { .doc { padding: 24px 18px; min-height: 0; font-size: 13px; } .doc-head, .doc-meta, .doc-foot { flex-direction: column; gap: 14px; } .doc-title { text-align: left; } .doc-lines:not(.statement):not(.no-vat) th:nth-child(4), .doc-lines:not(.statement):not(.no-vat) td:nth-child(4) { display: none; } .doc-part { margin-top: 24px; } .doc-part > b { display: block; margin-bottom: 6px; font-size: 15px; }
+.doc-lines.statement { font-size: 12px; } .doc-lines.statement td:first-child { white-space: nowrap; } .doc-lines.statement td, .doc-lines.statement th { padding: 7px 5px; } .doc-bar .seg button { padding: 0 9px; } }
 @media print {
   body.has-doc > :not(.doc-layer) { display: none !important; }
   body.has-doc { background: #fff; } .doc-layer { position: static; padding: 0; background: none; overflow: visible; } .doc-bar { display: none; }

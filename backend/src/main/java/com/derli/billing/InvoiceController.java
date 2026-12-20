@@ -25,6 +25,7 @@ public class InvoiceController {
     private final CustomerRepository customers;
     private final ProductRepository products;
     private final Balances balances;
+    private final org.springframework.jdbc.core.simple.JdbcClient jdbc;
 
     public record SaleLine(@NotNull Long productId, @NotNull @Positive @Digits(integer = 12, fraction = 3) BigDecimal qty,
                            @NotNull @PositiveOrZero @Digits(integer = 11, fraction = 4) BigDecimal unitPrice) {}
@@ -36,20 +37,24 @@ public class InvoiceController {
                              String customerTaxOffice, String customerAddress, Invoice.Status status,
                              Invoice.Source source, String sourceRef, LocalDate issueDate, LocalDate dueDate,
                              String withholdingCode, int withholdingTenths, BigDecimal net, BigDecimal vat,
-                             BigDecimal withheld, BigDecimal payable, BigDecimal openAmount, List<LineDto> lines, Long branchId) {
+                             BigDecimal withheld, BigDecimal payable, BigDecimal openAmount, List<LineDto> lines, Long branchId, String siteName) {
         static InvoiceDto of(Invoice i, boolean withLines, BigDecimal open) {
+            return of(i, withLines, open, null);
+        }
+
+        static InvoiceDto of(Invoice i, boolean withLines, BigDecimal open, String siteName) {
             Customer c = i.getCustomer();
             return new InvoiceDto(i.getId(), i.getNo(), c.getId(), c.getTitle(), c.getTaxNo(), c.getTaxOffice(),
                     c.getAddress(), i.getStatus(), i.getSource(), i.getSourceRef(), i.getIssueDate(), i.getDueDate(),
                     i.getWithholdingCode(), i.getWithholdingTenths(), i.getNet(), i.getVat(), i.getWithheld(), i.getPayable(), open,
                     !withLines ? List.of() : i.getLines().stream().map(l -> new LineDto(l.getDescription(), l.getQty(),
-                            l.getUnit(), l.getUnitPrice(), l.getVatRate(), l.getNet())).toList(), i.getBranchId());
+                            l.getUnit(), l.getUnitPrice(), l.getVatRate(), l.getNet())).toList(), i.getBranchId(), siteName);
         }
     }
 
     @GetMapping
     List<InvoiceDto> list(@RequestParam(defaultValue = "0") long customerId) {
-        var open = balances.openByInvoice();
+        var open = balances.openByInvoice(customerId);
         return invoices.list(customerId).stream().filter(i -> com.derli.common.BranchScope.sees(i.getBranchId())).map(i -> InvoiceDto.of(i, false, open.getOrDefault(i.getId(), BigDecimal.ZERO))).toList();
     }
 
@@ -60,7 +65,9 @@ public class InvoiceController {
 
     private InvoiceDto full(Invoice i) {
         invoices.flush();
-        return InvoiceDto.of(i, true, balances.openByInvoice().getOrDefault(i.getId(), BigDecimal.ZERO));
+        // Fatura müşterinin bir şubesine aitse adı gösterilir
+        String site = i.getSiteId() == null ? null : jdbc.sql("select name from customer_site where id = :i").param("i", i.getSiteId()).query(String.class).optional().orElse(null);
+        return InvoiceDto.of(i, true, balances.openByInvoice(i.getCustomer().getId()).getOrDefault(i.getId(), BigDecimal.ZERO), site);
     }
 
     /** Doğrudan ürün satışı; stok, fatura kesinleşince düşer. */

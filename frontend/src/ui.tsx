@@ -131,14 +131,28 @@ export function Row({ to, onClick, title, sub, right, faded }: {
   return <div className={cls}>{body}</div>;
 }
 
-export interface Column<T> { head: string; cell: (r: T) => ReactNode; num?: boolean; text?: (r: T) => string | number; width?: string; sort?: (r: T) => string | number }
+export interface Column<T> { head: string; cell: (r: T) => ReactNode; num?: boolean; text?: (r: T) => string | number; width?: string; sort?: (r: T) => string | number;
+  /** Sayfalı listede sunucunun bildiği sıralama anahtarı; verilmezse o sütuna göre sıralanamaz. */
+  sortKey?: string }
+/**
+ * Sayfalı liste: kayıtlar sunucudan sayfa sayfa gelir, sıralama ve gruplama sunucuda yapılır. usePage'in sonucuyla doldurulur.
+ * groupCount: grubun sunucudaki gerçek kayıt sayısı (ekrana henüz yüklenmemiş kayıtlar dahil).
+ */
+export interface Paged<T> { total: number; more?: () => void; busy?: boolean; sort: { key: string; desc: boolean } | null; onSort: (s: { key: string; desc: boolean } | null) => void; all?: () => Promise<T[]>; groupCount?: (r: T) => number | undefined }
+/** Sayfalı listenin sıralama durumu; usePage parametrelerine sort ve desc olarak verilir. */
+export function useSort() {
+  const [sort, setSort] = useState<{ key: string; desc: boolean } | null>(null);
+  return { sort, setSort, params: { sort: sort?.key, desc: sort?.desc } };
+}
 
 /** Masaüstünde sıralanabilir tablo, telefonda okunaklı satırlar. csv verilirse Excel'e aktarılabilir. */
-export function Table<T>({ rows, columns: given, rowKey, to, phone, faded, csv, empty, limit = 100, group }: {
+export function Table<T>({ rows, columns: given, rowKey, to, phone, faded, csv, empty, limit = 100, group, paged }: {
   rows: T[]; columns: Column<T>[]; rowKey: (r: T) => string | number; to?: (r: T) => string;
   phone: (r: T) => { title: ReactNode; sub?: ReactNode; right?: ReactNode }; faded?: (r: T) => boolean; csv?: string; empty: ReactNode; limit?: number;
   /** Verilirse satırlar bu etikete göre gruplanır, her grubun başına adı ve sayısı yazılır. */
   group?: (r: T) => string;
+  /** Verilirse liste sayfalıdır: sıralama, gruplama sırası ve toplam sunucudan gelir; satırlar geldiği sırayla gösterilir. */
+  paged?: Paged<T>;
 }) {
   // Kayıt şubeye bağlıysa ve birden fazla şube varsa "Şube" sütunu kendiliğinden eklenir
   const branches = useBranchNames();
@@ -148,7 +162,44 @@ export function Table<T>({ rows, columns: given, rowKey, to, phone, faded, csv, 
   const navigate = useNavigate();
   const [order, setOrder] = useState<{ i: number; desc: boolean } | null>(null);
   const [shown, setShown] = useState(limit);
+  const [exporting, setExporting] = useState(false);
   if (!rows.length) return <div className="card hint">{empty}</div>;
+  if (paged) {
+    // Sunucunun sırası korunur; grup başlığı sıradaki değişimde çıkar, sayısı sunucudan gelir
+    const head = (r: T, i: number) => (group && (i === 0 || group(rows[i - 1]) !== group(r)) ? group(r) : null);
+    const size = (r: T) => paged.groupCount?.(r) ?? rows.filter((x) => group!(x) === group!(r)).length;
+    const exportAll = async () => { setExporting(true); try { download(csv!, columns, paged.all ? await paged.all() : rows); } finally { setExporting(false); } };
+    const foot = (
+      <div className="table-foot">
+        <span>{paged.total} kayıt{rows.length < paged.total ? `, ${rows.length} tanesi gösteriliyor` : ''}</span>
+        {paged.more && <button className="btn small" disabled={paged.busy} onClick={paged.more}>{paged.busy ? 'Yükleniyor…' : 'Daha fazla göster'}</button>}
+        {csv && isWide && <button className="btn small quiet" disabled={exporting} onClick={exportAll}>{exporting ? 'Hazırlanıyor…' : "Excel'e aktar"}</button>}
+      </div>
+    );
+    const click = (c: Column<T>) => paged.onSort(paged.sort?.key === c.sortKey ? (paged.sort!.desc ? null : { key: c.sortKey!, desc: true }) : { key: c.sortKey!, desc: false });
+    if (!isWide)
+      return <section className="card" onClickCapture={to && (() => rememberList(rows.map(to)))}>{rows.map((r, i) => <Fragment key={rowKey(r)}>{head(r, i) != null && <div className="group-row">{head(r, i)}<i>{size(r)}</i></div>}<Row to={to?.(r)} faded={faded?.(r)} {...phone(r)} /></Fragment>)}{foot}</section>;
+    return (
+      <section className="card table-card" onClickCapture={to && (() => rememberList(rows.map(to)))}>
+        <table>
+          <thead><tr>{columns.map((c) => (
+            <th key={c.head} className={c.num ? 'num' : ''} style={{ width: c.width }} aria-sort={c.sortKey && paged.sort?.key === c.sortKey ? (paged.sort.desc ? 'descending' : 'ascending') : undefined}>
+              {c.sortKey ? <button onClick={() => click(c)}>{c.head}<i aria-hidden="true">{paged.sort?.key === c.sortKey ? (paged.sort.desc ? '↓' : '↑') : ''}</i></button> : c.head}
+            </th>
+          ))}</tr></thead>
+          <tbody>{rows.map((r, i) => (
+            <Fragment key={rowKey(r)}>
+            {head(r, i) != null && <tr className="group-row"><td colSpan={columns.length}>{head(r, i)}<i>{size(r)}</i></td></tr>}
+            <tr className={`${to ? 'link' : ''} ${faded?.(r) ? 'faded' : ''}`} onClick={to && ((e) => { if (!(e.target as HTMLElement).closest('a,button')) navigate(to(r)); })}>
+              {columns.map((c, n) => <td key={c.head} className={c.num ? 'num' : ''}>{n === 0 && to ? <Link to={to(r)}>{c.cell(r)}</Link> : c.cell(r)}</td>)}
+            </tr>
+            </Fragment>
+          ))}</tbody>
+        </table>
+        {foot}
+      </section>
+    );
+  }
   const key = order && columns[order.i].sort;
   const inOrder = !key ? rows : [...rows].sort((a, b) => {
     const [x, y] = [key(a), key(b)];
@@ -231,7 +282,7 @@ export const Tabs = <K extends string>({ value, onChange, options }: { value: K;
 );
 
 /** Tarih aralığı filtresi: FilterBox grubu, "YYYY-AA-GG" tarihini sınayan fonksiyon ve "Tarih seç" için kutunun altına konacak alanlar. */
-export function usePeriod(initial = ''): [FilterGroup, (date: string | null) => boolean, ReactNode] {
+export function usePeriod(initial = ''): [FilterGroup, (date: string | null) => boolean, ReactNode, { from?: string; to?: string }] {
   const [p, setP] = useState(initial);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
@@ -244,7 +295,8 @@ export function usePeriod(initial = ''): [FilterGroup, (date: string | null) => 
   const end = p === 'custom' ? to : '';
   const group: FilterGroup = { label: 'Tarih', value: p, onChange: setP, options: [['', 'Tüm zamanlar'], ['month', 'Bu ay'], ['three', 'Son 3 ay'], ['year', 'Bu yıl'], ['custom', 'Tarih seç']] };
   const extra = p === 'custom' && <><input type="date" aria-label="Başlangıç" value={from} onChange={(e) => setFrom(e.target.value)} /><input type="date" aria-label="Bitiş" value={to} onChange={(e) => setTo(e.target.value)} /></>;
-  return [group, (d) => (!start && !end) || (!!d && (!start || d >= start) && (!end || d <= end)), extra];
+  // Dördüncü değer: sayfalı listelerde sunucuya gönderilecek tarih aralığı
+  return [group, (d) => (!start && !end) || (!!d && (!start || d >= start) && (!end || d <= end)), extra, { from: start || undefined, to: end || undefined }];
 }
 
 export const Facts = ({ items }: { items: [string, ReactNode][] }) => (
@@ -273,13 +325,19 @@ export function ConfirmButton({ label, question, confirm, onConfirm, className =
 }
 
 /** Aranabilir seçim: müşteri, ürün, kişi gibi uzun listeler. */
-export function Picker<K extends string | number>({ label, options, value, onChange, required }: {
+export function Picker<K extends string | number>({ label, options, value, onChange, required, create, hint }: {
   label: string; options: { id: K; label: string; hint?: string }[]; value: K | null; onChange: (v: K | null) => void; required?: boolean;
+  /** Verilirse listede olmayan ad yazılıp eklenebilir; değer "new:<ad>" olur, kaydı sunucu açar. */
+  create?: string; hint?: string;
 }) {
   const id = useId();
-  const list = value != null && !required ? [{ id: '' as K, label: 'Seçimi kaldır' }, ...options] : options;
-  return <div className="field"><label htmlFor={id}>{label}{required && ' *'}</label><Dropdown id={id} label={label} options={list} value={value} onChange={(v) => onChange(v === '' ? null : (v as K))} /></div>;
+  const made = isNew(value) ? [{ id: value as K, label: String(value).slice(4), hint: 'Yeni eklenecek' }] : [];
+  const list = value != null && !required ? [{ id: '' as K, label: 'Seçimi kaldır' }, ...options, ...made] : [...options, ...made];
+  return <div className="field"><label htmlFor={id}>{label}{required && ' *'}</label><Dropdown id={id} label={label} options={list} value={value} onChange={(v) => onChange(v === '' ? null : (v as K))}
+    create={create ? [create, (text) => onChange(`new:${text}` as K)] : undefined} />{hint && <small>{hint}</small>}</div>;
 }
+/** Picker'da o anda yazılıp eklenen değer mi? */
+export const isNew = (v: unknown): v is string => typeof v === 'string' && v.startsWith('new:');
 
 /** Birden çok seçim: seçilenler etiket olarak durur, çarpıyla çıkar. */
 function MultiPicker({ label, options, value, onChange }: { label: string; options: { id: string | number; label: string }[]; value: (string | number)[]; onChange: (v: (string | number)[]) => void }) {
@@ -308,6 +366,8 @@ export interface FieldSpec {
   section?: string;
   quick?: { value: string; label: string }[];
   show?: (v: Values) => boolean;
+  /** pick alanında listede olmayan ad yazılıp eklenebilsin; metin menüdeki etikettir ("Yeni grup"). */
+  create?: string;
 }
 export type Values = Record<string, any>;
 
@@ -330,7 +390,7 @@ export function FormPage({ title, sub, fields, initial = {}, submit = 'Kaydet', 
   const formId = useId();
   const visible = fields.filter((f) => !f.show || f.show(values));
   const picks = (f: FieldSpec) => (typeof f.pick === 'function' ? f.pick(values) : f.pick ?? []);
-  const picked = (f: FieldSpec) => (typeof f.pick === 'function' && !picks(f).some((o) => o.id === values[f.name]) ? null : values[f.name]);
+  const picked = (f: FieldSpec) => (typeof f.pick === 'function' && !isNew(values[f.name]) && !picks(f).some((o) => o.id === values[f.name]) ? null : values[f.name]);
   const set = (name: string, v: unknown) => setValues((old) => ({ ...old, [name]: v }));
   const fail = (name: string, text: string) => {
     setError({ name, text });
@@ -359,7 +419,7 @@ export function FormPage({ title, sub, fields, initial = {}, submit = 'Kaydet', 
   const render = (f: FieldSpec) => {
     const id = `${formId}-${f.name}`;
     const v = values[f.name];
-    if (f.type === 'pick') return <Picker label={f.label} required={f.required} options={picks(f)} value={picked(f)} onChange={(x) => set(f.name, x)} />;
+    if (f.type === 'pick') return <Picker label={f.label} required={f.required} options={picks(f)} value={picked(f)} onChange={(x) => set(f.name, x)} create={f.create} hint={f.hint} />;
     if (f.type === 'multi') return <MultiPicker label={f.label} options={picks(f)} value={v} onChange={(x) => set(f.name, x)} />;
     if (f.type === 'check') return <label className="check"><input type="checkbox" checked={v} onChange={(e) => set(f.name, e.target.checked)} /><span>{f.label}{f.hint && <small>{f.hint}</small>}</span></label>;
     const numeric = f.type === 'number' || f.type === 'int';

@@ -11,12 +11,12 @@ export function useCustomerDocs(customerId: number | null, enabled = true): { va
   const satis = on && me!.modules.includes('satis') && me!.access.satis !== 'NONE';
   const servis = on && me!.modules.includes('servis');
   const invoices = useGet<Invoice[]>(`/invoices?customerId=${customerId}`, satis).data ?? [];
-  const sales = useGet<{ id: number; no: string; status: string; total: number; invoiceId: number | null; invoiceStatus: string | null }[]>(`/sales?customerId=${customerId}`, satis).data ?? [];
+  const sales = useGet<{ id: number; no: string; status: string; total: number; net: number; invoiceId: number | null; invoiceStatus: string | null }[]>(`/sales?customerId=${customerId}`, satis).data ?? [];
   const tickets = useGet<TicketRow[]>(`/tickets?customerId=${customerId}`, servis).data ?? [];
   return [{ value: '', label: 'Seçme: en eski borçtan düşülür' },
     ...invoices.filter((i) => i.status === 'ISSUED' && i.openAmount > 0).map((i) => ({ value: `INVOICE:${i.id}`, label: `Fatura ${i.no}, kalan ${money(i.openAmount)}` })),
-    ...sales.filter((x) => x.status === 'DONE' || (x.status === 'CONFIRMED' && (x.invoiceId == null || x.invoiceStatus === 'CANCELLED'))).map((x) => ({ value: `SALE:${x.id}`, label: `Satış ${x.no}, ${money(x.total)}${x.status === 'DONE' ? '' : ' (henüz faturalanmadı)'}` })),
-    ...tickets.filter((t) => !t.invoiced && t.status !== 'CANCELLED' && t.coverage === 'NONE').map((t) => ({ value: `TICKET:${t.id}`, label: `Servis ${t.no} (henüz faturalanmadı)` }))];
+    ...sales.filter((x) => x.status === 'DONE' || (x.status === 'CONFIRMED' && (x.invoiceId == null || x.invoiceStatus === 'CANCELLED'))).map((x) => ({ value: `SALE:${x.id}`, label: `Satış ${x.no}, ${x.status === 'DONE' ? `${money(x.net)} (faturasız)` : `${money(x.total)} (henüz faturalanmadı)`}` })),
+    ...tickets.filter((t) => !t.invoiced && t.status !== 'CANCELLED' && (t.coverage === 'NONE' || t.closedUnbilled)).map((t) => ({ value: `TICKET:${t.id}`, label: `Servis ${t.no} (${t.closedUnbilled ? 'faturasız kapatıldı' : 'henüz faturalanmadı'})` }))];
 }
 
 /** "INVOICE:12" değerini sunucunun beklediği iki alana çevirir. */

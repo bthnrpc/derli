@@ -33,6 +33,7 @@ public class TicketController {
     private final DeviceRepository devices;
     private final CurrentUser currentUser;
     private final com.derli.settings.SettingsController settings;
+    private final org.springframework.jdbc.core.simple.JdbcClient jdbc;
 
     public record OpenInput(@NotNull Long customerId, Long deviceId, @NotNull Long typeId,
                             @NotNull Ticket.Priority priority, @NotBlank @Size(max = 2000) String complaint, Long technicianId,
@@ -56,7 +57,7 @@ public class TicketController {
                             Ticket.Type type, Long typeId, Ticket.Priority priority, Ticket.Status status, String complaint,
                             Long technicianId, String technicianName, Ticket.Coverage coverage, Instant openedAt,
                             Instant completedAt, boolean invoiced, boolean toInvoice, Ticket.Place place, Ticket.Custody custody,
-                            String itemName, LocalDate promisedOn, Instant receivedAt, Ticket.Quote quoteStatus, String shelf, Long branchId, Long stageId, Long faultGroupId, Long stateId, BigDecimal laborFee) {
+                            String itemName, LocalDate promisedOn, Instant receivedAt, Ticket.Quote quoteStatus, String shelf, Long branchId, Long stageId, Long faultGroupId, Long stateId, BigDecimal laborFee, boolean closedUnbilled) {
         static TicketRow of(Ticket t) {
             return of(t, false);
         }
@@ -68,7 +69,7 @@ public class TicketController {
                     d == null ? null : d.getId(), d == null ? null : d.label(), t.getType(), t.getTypeId(), t.getPriority(), t.getStatus(),
                     t.getComplaint(), u == null ? null : u.getId(), u == null ? null : u.getFullName(), t.getCoverage(),
                     t.getOpenedAt(), t.getCompletedAt(), t.getInvoice() != null, toInvoice,
-                    t.getPlace(), t.getCustody(), t.getItemName(), t.getPromisedOn(), t.getReceivedAt(), t.getQuoteStatus(), t.getShelf(), t.getBranchId(), t.getStageId(), t.getFaultGroupId(), t.getStateId(), t.getLaborFee());
+                    t.getPlace(), t.getCustody(), t.getItemName(), t.getPromisedOn(), t.getReceivedAt(), t.getQuoteStatus(), t.getShelf(), t.getBranchId(), t.getStageId(), t.getFaultGroupId(), t.getStateId(), t.getLaborFee(), t.isClosedUnbilled());
         }
     }
     public record PartDto(Long id, String name, BigDecimal qty, String unit, BigDecimal unitPrice, BigDecimal net) {}
@@ -78,7 +79,8 @@ public class TicketController {
                                boolean deviceColor, String resolution, boolean laborCovered, boolean partsCovered,
                                BigDecimal laborRate, Long invoiceId, List<PartDto> parts, List<WorkDto> work,
                                List<EventDto> events, int totalMinutes, BigDecimal billableNet, String accessories, String conditionNote,
-                               Instant deliveredAt, String deliveredTo, String loaner, boolean loanerReturned, BigDecimal quoteAmount, String quoteNote, Company company) {}
+                               Instant deliveredAt, String deliveredTo, String loaner, boolean loanerReturned, BigDecimal quoteAmount, String quoteNote, Company company,
+                               BigDecimal unbilledAmount, String siteName) {}
 
     @GetMapping
     List<TicketRow> list(@RequestParam(defaultValue = "0") long customerId, @RequestParam(defaultValue = "0") long deviceId) {
@@ -94,13 +96,13 @@ public class TicketController {
         Ticket t = service.find(id);
         List<TicketPart> ps = parts.findByTicketIdOrderById(id);
         List<WorkLog> ws = logs.findByTicketIdOrderById(id);
-        BigDecimal billable = BigDecimal.ZERO;
-        billable = billable.add(TicketService.laborNet(t, TicketService.hours(ws)));
-        if (!t.isPartsCovered())
-            for (TicketPart p : ps) billable = billable.add(InvoiceTotals.lineNet(p.getQty(), p.getUnitPrice()));
+        BigDecimal billable = service.billable(t);
         Device d = t.getDevice();
         var s = settings.get();
-        return new TicketDetail(TicketRow.of(t), t.getCustomer().getPhone(), t.getCustomer().getAddress(),
+        // Kayıt müşterinin bir şubesine aitse teknisyen o şubenin adresine gider
+        record SiteRow(String name, String address) {}
+        SiteRow site = t.getSiteId() == null ? null : jdbc.sql("select name, concat_ws(', ', address, district, city) as address from customer_site where id = :i").param("i", t.getSiteId()).query(SiteRow.class).optional().orElse(null);
+        return new TicketDetail(TicketRow.of(t), t.getCustomer().getPhone(), site != null && !site.address().isBlank() ? site.address() : t.getCustomer().getAddress(),
                 d == null ? null : d.getLocation(), d != null && d.isColor(), t.getResolution(), t.isLaborCovered(),
                 t.isPartsCovered(), t.getLaborRate(), t.getInvoice() == null ? null : t.getInvoice().getId(),
                 ps.stream().map(p -> new PartDto(p.getId(), p.getProduct().getName(), p.getQty(), p.getProduct().getUnit(),
@@ -111,7 +113,8 @@ public class TicketController {
                         .map(e -> new EventDto(e.getAt(), e.getByUser(), e.getMessage())).toList(),
                 ws.stream().mapToInt(WorkLog::getMinutes).sum(), billable, t.getAccessories(), t.getConditionNote(), t.getDeliveredAt(),
                 t.getDeliveredTo(), t.getLoaner(), t.isLoanerReturned(), t.getQuoteAmount(), t.getQuoteNote(), new Company(s.companyName(), s.phone(),
-                java.util.stream.Stream.of(s.address(), s.district(), s.city()).filter(x -> !x.isBlank()).collect(java.util.stream.Collectors.joining(", ")), s.workshopTerms()));
+                java.util.stream.Stream.of(s.address(), s.district(), s.city()).filter(x -> !x.isBlank()).collect(java.util.stream.Collectors.joining(", ")), s.workshopTerms()),
+                t.getUnbilledAmount(), site == null ? null : site.name());
     }
 
     @GetMapping("/device-stats/{deviceId}")
@@ -221,5 +224,16 @@ public class TicketController {
     @PostMapping("/{id}/invoice")
     Billed invoice(@PathVariable Long id) {
         return new Billed(service.invoice(id).getId());
+    }
+
+    /** Fatura kesilmeyecek: KDV'siz tutar müşteriye borç yazılır. */
+    @PostMapping("/{id}/close-unbilled")
+    void closeUnbilled(@PathVariable Long id) {
+        service.closeUnbilled(id);
+    }
+
+    @PostMapping("/{id}/reopen-billing")
+    void reopenBilling(@PathVariable Long id) {
+        service.reopenBilling(id);
     }
 }

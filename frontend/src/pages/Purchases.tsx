@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { FilterBox } from '../filter';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { type ProductOption, useDefs, useGet, useSend } from '../api';
+import { type ProductOption, useDebounced, useDefs, useGet, usePage, useSend, useVatRates } from '../api';
+import { Dropdown } from '../select';
 import { Chart, monthLabel, seriesColor } from '../charts';
 import { day, fold, money, num, parseNumber, today } from '../format';
-import { Card, ConfirmButton, Facts, type FieldSpec, FormPage, Loaded, Page, Picker, Row, Search, Stat, Table, usePeriod, useSub } from '../ui';
+import { Card, ConfirmButton, Facts, type FieldSpec, FormPage, Loaded, Page, type Paged, Picker, Row, Search, Stat, Table, usePeriod, useSort, useSub } from '../ui';
 import { RecordSide } from './Collab';
 
 interface Supplier { id: number; title: string; taxNo: string | null; taxOffice: string | null; phone: string | null; email: string | null; city: string | null; address: string | null; note: string | null; paymentDays: number; accountingCode: string | null; active: boolean; balance: number; overdue: number }
@@ -14,28 +15,28 @@ interface Entry { id: number; date: string; type: string; method: string | null;
 
 const state = (p: Purchase): [string, string] => (p.status === 'CANCELLED' ? ['İptal', 'gray'] : p.openAmount <= 0 ? ['Ödendi', 'green'] : p.dueDate < today() ? ['Gecikti', 'red'] : p.openAmount < p.total ? ['Kısmen ödendi', 'blue'] : ['Ödenecek', 'blue']);
 const StateBadge = ({ p }: { p: Purchase }) => <span className={`badge ${state(p)[1]}`}>{state(p)[0]}</span>;
-const PurchaseTable = ({ rows, hideSupplier, csv }: { rows: Purchase[]; hideSupplier?: boolean; csv?: string }) => (
-  <Table rows={rows} rowKey={(p) => p.id} to={(p) => `/alislar/${p.id}`} faded={(p) => p.status === 'CANCELLED'} csv={csv} empty="Alış faturası yok."
-    columns={[{ head: 'Fatura no', cell: (p) => p.no, text: (p) => p.no, sort: (p) => p.no }, ...(hideSupplier ? [] : [{ head: 'Tedarikçi', cell: (p: Purchase) => p.supplierTitle, text: (p: Purchase) => p.supplierTitle, sort: (p: Purchase) => p.supplierTitle }]), { head: 'Tarih', cell: (p) => day(p.docDate), text: (p) => day(p.docDate), sort: (p) => p.docDate }, { head: 'Vade', cell: (p) => day(p.dueDate), text: (p) => day(p.dueDate), sort: (p) => p.dueDate },
-      { head: 'Tutar', num: true, cell: (p) => money(p.total), text: (p) => p.total, sort: (p) => p.total }, { head: 'Kalan', num: true, cell: (p) => (p.openAmount > 0 ? money(p.openAmount) : '–'), text: (p) => p.openAmount, sort: (p) => p.openAmount }, { head: 'Durum', cell: (p) => <StateBadge p={p} />, text: (p) => state(p)[0], sort: (p) => state(p)[0] }]}
+const PurchaseTable = ({ rows, hideSupplier, csv, paged }: { rows: Purchase[]; hideSupplier?: boolean; csv?: string; paged?: Paged<Purchase> }) => (
+  <Table rows={rows} rowKey={(p) => p.id} to={(p) => `/alislar/${p.id}`} faded={(p) => p.status === 'CANCELLED'} csv={csv} paged={paged} empty="Alış faturası yok."
+    columns={[{ head: 'Fatura no', cell: (p) => p.no, text: (p) => p.no, sort: (p) => p.no, sortKey: 'no' }, ...(hideSupplier ? [] : [{ head: 'Tedarikçi', cell: (p: Purchase) => p.supplierTitle, text: (p: Purchase) => p.supplierTitle, sort: (p: Purchase) => p.supplierTitle, sortKey: 'supplier' }]), { head: 'Tarih', cell: (p) => day(p.docDate), text: (p) => day(p.docDate), sort: (p) => p.docDate, sortKey: 'date' }, { head: 'Vade', cell: (p) => day(p.dueDate), text: (p) => day(p.dueDate), sort: (p) => p.dueDate, sortKey: 'due' },
+      { head: 'Tutar', num: true, cell: (p) => money(p.total), text: (p) => p.total, sort: (p) => p.total, sortKey: 'total' }, { head: 'Kalan', num: true, cell: (p) => (p.openAmount > 0 ? money(p.openAmount) : '–'), text: (p) => p.openAmount, sort: (p) => p.openAmount, sortKey: 'open' }, { head: 'Durum', cell: (p) => <StateBadge p={p} />, text: (p) => state(p)[0], sort: (p) => state(p)[0] }]}
     phone={(p) => ({ title: hideSupplier ? p.no : p.supplierTitle, sub: `${p.no}, ${day(p.docDate)}`, right: <>{money(p.total)}<StateBadge p={p} /></> })} />
 );
 
+/** Alış faturaları: arama, süzgeç, sıralama, özetler ve aylık grafik sunucuda hesaplanır; kayıtlar sayfa sayfa gelir. */
 export function Purchases() {
-  const list = useGet<Purchase[]>('/purchases');
   const [q, setQ] = useState('');
   const [f, setF] = useState<'hepsi' | 'odenecek' | 'geciken' | 'iptal'>('hepsi');
-  const [period, inPeriod, periodExtra] = usePeriod();
-  const test = { hepsi: (p: Purchase) => p.status === 'POSTED', odenecek: (p: Purchase) => p.openAmount > 0, geciken: (p: Purchase) => state(p)[0] === 'Gecikti', iptal: (p: Purchase) => p.status === 'CANCELLED' };
-  const base = (list.data ?? []).filter((p) => inPeriod(p.docDate) && fold(`${p.no} ${p.supplierTitle} ${p.note ?? ''}`).includes(fold(q)));
-  const posted = base.filter(test.hepsi);
-  const months = [...new Set(posted.map((p) => p.docDate.slice(0, 7)))].sort().slice(-18);
+  const [period, , periodExtra, range] = usePeriod();
+  const sorting = useSort();
+  const page = usePage<Purchase, { stats: { total: number; count: number; open: number; overdue: number; openCount: number; overdueCount: number }; months: { month: string; net: number }[] }>('/purchases/page', { q: useDebounced(q), f, ...range, ...sorting.params });
+  const st = page.facets?.stats;
+  const months = page.facets?.months ?? [];
   return (
     <Page title="Alış faturaları" sub="Mal alımları ve giderler" action={<><Link className="btn small" to="/tedarikciler">Tedarikçiler</Link><Link className="btn small primary" to="/alislar/yeni">Alış gir</Link></>}>
-      <div className="stats"><Stat label="Alış toplamı" value={money(posted.reduce((s, p) => s + p.total, 0))} hint={`${posted.length} fatura`} /><Stat label="Ödenecek" value={money(posted.reduce((s, p) => s + p.openAmount, 0))} /><Stat label="Geciken" value={money(posted.filter(test.geciken).reduce((s, p) => s + p.openAmount, 0))} alert={posted.some(test.geciken)} /></div>
-      <FilterBox q={q} onQ={setQ} placeholder="Fatura no, tedarikçi ara" groups={[{ label: 'Durum', value: f, onChange: setF, options: [['hepsi', 'Hepsi'], ['odenecek', 'Ödenecek', base.filter(test.odenecek).length], ['geciken', 'Geciken', base.filter(test.geciken).length], ['iptal', 'İptal']] }, period]}>{periodExtra}</FilterBox>
-      <Loaded q={list}>{() => <PurchaseTable rows={base.filter(test[f])} csv="alis-faturalari" />}</Loaded>
-      {months.length > 1 && <Card title="Aylara göre alış" sub="KDV hariç"><Chart kind="group" format={money} series={[{ key: 'a', name: 'Alış', color: seriesColor(1) }]} data={months.map((m) => ({ label: monthLabel(m), title: monthLabel(m, true), values: { a: posted.filter((p) => p.docDate.startsWith(m)).reduce((s, p) => s + p.net, 0) } }))} /></Card>}
+      <div className="stats"><Stat label="Alış toplamı" value={money(st?.total ?? 0)} hint={`${st?.count ?? 0} fatura`} /><Stat label="Ödenecek" value={money(st?.open ?? 0)} /><Stat label="Geciken" value={money(st?.overdue ?? 0)} alert={(st?.overdueCount ?? 0) > 0} /></div>
+      <FilterBox q={q} onQ={setQ} placeholder="Fatura no, tedarikçi ara" groups={[{ label: 'Durum', value: f, onChange: setF, options: [['hepsi', 'Hepsi'], ['odenecek', 'Ödenecek', st?.openCount], ['geciken', 'Geciken', st?.overdueCount], ['iptal', 'İptal']] }, period]}>{periodExtra}</FilterBox>
+      <Loaded q={page.q}>{() => <PurchaseTable rows={page.rows} csv="alis-faturalari" paged={{ ...page, sort: sorting.sort, onSort: sorting.setSort }} />}</Loaded>
+      {months.length > 1 && <Card title="Aylara göre alış" sub="Son 18 ay, KDV hariç"><Chart kind="group" format={money} series={[{ key: 'a', name: 'Alış', color: seriesColor(1) }]} data={months.map((m) => ({ label: monthLabel(m.month), title: monthLabel(m.month, true), values: { a: m.net } }))} /></Card>}
     </Page>
   );
 }
@@ -57,6 +58,7 @@ export function NewPurchase() {
   const [note, setNote] = useState('');
   const [lines, setLines] = useState<Line[]>(() => [line()]);
   const send = useSend<PurchaseDetail>('Alış kaydedildi');
+  const rates = useVatRates();
   const patch = (key: number, p: Partial<Line>) => setLines((x) => x.map((l) => (l.key === key ? { ...l, ...p } : l)));
   const parsed = lines.map((l) => ({ productId: l.productId, expenseTypeId: l.expenseTypeId, description: l.text || null, qty: parseNumber(l.qty), unitPrice: parseNumber(l.price), vatRate: parseNumber(l.vat) }));
   const valid = !!supplierId && !!no.trim() && !!date && parsed.every((l) => (l.productId || l.expenseTypeId) && l.qty && l.unitPrice != null && l.vatRate != null);
@@ -75,13 +77,13 @@ export function NewPurchase() {
         {lines.map((l) => (
           <div className="buy-line" key={l.key}>
             {!l.productId && !l.expenseTypeId ? <>
-              <Picker label="Ürün" options={(products.data ?? []).map((x) => ({ id: x.id, label: x.label, hint: `${num(x.stockQty)} ${x.unit}` }))} value={null} onChange={(v) => patch(l.key, { productId: v, price: l.price })} />
+              <Picker label="Ürün" options={(products.data ?? []).map((x) => ({ id: x.id, label: x.label, hint: `${num(x.stockQty)} ${x.unit}` }))} value={null} onChange={(v) => patch(l.key, { productId: v, price: l.price, vat: String(products.data?.find((x) => x.id === v)?.vatRate ?? l.vat) })} />
               <div className="field"><span className="label">ya da gider</span><div className="chips">{expenses.active.map((d) => <button type="button" key={d.id} className="chip" onClick={() => patch(l.key, { expenseTypeId: d.id })}>{d.name}</button>)}</div></div>
             </> : <button type="button" className="picked" onClick={() => patch(l.key, { productId: null, expenseTypeId: null })}><span>{l.productId ? products.data?.find((p) => p.id === l.productId)?.label : `Gider: ${expenses.name(l.expenseTypeId)}`}</span><b>Değiştir</b></button>}
             <div className="buy-values">
               <div className="field"><label htmlFor={`q${l.key}`}>Miktar</label><input id={`q${l.key}`} inputMode="decimal" value={l.qty} onChange={(e) => patch(l.key, { qty: e.target.value })} /></div>
               <div className="field"><label htmlFor={`p${l.key}`}>Birim fiyat</label><input id={`p${l.key}`} inputMode="decimal" placeholder="KDV hariç" value={l.price} onChange={(e) => patch(l.key, { price: e.target.value })} /></div>
-              <div className="field"><label htmlFor={`v${l.key}`}>KDV %</label><input id={`v${l.key}`} inputMode="numeric" value={l.vat} onChange={(e) => patch(l.key, { vat: e.target.value })} /></div>
+              <div className="field"><label htmlFor={`v${l.key}`}>KDV</label><Dropdown id={`v${l.key}`} label="KDV oranı" value={l.vat} onChange={(v) => patch(l.key, { vat: String(v) })} options={(rates.some((r) => r.value === l.vat) ? rates : [...rates, { value: l.vat, label: `%${l.vat}` }]).map((r) => ({ id: r.value, label: r.label }))} /></div>
               <button className="btn small quiet" disabled={lines.length === 1} onClick={() => setLines((x) => x.filter((y) => y.key !== l.key))}>Sil</button>
             </div>
             {l.expenseTypeId && <div className="field"><label htmlFor={`t${l.key}`}>Açıklama</label><input id={`t${l.key}`} value={l.text} maxLength={200} onChange={(e) => patch(l.key, { text: e.target.value })} /></div>}
@@ -142,7 +144,8 @@ export function SupplierPage() {
   const { id } = useParams();
   const q = useGet<Supplier>(`/suppliers/${id}`);
   const ledger = useGet<Entry[]>(`/suppliers/${id}/ledger`);
-  const purchases = useGet<Purchase[]>(`/purchases?supplierId=${id}`);
+  const purchaseSort = useSort();
+  const purchases = usePage<Purchase>('/purchases/page', { supplierId: id, f: 'tum', ...purchaseSort.params });
   const methods = useDefs('PAYMENT_METHOD');
   const [sub, open] = useSub();
   const send = useSend('Kaydedildi');
@@ -157,7 +160,7 @@ export function SupplierPage() {
     <Page title={s.title} sub={s.city} back="/tedarikciler" action={<>{s.phone && <a className="btn small" href={`tel:${s.phone.replace(/[^\d+]/g, '')}`}>Ara</a>}<button className="btn small" onClick={() => open('duzenle')}>Düzenle</button><Link className="btn small" to={`/alislar/yeni?tedarikci=${s.id}`}>Alış gir</Link><button className="btn small primary" onClick={() => open('odeme')}>Ödeme gir</button></>}>
       <div className="stats"><Stat label={s.balance < 0 ? 'Alacağımız' : 'Borcumuz'} value={money(Math.abs(s.balance))} /><Stat label="Vadesi geçen" value={money(s.overdue)} alert={s.overdue > 0} /></div>
       <div className="grid main">
-        <Loaded q={purchases}>{(r) => <PurchaseTable rows={r} hideSupplier />}</Loaded>
+        <Loaded q={purchases.q}>{() => <PurchaseTable rows={purchases.rows} hideSupplier paged={{ ...purchases, sort: purchaseSort.sort, onSort: purchaseSort.setSort }} />}</Loaded>
         <div className="stack"><Card title="Hesap hareketleri">{(ledger.data ?? []).map((e) => <Row key={e.id} title={e.method ?? type[e.type]} sub={[day(e.date), e.reference, e.note].filter(Boolean).join(', ')} right={<>{e.credit ? '+' : '−'}{money(e.credit || e.debit)}<small>Bakiye {money(e.balance)}</small></>} />)}{!ledger.data?.length && <p className="muted">Hareket yok.</p>}</Card>
           <Card title="Bilgiler"><Facts items={[['Telefon', s.phone], ['E-posta', s.email], ['Adres', s.address], ['Vergi no', s.taxNo], ['Vergi dairesi', s.taxOffice], ['Vade', `${s.paymentDays} gün`], ['Cari kodu', s.accountingCode], ['Not', s.note]]} /></Card></div>
       </div>

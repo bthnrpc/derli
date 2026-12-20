@@ -12,9 +12,10 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 @Configuration
 @RequiredArgsConstructor
 class OfficeRecords {
-    private static final Map<String, String> TABLE = Map.of("PURCHASE", "purchase", "CUSTOMER", "customer", "PERSON", "person", "SALE", "sale_order", "INVOICE", "invoice", "CHEQUE", "cheque");
+    private static final Map<String, String> TABLE = Map.of("PURCHASE", "purchase", "CUSTOMER", "customer", "PERSON", "person", "SALE", "sale_order", "INVOICE", "invoice", "CHEQUE", "cheque", "PAYMENT", "ledger_entry");
     /** Bildirimde ve geçmişte görünen ad sütunu ile kaydın sayfası. */
-    private static final Map<String, String[]> SHOWN = Map.of("PURCHASE", new String[] {"no", "/alislar/"}, "CUSTOMER", new String[] {"title", "/musteriler/"}, "SALE", new String[] {"no", "/satislar/"}, "INVOICE", new String[] {"coalesce(no, 'Fatura taslağı')", "/faturalar/"}, "CHEQUE", new String[] {"serial_no", "/cekler/"});
+    private static final Map<String, String[]> SHOWN = Map.of("PURCHASE", new String[] {"no", "/alislar/"}, "CUSTOMER", new String[] {"title", "/musteriler/"}, "SALE", new String[] {"no", "/satislar/"}, "INVOICE", new String[] {"coalesce(no, 'Fatura taslağı')", "/faturalar/"}, "CHEQUE", new String[] {"serial_no", "/cekler/"},
+            "PAYMENT", new String[] {"'Tahsilat ' || coalesce(reference, '')", "/tahsilatlar/"});
     private final JdbcClient jdbc;
     private final ProjectService projects;
 
@@ -48,6 +49,11 @@ class OfficeRecords {
         return office("CHEQUE");
     }
 
+    @Bean
+    RecordAccess paymentRecord() {
+        return office("PAYMENT");
+    }
+
     private RecordAccess office(String entity) {
         return new RecordAccess() {
             @Override
@@ -71,6 +77,12 @@ class OfficeRecords {
             public String title(Long id) {
                 String[] shown = SHOWN.get(entity);
                 return shown == null ? "Kayıt" : jdbc.sql("select " + shown[0] + " from " + TABLE.get(entity) + " where id = :i").param("i", id).query(String.class).optional().orElse("Kayıt");
+            }
+
+            /** Müşterinin özel alanları edinme şekline bağlanabilir (servis türündeki gibi). */
+            @Override
+            public Long typeId(Long id) {
+                return entity.equals("CUSTOMER") ? jdbc.sql("select source_id from customer where id = :i").param("i", id).query(Long.class).optional().orElse(null) : null;
             }
 
             @Override

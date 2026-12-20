@@ -70,18 +70,28 @@ public class MailController {
     private final SaleService sales;
     private final CustomerRepository customers;
     private final com.derli.collab.Activity activity;
+    private final com.derli.customer.Statements statements;
 
     public record Settings(boolean ready, String host, Integer port, String security, String username, boolean hasPassword, String fromAddress, String fromName) {}
     public record SettingsInput(@NotBlank @Size(max = 200) String host, @NotNull @Min(1) @Max(65535) Integer port, @NotNull @Pattern(regexp = "STARTTLS|SSL|NONE") String security,
                                 @Size(max = 200) String username, @Size(max = 200) String password, @NotBlank @Email @Size(max = 200) String fromAddress, @Size(max = 120) String fromName) {}
     public record TestInput(@NotBlank @Email String to) {}
-    public record SendInput(@NotNull @Pattern(regexp = "INVOICE|SALE") String kind, @NotNull Long id, @NotBlank @Email @Size(max = 200) String to, @Size(max = 300) String subject, @Size(max = 4000) String message,
-                            @Pattern(regexp = "sade|kutulu|kalin|cizgili|serit") String theme) {}
+    /** from, until, open, site: yalnızca ekstrede kullanılır (kind = CUSTOMER tek firmanın, GROUP firma grubunun ekstresi; site müşteri şubesi). */
+    public record SendInput(@NotNull @Pattern(regexp = "INVOICE|SALE|CUSTOMER|GROUP") String kind, @NotNull Long id, @NotBlank @Email @Size(max = 200) String to, @Size(max = 300) String subject, @Size(max = 4000) String message,
+                            @Pattern(regexp = "sade|kutulu|kalin|cizgili|serit") String theme, LocalDate from, LocalDate until, Boolean open, Long site) {}
     public record Sent(String to, String subject, Instant sentAt, String sentBy) {}
     private record Saved(String host, int port, String security, String username, byte[] passwordEnc, String fromAddress, String fromName) {}
     private record Line(String description, BigDecimal qty, String unit, BigDecimal unitPrice, int vatRate, BigDecimal net) {}
     private record Doc(String kind, String no, LocalDate date, List<String[]> extra, String customer, String customerAddress, String customerTax, String customerEmail, List<Line> lines,
-                       BigDecimal net, BigDecimal vat, List<String[]> totals, BigDecimal total, String note) {}
+                       BigDecimal net, BigDecimal vat, List<String[]> totals, BigDecimal total, String note, boolean noVat, List<Section> statements) {
+        boolean isStatement() {
+            return !statements.isEmpty();
+        }
+    }
+
+    /** Ekstrenin bir bölümü; grup ekstresinde her firma bir bölümdür (title firmanın adı), tek firmada title boştur. */
+    private record Section(String title, com.derli.customer.Statements.Statement statement) {}
+
 
     // ---- Ayar
 
@@ -116,10 +126,12 @@ public class MailController {
     /** Belgenin PDF'i; e-postaya eklenen dosyanın aynısıdır. */
     @GetMapping("/pdf/{kind}/{id}")
     @Transactional(readOnly = true)
-    public ResponseEntity<ByteArrayResource> pdf(@PathVariable String kind, @PathVariable long id, @RequestParam(defaultValue = "sade") String theme) {
-        Doc d = doc(kind, id);
+    public ResponseEntity<ByteArrayResource> pdf(@PathVariable String kind, @PathVariable long id, @RequestParam(defaultValue = "sade") String theme,
+                                                 @RequestParam(required = false) LocalDate from, @RequestParam(required = false) LocalDate to, @RequestParam(defaultValue = "false") boolean open,
+                                                 @RequestParam(required = false) Long site) {
+        Doc d = doc(kind, id, from, to, open, site);
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF)
-                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(d.no() + ".pdf", java.nio.charset.StandardCharsets.UTF_8).build().toString())
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename((d.isStatement() ? "Hesap ekstresi" : d.no()) + ".pdf", java.nio.charset.StandardCharsets.UTF_8).build().toString())
                 .body(new ByteArrayResource(render(d, theme)));
     }
 
@@ -132,13 +144,16 @@ public class MailController {
     @PostMapping("/send")
     @Transactional
     public void send(@Valid @RequestBody SendInput in) {
-        Doc d = doc(in.kind(), in.id());
+        Doc d = doc(in.kind(), in.id(), in.from(), in.until(), Boolean.TRUE.equals(in.open()), in.site());
         String company = settings.get().companyName();
         String subject = in.subject() != null && !in.subject().isBlank() ? in.subject().trim() : (company.isBlank() ? "" : company + ": ") + d.kind() + " " + d.no();
-        String body = in.message() != null && !in.message().isBlank() ? in.message().trim() : "Merhaba,\n\n" + d.no() + " numaralı " + d.kind().toLowerCase(new Locale("tr")) + " ektedir.\n\nİyi çalışmalar." + (company.isBlank() ? "" : "\n" + company);
-        deliver(in.to(), subject, body, d.no() + ".pdf", render(d, in.theme() == null ? "sade" : in.theme()));
-        log(in.kind(), in.id(), in.to(), subject);
-        activity.log(in.kind(), in.id(), "E-postayla gönderildi: " + in.to());
+        String body = in.message() != null && !in.message().isBlank() ? in.message().trim()
+                : "Merhaba,\n\n" + (d.isStatement() ? "Hesap ekstreniz" : d.no() + " numaralı " + d.kind().toLowerCase(new Locale("tr"))) + " ektedir.\n\nİyi çalışmalar." + (company.isBlank() ? "" : "\n" + company);
+        deliver(in.to(), subject, body, (d.isStatement() ? "Hesap ekstresi" : d.no()) + ".pdf", render(d, in.theme() == null ? "sade" : in.theme()));
+        // Grup ekstresi tek bir kayda ait değildir; gönderim günlüğüne kayıtsız yazılır
+        boolean group = in.kind().equals("GROUP");
+        log(group ? "CUSTOMER" : in.kind(), group ? null : in.id(), in.to(), subject);
+        if (!group) activity.log(in.kind(), in.id(), (d.isStatement() ? "Hesap ekstresi e-postayla gönderildi: " : "E-postayla gönderildi: ") + in.to());
     }
 
     private void log(String kind, Long id, String to, String subject) {
@@ -146,7 +161,25 @@ public class MailController {
                 .param("b", currentUser.get().getFullName()).update();
     }
 
-    private Doc doc(String kind, long id) {
+    private Doc doc(String kind, long id, LocalDate from, LocalDate to, boolean open, Long site) {
+        String range = from == null && to == null ? "Tüm hareketler" : (from == null ? "" : from.format(DAY)) + " - " + (to == null ? LocalDate.now().format(DAY) : to.format(DAY));
+        if (kind.equals("CUSTOMER")) {
+            Customer c = customers.findById(id).orElseThrow(() -> ApiException.notFound("Müşteri"));
+            var st = statements.of(id, from, to, open, site);
+            // Şube ekstresinde şubenin adı ve adresi müşteri kutusunda görünür
+            record SiteRow(String name, String address) {}
+            SiteRow s = site == null ? null : jdbc.sql("select name, concat_ws(', ', address, district, city) as address from customer_site where id = :s and customer_id = :c").param("s", site).param("c", id).query(SiteRow.class).optional()
+                    .orElseThrow(() -> ApiException.notFound("Şube"));
+            return new Doc("Hesap ekstresi", range, LocalDate.now(), List.of(), s == null ? c.getTitle() : c.getTitle() + ", " + s.name(), s == null || s.address().isBlank() ? c.getAddress() : s.address(), tax(c), c.getEmail(), List.of(),
+                    BigDecimal.ZERO, BigDecimal.ZERO, List.of(), st.closing(), null, true, List.of(new Section(null, st)));
+        }
+        if (kind.equals("GROUP")) {
+            String name = jdbc.sql("select name from firm_group where id = :i").param("i", id).query(String.class).optional().orElseThrow(() -> ApiException.notFound("Firma grubu"));
+            var parts = statements.ofGroup(id, from, to, open);
+            if (parts.isEmpty()) throw ApiException.rule("Bu grupta firma yok");
+            return new Doc("Hesap ekstresi", range, LocalDate.now(), List.of(), name, "Firma grubu, " + parts.size() + " firma", null, null, List.of(), BigDecimal.ZERO, BigDecimal.ZERO, List.of(),
+                    parts.stream().map(p -> p.statement().closing()).reduce(BigDecimal.ZERO, BigDecimal::add), null, true, parts.stream().map(p -> new Section(p.title(), p.statement())).toList());
+        }
         if (kind.equals("INVOICE")) {
             Invoice i = invoices.find(id);
             Customer c = i.getCustomer();
@@ -154,7 +187,7 @@ public class MailController {
             if (i.getWithheld() != null && i.getWithheld().signum() != 0) totals.add(new String[] {"KDV tevkifatı", money(i.getWithheld().negate())});
             return new Doc(i.getStatus() == Invoice.Status.DRAFT ? "Fatura taslağı" : "Fatura", i.getNo() == null ? "Taslak" : i.getNo(), i.getIssueDate(), i.getDueDate() == null ? List.of() : List.<String[]>of(new String[] {"Vade", i.getDueDate().format(DAY)}),
                     c.getTitle(), c.getAddress(), tax(c), c.getEmail(), i.getLines().stream().map(l -> new Line(l.getDescription(), l.getQty(), l.getUnit(), l.getUnitPrice(), l.getVatRate(), l.getNet())).toList(),
-                    i.getNet(), i.getVat(), totals, i.getPayable(), null);
+                    i.getNet(), i.getVat(), totals, i.getPayable(), null, false, List.of());
         }
         if (kind.equals("SALE")) {
             SaleService.Detail d = sales.get(id);
@@ -162,7 +195,8 @@ public class MailController {
             Customer c = customers.findById(s.customerId()).orElseThrow(() -> ApiException.notFound("Müşteri"));
             return new Doc(s.status().equals("QUOTE") ? "Teklif" : "Satış", s.no(), s.orderDate(), s.validUntil() == null ? List.of() : List.<String[]>of(new String[] {"Geçerlilik", s.validUntil().format(DAY)}),
                     c.getTitle(), c.getAddress(), tax(c), c.getEmail(), d.lines().stream().map(l -> new Line(l.description(), l.qty(), l.unit(), l.unitPrice(), l.vatRate(), l.net())).toList(),
-                    s.net(), s.vat(), List.of(), s.total(), s.note());
+                    // Faturasız tamamlanan satışta KDV olmaz: belge KDV'siz tutarla çıkar
+                    s.net(), s.status().equals("DONE") ? BigDecimal.ZERO : s.vat(), List.of(), s.status().equals("DONE") ? s.net() : s.total(), s.note(), s.status().equals("DONE"), List.of());
         }
         throw ApiException.rule("Bu belge türü gönderilemez");
     }
@@ -202,15 +236,45 @@ public class MailController {
         if (d.date() != null) h.append("<tr><td>Tarih</td><td class=\"num\"><b>").append(d.date().format(DAY)).append("</b></td></tr>");
         for (String[] e : d.extra()) h.append("<tr><td>").append(esc(e[0])).append("</td><td class=\"num\"><b>").append(esc(e[1])).append("</b></td></tr>");
         h.append("</table></td></tr></table>");
-        h.append("<table class=\"lines\"><thead><tr><th>Açıklama</th><th class=\"num\">Miktar</th><th class=\"num\">Birim fiyat</th><th class=\"num\">KDV</th><th class=\"num\">Tutar</th></tr></thead><tbody>");
+        if (d.isStatement()) {
+            for (Section sec : d.statements()) {
+                if (sec.title() != null) h.append("<div class=\"customer\" style=\"margin: 16pt 0 6pt\">").append(esc(sec.title())).append("</div>");
+                h.append(statementHtml(sec.statement()));
+            }
+            // Grup ekstresinin sonunda firmaların bakiyeleri toplanır; bu yalnızca gösterimdir, cariler ayrıdır
+            if (d.statements().size() > 1) h.append("<table class=\"foot\"><tr><td class=\"note\"></td><td class=\"totals\"><table><tr class=\"grand\"><td>Grup toplamı</td><td class=\"num\">").append(money(d.total())).append("</td></tr></table></td></tr></table>");
+            return h.append("</body></html>").toString();
+        }
+        h.append("<table class=\"lines\"><thead><tr><th>Açıklama</th><th class=\"num\">Miktar</th><th class=\"num\">Birim fiyat</th>").append(d.noVat() ? "" : "<th class=\"num\">KDV</th>").append("<th class=\"num\">Tutar</th></tr></thead><tbody>");
         for (Line l : d.lines())
             h.append("<tr><td>").append(esc(l.description())).append("</td><td class=\"num\">").append(esc(l.qty().stripTrailingZeros().toPlainString().replace('.', ','))).append(' ').append(esc(l.unit())).append("</td><td class=\"num\">").append(money(l.unitPrice()))
-                    .append("</td><td class=\"num\">%").append(l.vatRate()).append("</td><td class=\"num\">").append(money(l.net())).append("</td></tr>");
+                    .append(d.noVat() ? "" : "</td><td class=\"num\">%" + l.vatRate()).append("</td><td class=\"num\">").append(money(l.net())).append("</td></tr>");
         h.append("</tbody></table><table class=\"foot\"><tr><td class=\"note\">");
         if (d.note() != null && !d.note().isBlank()) h.append("<div class=\"label\">Not</div><p>").append(esc(d.note()).replace("\n", "<br/>")).append("</p>");
-        h.append("</td><td class=\"totals\"><table><tr><td>Ara toplam</td><td class=\"num\"><b>").append(money(d.net())).append("</b></td></tr><tr><td>KDV</td><td class=\"num\"><b>").append(money(d.vat())).append("</b></td></tr>");
+        h.append("</td><td class=\"totals\"><table>");
+        if (!d.noVat()) h.append("<tr><td>Ara toplam</td><td class=\"num\"><b>").append(money(d.net())).append("</b></td></tr><tr><td>KDV</td><td class=\"num\"><b>").append(money(d.vat())).append("</b></td></tr>");
         for (String[] e : d.totals()) h.append("<tr><td>").append(esc(e[0])).append("</td><td class=\"num\"><b>").append(e[1]).append("</b></td></tr>");
         h.append("<tr class=\"grand\"><td>Genel toplam</td><td class=\"num\">").append(money(d.total())).append("</td></tr></table></td></tr></table></body></html>");
+        return h.toString();
+    }
+
+    /** Ekstrenin gövdesi: devreden bakiye, hareketler, toplamlar ve istenirse ödenmemiş belgeler. */
+    private static String statementHtml(com.derli.customer.Statements.Statement st) {
+        StringBuilder h = new StringBuilder("<table class=\"lines\"><thead><tr><th>Tarih</th><th>İşlem</th><th>Belge / açıklama</th><th class=\"num\">Borç</th><th class=\"num\">Alacak</th><th class=\"num\">Bakiye</th></tr></thead><tbody>");
+        if (st.from() != null) h.append("<tr><td></td><td><b>Devreden bakiye</b></td><td></td><td></td><td></td><td class=\"num\"><b>").append(money(st.opening())).append("</b></td></tr>");
+        for (var r : st.rows())
+            h.append("<tr><td>").append(r.date().format(DAY)).append("</td><td>").append(esc(r.label())).append("</td><td>").append(esc(String.join(", ", java.util.stream.Stream.of(r.reference(), r.note()).filter(x -> x != null && !x.isBlank()).toList())))
+                    .append("</td><td class=\"num\">").append(r.debit().signum() == 0 ? "" : money(r.debit())).append("</td><td class=\"num\">").append(r.credit().signum() == 0 ? "" : money(r.credit())).append("</td><td class=\"num\">").append(money(r.balance())).append("</td></tr>");
+        if (st.rows().isEmpty()) h.append("<tr><td colspan=\"6\">Bu aralıkta hareket yok.</td></tr>");
+        h.append("</tbody></table><table class=\"foot\"><tr><td class=\"note\"></td><td class=\"totals\"><table><tr><td>Toplam borç</td><td class=\"num\"><b>").append(money(st.debit())).append("</b></td></tr><tr><td>Toplam alacak</td><td class=\"num\"><b>")
+                .append(money(st.credit())).append("</b></td></tr><tr class=\"grand\"><td>").append(st.closing().signum() < 0 ? "Alacak bakiyesi" : "Borç bakiyesi").append("</td><td class=\"num\">").append(money(st.closing().abs())).append("</td></tr></table></td></tr></table>");
+        if (!st.open().isEmpty()) {
+            h.append("<div class=\"label\" style=\"margin-top: 18pt\">Ödenmemiş belgeler</div><table class=\"lines\"><thead><tr><th>Belge</th><th>No</th><th>Tarih</th><th>Vade</th><th class=\"num\">Kalan</th></tr></thead><tbody>");
+            for (var o : st.open())
+                h.append("<tr><td>").append(esc(o.kind())).append("</td><td>").append(esc(o.no())).append("</td><td>").append(o.date() == null ? "" : o.date().format(DAY)).append("</td><td>")
+                        .append(o.due() == null ? "" : o.due().format(DAY) + (o.due().isBefore(LocalDate.now()) ? " (gecikti)" : "")).append("</td><td class=\"num\">").append(money(o.open())).append("</td></tr>");
+            h.append("</tbody></table>");
+        }
         return h.toString();
     }
 

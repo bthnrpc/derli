@@ -1,5 +1,5 @@
 import { Link, useParams } from 'react-router-dom';
-import { type Definition, type DefinitionKind, type Me, type Org, type Settings, useDefs, useGet, type User, useSend } from '../api';
+import { type Definition, type DefinitionKind, type Me, type Org, type Settings, useDefs, useGet, type User, useSend, useVatRates } from '../api';
 import { money, num } from '../format';
 import { type Entity, FieldForm, FieldList } from './Extra';
 import { WorkRules } from './staff/WorkRules';
@@ -12,10 +12,10 @@ import { TicketWorkflow } from './ticketStates';
 
 const SECTIONS: { key: string; name: string; desc: string; needs?: string; admin?: boolean; lists: DefinitionKind[]; fields: (keyof Settings)[] }[] = [
   { key: 'genel', name: 'Genel', desc: 'Firma bilgileri ve adres', lists: [], fields: ['companyName', 'taxNo', 'taxOffice', 'address', 'district', 'city', 'phone', 'email'] },
-  { key: 'musteri', name: 'Müşteriler', desc: 'Varsayılan vade, gruplar, özel alanlar', lists: ['CUSTOMER_GROUP'], fields: ['paymentDays'] },
+  { key: 'musteri', name: 'Müşteriler', desc: 'Varsayılan vade, müşteri türleri, edinme şekilleri, özel alanlar', lists: ['CUSTOMER_GROUP', 'CUSTOMER_SOURCE'], fields: ['paymentDays'] },
   { key: 'servis', name: 'Teknik servis', desc: 'Saat ücreti, türler, atölye, özel alanlar', needs: 'servis', lists: ['TICKET_TYPE', 'FAULT_GROUP', 'WORKSHOP_STAGE', 'CONTRACT_TYPE'], fields: ['hourlyRate', 'laborVatRate', 'maintenanceNoticeDays', 'uncollectedDays', 'workshopTerms'] },
   { key: 'stok', name: 'Stok', desc: 'Uyarı sınırı, ürün türleri, birimler', needs: 'stok', lists: ['PRODUCT_TYPE', 'UNIT'], fields: ['lowStockDefault'] },
-  { key: 'satis', name: 'Satış', desc: 'Ödeme yöntemleri, gider türleri, e-Fatura', needs: 'satis', lists: ['PAYMENT_METHOD', 'EXPENSE_TYPE'], fields: ['chequeNoticeDays', 'einvoicePrefix', 'serviceAccountingCode'] },
+  { key: 'satis', name: 'Satış ve finans', desc: 'KDV oranları, tevkifat kodları, ödeme yöntemleri, gider türleri, e-Fatura', needs: 'satis', lists: ['PAYMENT_METHOD', 'EXPENSE_TYPE'], fields: ['vatRates', 'chequeNoticeDays', 'einvoicePrefix', 'serviceAccountingCode'] },
   { key: 'proje', name: 'Projeler', desc: 'Şablonlar, durumlar, iş türleri, özel alanlar', needs: 'proje', lists: ['TASK_TYPE'], fields: [] },
   { key: 'bilgi', name: 'Bilgi defteri', desc: 'Yazı türleri ve her türün alanları', lists: ['KB_TOPIC'], fields: [] },
   { key: 'personel', name: 'İnsan kaynakları', desc: 'Çalışma saatleri, mesai, izin ve belge türleri', needs: 'personel', lists: ['LEAVE_TYPE', 'DOCUMENT_TYPE', 'EMPLOYMENT_TYPE'], fields: ['documentNoticeDays'] },
@@ -27,7 +27,7 @@ const SECTIONS: { key: string; name: string; desc: string; needs?: string; admin
 ];
 const LIST: Record<DefinitionKind, [string, string]> = {
   PRODUCT_TYPE: ['Ürün türleri', 'Örn. Toner, Drum, Yazıcı'], UNIT: ['Birimler', 'Örn. Adet, Kutu, Litre'], TICKET_TYPE: ['Servis türleri', 'Örn. Arıza, Keşif, Eğitim'],
-  PAYMENT_METHOD: ['Ödeme yöntemleri', 'Örn. Nakit, Kapıda ödeme'], CUSTOMER_GROUP: ['Müşteri grupları', 'Örn. Kamu, Okul, Bayi'],
+  PAYMENT_METHOD: ['Ödeme yöntemleri', 'Örn. Nakit, Kapıda ödeme'], CUSTOMER_GROUP: ['Müşteri türleri', 'Örn. Kamu, Okul, Bayi'], CUSTOMER_SOURCE: ['Müşteri edinme şekilleri', 'Müşteriyi nasıl kazandınız? Örn. Referans, Saha satışı, İnternet'],
   TASK_TYPE: ['İş türleri', 'Örn. Görev, Hata, İyileştirme'], EXPENSE_TYPE: ['Gider türleri', 'Örn. Kira, Yakıt, Maaş'], LEAVE_TYPE: ['İzin türleri', 'Örn. Yıllık izin, Rapor, Babalık izni'],
   DOCUMENT_TYPE: ['Belge türleri', 'Örn. Sürücü belgesi, İSG eğitimi, Diploma'], EMPLOYMENT_TYPE: ['Çalışma şekilleri', 'Örn. Tam zamanlı, Stajyer'], CONTRACT_TYPE: ['Sözleşme türleri', 'Örn. Bakım, Kopya başı, Kiralama'], WORKSHOP_STAGE: ['Atölye aşamaları', 'Örn. Sırada, Arıza tespiti, Onarımda, Test'], KB_TOPIC: ['Yazı türleri', 'Örn. Kurulum, Nasıl yapılır, Arıza çözümü'], FAULT_GROUP: ['Arıza grupları', 'Örn. Kağıt sıkışması, Baskı kalitesi, Ağ ve bağlantı'],
 };
@@ -50,6 +50,7 @@ const FIELD: Record<keyof Settings, FieldSpec & { show?: never; read: (s: Settin
   laborVatRate: { name: 'laborVatRate', label: 'İşçilik KDV %', type: 'int', required: true, read: (s) => `%${s.laborVatRate}` },
   maintenanceNoticeDays: { name: 'maintenanceNoticeDays', label: 'Bakım kaç gün önceden hatırlatılsın?', type: 'int', required: true, read: (s) => `${s.maintenanceNoticeDays} gün` },
   lowStockDefault: { name: 'lowStockDefault', label: 'Stok kaç kalınca uyarılsın?', type: 'number', required: true, hint: 'Kendi sınırı girilmemiş bütün ürünlerde geçerlidir. 0 yazarsanız uyarılmaz.', read: (s) => num(s.lowStockDefault) },
+  vatRates: { name: 'vatRates', label: 'Geçerli KDV oranları', required: true, hint: 'Virgülle ayırarak yazın, örn. 0, 1, 10, 20. Ürün ve satış formlarında oran bu listeden seçilir; mevzuat değişince buradan güncellersiniz.', read: (s) => s.vatRates.split(',').map((x) => `%${x.trim()}`).join(', ') },
   chequeNoticeDays: { name: 'chequeNoticeDays', label: 'Çek vadesi kaç gün önceden hatırlatılsın?', type: 'int', required: true, read: (s) => `${s.chequeNoticeDays} gün` },
 };
 
@@ -73,11 +74,14 @@ function Section({ s, admin }: { s: (typeof SECTIONS)[number]; admin: boolean })
   const q = useGet<Settings>('/settings');
   const [sub, open] = useSub();
   const send = useSend('Ayarlar kaydedildi');
-  if (sub === 'duzenle' && q.data) return <FormPage title={`${s.name} ayarları`} busy={send.isPending} onClose={() => open(null)} initial={q.data} fields={s.fields.map((f) => FIELD[f])}
-    onSubmit={(v) => send.mutate({ path: '/settings', method: 'PUT', body: { ...q.data, ...Object.fromEntries(Object.entries(v).map(([k, x]) => [k, x ?? ''])) } }, { onSuccess: () => open(null) })} />;
+  // İşçilik KDV'si de geçerli oran listesinden seçilir
+  const rates = useVatRates(q.data?.laborVatRate);
+  if (sub === 'duzenle' && q.data) return <FormPage title={`${s.name} ayarları`} busy={send.isPending} onClose={() => open(null)} initial={q.data} fields={s.fields.map((f) => (f === 'laborVatRate' ? { ...FIELD[f], type: 'select' as const, options: rates, hint: 'Oran listesi Ayarlar, Satış ve finans bölümündedir.' } : FIELD[f]))}
+    onSubmit={(v) => send.mutate({ path: '/settings', method: 'PUT', body: { ...q.data, ...Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'laborVatRate' ? Number(x) : x ?? ''])) } }, { onSuccess: () => open(null) })} />;
   const [kind, id, part] = (sub ?? '').split(':');
   if (kind === 'alan') return <FieldForm entity={id as Entity} id={part} onClose={() => open(null)} />;
   if (s.key === 'servis' && kind === 'durum') return <TicketWorkflow admin={admin} sub={sub} onOpen={open} />;
+  if (s.key === 'satis' && kind === 'tevkifat') return <WithholdingForm code={id} onClose={() => open(null)} />;
   if (s.key === 'personel' && (kind === 'duzen' || kind === 'kapali')) return <WorkRules admin={admin} sub={kind} onOpen={open} />;
   if (s.lists.includes(kind as DefinitionKind)) return <DefinitionForm kind={kind as DefinitionKind} id={id} onClose={() => open(null)} />;
   return (
@@ -87,6 +91,7 @@ function Section({ s, admin }: { s: (typeof SECTIONS)[number]; admin: boolean })
       {s.lists.map((k) => <DefinitionList key={k} kind={k} admin={admin} onOpen={(x) => open(`${k}:${x}`)} />)}
       {s.key === 'proje' && <Card title="Proje şablonları" sub="Durum akışı, iş türleri ve hazır işler"><Row to="/sablonlar" title="Şablonları aç" sub="Yeni projenin durumlarını varsayılan şablon belirler" right="›" /></Card>}
       {s.key === 'servis' && <TicketWorkflow admin={admin} sub={null} onOpen={open} />}
+      {s.key === 'satis' && <WithholdingCodes admin={admin} onOpen={(code) => open(`tevkifat:${code}`)} />}
       {(FIELDS[s.key] ?? []).map(([e, title]) => <FieldList key={e} entity={e} title={title} admin={admin} />)}
       {s.key === 'proje' && <Card title="Yeni planların başlangıç hali"><p>Aşamalar, ekip, çalışma günleri ve varsayımlar plandan plana kopyalanır. Beğendiğiniz bir <Link to="/planlar"><u>planı açıp</u></Link> Varsayımlar sekmesinden "Yeni planlar böyle başlasın" deyin.</p></Card>}
     </Page>
@@ -97,7 +102,7 @@ function DefinitionList({ kind, admin, onOpen }: { kind: DefinitionKind; admin: 
   const { all } = useDefs(kind);
   return (
     <Card title={LIST[kind][0]} sub={LIST[kind][1]} action={admin && <button className="btn small" onClick={() => onOpen('yeni')}>Ekle</button>}>
-      {all.map((d) => <Row key={d.id} onClick={admin ? () => onOpen(String(d.id)) : undefined} faded={!d.active} title={d.name} sub={[!d.active && 'Pasif', d.behavior === 'REPAIR' && 'Arıza olarak sayılır', d.behavior === 'MAINTENANCE' && 'Sonraki bakım tarihini ilerletir', d.behavior === 'ANNUAL' && 'Yıllık haktan düşer', d.behavior === 'UNPAID' && 'Ücretsiz, SGK gününden düşer', d.behavior === 'COMP' && 'Kazanılan mesai izninden düşer'].filter(Boolean).join(', ')} right={admin && '›'} />)}
+      {all.map((d) => <Row key={d.id} onClick={admin ? () => onOpen(String(d.id)) : undefined} faded={!d.active} title={d.name} sub={[!d.active && 'Pasif', d.behavior === 'REPAIR' && 'Arıza olarak sayılır', d.behavior === 'MAINTENANCE' && 'Sonraki bakım tarihini ilerletir', d.behavior === 'ANNUAL' && 'Yıllık haktan düşer', d.behavior === 'UNPAID' && 'Ücretsiz, SGK gününden düşer', d.behavior === 'COMP' && 'Kazanılan mesai izninden düşer', d.behavior === 'REFERRAL' && 'Referans eden sorulur', d.behavior === 'STAFF' && 'Kazandıran personel sorulur'].filter(Boolean).join(', ')} right={admin && '›'} />)}
       {!all.length && <p className="muted">Liste boş.</p>}
     </Card>
   );
@@ -108,12 +113,37 @@ function DefinitionForm({ kind, id, onClose }: { kind: DefinitionKind; id: strin
   const send = useSend<Definition>('Kaydedildi');
   const d = all.find((x) => String(x.id) === id);
   if (!ready) return null;
-  return <FormPage title={d ? d.name : 'Yeni ekle'} sub={LIST[kind][0]} busy={send.isPending} onClose={onClose} initial={d ?? { active: true, sort: (all[all.length - 1]?.sort ?? 0) + 1, behavior: kind === 'LEAVE_TYPE' ? 'PAID' : 'OTHER' }}
+  return <FormPage title={d ? d.name : 'Yeni ekle'} sub={LIST[kind][0]} busy={send.isPending} onClose={onClose} initial={d ?? { active: true, sort: (all[all.length - 1]?.sort ?? 0) + 1, behavior: kind === 'LEAVE_TYPE' ? 'PAID' : kind === 'CUSTOMER_SOURCE' ? 'NONE' : 'OTHER' }}
     fields={[{ name: 'name', label: 'Ad', required: true }, ...(kind === 'TICKET_TYPE' ? [{ name: 'behavior', label: 'Program bunu nasıl değerlendirsin?', type: 'select' as const, options: [{ value: 'REPAIR', label: 'Arıza: cihazın arıza sıklığına sayılır' }, { value: 'MAINTENANCE', label: 'Bakım: kapanınca sonraki bakım tarihi ilerler' }, { value: 'OTHER', label: 'Diğer' }] }] : []),
       ...(kind === 'LEAVE_TYPE' ? [{ name: 'behavior', label: 'Nasıl hesaplansın?', type: 'select' as const, options: [{ value: 'ANNUAL', label: 'Yıllık izin hakkından düşer' }, { value: 'PAID', label: 'Ücretli, haktan düşmez' }, { value: 'UNPAID', label: 'Ücretsiz, SGK gününden düşer' }, { value: 'COMP', label: 'Kazanılan mesai izninden düşer' }] }] : []),
+      ...(kind === 'CUSTOMER_SOURCE' ? [{ name: 'behavior', label: 'Bu şekilde müşteri kartında ne sorulsun?', type: 'select' as const, options: [{ value: 'NONE', label: 'Ek bilgi sorulmaz' }, { value: 'REFERRAL', label: 'Referans eden (müşteri ya da ad)' }, { value: 'STAFF', label: 'Müşteriyi kazandıran personel' }] }] : []),
       { name: 'sort', label: 'Listedeki sırası', type: 'int', required: true }, { name: 'active', label: 'Aktif', type: 'check', hint: 'Pasif olan yeni kayıtlarda seçilemez, eski kayıtlarda görünür.' }]}
     extra={d && !d.used && <div className="actions"><ConfirmButton className="btn danger" label="Sil" confirm="Sil" question={`"${d.name}" silinsin mi?`} onConfirm={() => send.mutate({ path: `/definitions/${d.id}`, method: 'DELETE' }, { onSuccess: onClose })} /></div>}
     onSubmit={(v) => send.mutate({ path: d ? `/definitions/${d.id}` : '/definitions', method: d ? 'PUT' : 'POST', body: { kind, ...v } }, { onSuccess: onClose })} />;
+}
+
+interface Withholding { code: string; name: string; tenths: number; active: boolean; used: boolean }
+
+/** KDV tevkifat kodları: GİB'in kodları hazır gelir; yeni kod eklenir, oran güncellenir, kullanılmayan pasife alınır. */
+function WithholdingCodes({ admin, onOpen }: { admin: boolean; onOpen: (code: string) => void }) {
+  const q = useGet<Withholding[]>('/settings/withholding-codes');
+  return <Card title="KDV tevkifat kodları" sub="Müşteri kartında ve faturada seçilir. Oran değişikliği yalnızca yeni faturaları etkiler." action={admin && <button className="btn small" onClick={() => onOpen('yeni')}>Ekle</button>}>
+    {(q.data ?? []).map((w) => <Row key={w.code} onClick={admin ? () => onOpen(w.code) : undefined} faded={!w.active} title={`${w.code}, ${w.name}`} sub={!w.active && 'Pasif'} right={<>{w.tenths}/10{admin && ' ›'}</>} />)}
+    {q.data && !q.data.length && <p className="muted">Liste boş.</p>}
+  </Card>;
+}
+
+function WithholdingForm({ code, onClose }: { code: string; onClose: () => void }) {
+  const q = useGet<Withholding[]>('/settings/withholding-codes');
+  const send = useSend('Kaydedildi');
+  if (!q.data) return null;
+  const w = q.data.find((x) => x.code === code);
+  return <FormPage title={w ? `Tevkifat kodu ${w.code}` : 'Yeni tevkifat kodu'} busy={send.isPending} onClose={onClose} initial={w ?? { tenths: 5, active: true }}
+    fields={[...(w ? [] : [{ name: 'code', label: 'Kod', required: true, half: true, hint: 'GİB kod listesindeki 3 rakam, örn. 624' }]), { name: 'name', label: 'Açıklama', required: true },
+      { name: 'tenths', label: 'Tevkifat oranı', type: 'select', required: true, options: Array.from({ length: 10 }, (_, i) => ({ value: String(i + 1), label: `${i + 1}/10` })), hint: "KDV'nin ne kadarını alıcı keser. Mevzuat değişirse buradan güncelleyin; kesilmiş faturalar değişmez." },
+      { name: 'active', label: 'Aktif', type: 'check', hint: 'Pasif kod yeni müşteri ve faturada seçilemez.' }]}
+    extra={w && !w.used && <div className="actions"><ConfirmButton className="btn danger" label="Kodu sil" confirm="Sil" question={`${w.code} kodu silinsin mi?`} onConfirm={() => send.mutate({ path: `/settings/withholding-codes/${w.code}`, method: 'DELETE' }, { onSuccess: onClose })} /></div>}
+    onSubmit={(v) => send.mutate({ path: w ? `/settings/withholding-codes/${w.code}` : '/settings/withholding-codes', method: w ? 'PUT' : 'POST', body: { ...v, code: w?.code ?? v.code, tenths: Number(v.tenths) } }, { onSuccess: onClose })} />;
 }
 
 function Users() {

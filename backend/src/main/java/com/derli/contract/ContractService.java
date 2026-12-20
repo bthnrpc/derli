@@ -63,6 +63,7 @@ public class ContractService {
         addCopies(lines, "renkli kopya aşımı", p.period(), p.color(), c.getColorPrice(), c);
 
         Invoice inv = invoices.createDraft(d.getCustomer(), Invoice.Source.CONTRACT, d.getSerialNo() + " / " + p.period(), lines);
+        inv.setSiteId(d.getSiteId());
         ContractPeriod cp = new ContractPeriod();
         cp.setContract(c);
         cp.setInvoice(inv);

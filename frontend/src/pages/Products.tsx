@@ -1,31 +1,32 @@
 import { useState } from 'react';
 import { FilterBox, groupBy } from '../filter';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { type Device, type Me, type Product, type Settings, type StockMove, useDefs, useGet, useSend } from '../api';
+import { type Device, type Me, type Product, type Settings, type StockMove, useDebounced, useDefs, useGet, usePage, useSend, useVatRates } from '../api';
 import { Chart, seriesColor } from '../charts';
-import { day, fold, money, moment, num, T } from '../format';
-import { Card, Facts, type FieldSpec, FormPage, Loaded, Page, Row, Stat, Table, useSub } from '../ui';
+import { day, money, moment, num, T } from '../format';
+import { Card, Facts, type FieldSpec, FormPage, Loaded, Page, Row, Stat, Table, useSort, useSub } from '../ui';
 
+/** Ürünler: arama, süzgeç ve sıralama sunucuda yapılır, kayıtlar sayfa sayfa gelir; stok değeri ve azalan sayısı sunucuda hesaplanır. */
 export function Products() {
   const [q, setQ] = useState('');
   const [by, setBy] = useState('');
   const [type, setType] = useState('');
   const [f, setF] = useState<'aktif' | 'azalan' | 'biten' | 'pasif'>('aktif');
   const types = useDefs('PRODUCT_TYPE');
-  const list = useGet<Product[]>('/products');
-  const test = { aktif: (p: Product) => p.active, azalan: (p: Product) => p.active && p.low, biten: (p: Product) => p.active && p.stockQty === 0, pasif: (p: Product) => !p.active };
-  const base = (list.data ?? []).filter((p) => (!type || String(p.typeId) === type) && fold(`${p.name} ${p.sku}`).includes(fold(q)));
-  const rows = base.filter(test[f]);
+  const sorting = useSort();
+  const page = usePage<Product, { stats: { value: number; active: number; low: number; out: number }; counts: { azalan: number; biten: number }; groups?: Record<string, number> }>('/products/page', { q: useDebounced(q), f, type, group: by, ...sorting.params });
+  const st = page.facets?.stats;
   return (
     <Page title="Stok" action={<Link className="btn primary small" to="/stok/yeni">Yeni ürün</Link>}>
-      <div className="stats"><Stat label="Stok değeri" value={money((list.data ?? []).reduce((s, p) => s + p.stockQty * p.avgCost, 0))} hint="Ortalama maliyetle" /><Stat label="Ürün" value={(list.data ?? []).filter(test.aktif).length} /><Stat label="Azalan" value={(list.data ?? []).filter(test.azalan).length} alert={(list.data ?? []).some(test.azalan)} /><Stat label="Biten" value={(list.data ?? []).filter(test.biten).length} /></div>
-      <FilterBox q={q} onQ={setQ} placeholder="Ürün adı, stok kodu ara" groups={[{ label: 'Stok', value: f, onChange: setF, options: [['aktif', 'Tümü'], ['azalan', 'Azalan', base.filter(test.azalan).length], ['biten', 'Biten', base.filter(test.biten).length], ['pasif', 'Pasif']] }, { label: 'Tür', value: type, onChange: setType, options: [['', 'Tüm türler'], ...types.all.map((d): [string, string] => [String(d.id), d.name])] }, groupBy(by, setBy, [['tur', 'Türe göre']])]} />
-      <Loaded q={list}>
-        {() => <Table rows={rows} rowKey={(p) => p.id} to={(p) => `/stok/${p.id}`} faded={(p) => !p.active} csv="stok" group={!by ? undefined : (p) => types.all.find((d) => d.id === p.typeId)?.name ?? 'Türsüz'} empty={q ? 'Eşleşen ürün yok.' : 'Bu listede ürün yok.'}
+      <div className="stats"><Stat label="Stok değeri" value={money(st?.value ?? 0)} hint="Ortalama maliyetle" /><Stat label="Ürün" value={st?.active ?? 0} /><Stat label="Azalan" value={st?.low ?? 0} alert={(st?.low ?? 0) > 0} /><Stat label="Biten" value={st?.out ?? 0} /></div>
+      <FilterBox q={q} onQ={setQ} placeholder="Ürün adı, stok kodu ara" groups={[{ label: 'Stok', value: f, onChange: setF, options: [['aktif', 'Tümü'], ['azalan', 'Azalan', page.facets?.counts.azalan], ['biten', 'Biten', page.facets?.counts.biten], ['pasif', 'Pasif']] }, { label: 'Tür', value: type, onChange: setType, options: [['', 'Tüm türler'], ...types.all.map((d): [string, string] => [String(d.id), d.name])] }, groupBy(by, setBy, [['tur', 'Türe göre']])]} />
+      <Loaded q={page.q}>
+        {() => <Table rows={page.rows} rowKey={(p) => p.id} to={(p) => `/stok/${p.id}`} faded={(p) => !p.active} csv="stok" group={!by ? undefined : (p) => types.all.find((d) => d.id === p.typeId)?.name ?? 'Türsüz'} empty={q ? 'Eşleşen ürün yok.' : 'Bu listede ürün yok.'}
+          paged={{ ...page, sort: sorting.sort, onSort: sorting.setSort, groupCount: by ? (p) => page.facets?.groups?.[String(p.typeId ?? '')] : undefined }}
           columns={[
-            { head: 'Ürün', cell: (p) => p.name, text: (p) => p.name, sort: (p) => p.name }, { head: 'Stok kodu', cell: (p) => p.sku, text: (p) => p.sku, sort: (p) => p.sku }, { head: 'Tür', cell: (p) => types.name(p.typeId), text: (p) => types.name(p.typeId), sort: (p) => types.name(p.typeId) },
-            { head: 'Alış ort.', num: true, cell: (p) => money(p.avgCost), text: (p) => p.avgCost, sort: (p) => p.avgCost }, { head: 'Satış', num: true, cell: (p) => money(p.salePrice), text: (p) => p.salePrice, sort: (p) => p.salePrice },
-            { head: 'Uyarı sınırı', num: true, cell: (p) => (p.warnAt ? num(p.warnAt) : 'Yok'), text: (p) => p.warnAt }, { head: 'Stok', num: true, cell: (p) => <>{p.low && <span className="badge red">Azaldı</span>} {num(p.hereQty ?? p.stockQty)} {p.unit}{p.hereQty != null && p.hereQty !== p.stockQty && <small>Toplam {num(p.stockQty)}</small>}</>, text: (p) => p.stockQty, sort: (p) => p.stockQty },
+            { head: 'Ürün', cell: (p) => p.name, text: (p) => p.name, sortKey: 'name' }, { head: 'Stok kodu', cell: (p) => p.sku, text: (p) => p.sku, sortKey: 'sku' }, { head: 'Tür', cell: (p) => types.name(p.typeId), text: (p) => types.name(p.typeId), sortKey: 'type' },
+            { head: 'Alış ort.', num: true, cell: (p) => money(p.avgCost), text: (p) => p.avgCost, sortKey: 'cost' }, { head: 'Satış', num: true, cell: (p) => money(p.salePrice), text: (p) => p.salePrice, sortKey: 'price' },
+            { head: 'Uyarı sınırı', num: true, cell: (p) => (p.warnAt ? num(p.warnAt) : 'Yok'), text: (p) => p.warnAt }, { head: 'Stok', num: true, cell: (p) => <>{p.low && <span className="badge red">Azaldı</span>} {num(p.hereQty ?? p.stockQty)} {p.unit}{p.hereQty != null && p.hereQty !== p.stockQty && <small>Toplam {num(p.stockQty)}</small>}</>, text: (p) => p.stockQty, sortKey: 'stock' },
           ]}
           phone={(p) => ({ title: p.name, sub: `${p.sku}, ${money(p.salePrice)}`, right: <>{num(p.hereQty ?? p.stockQty)} {p.unit}{p.low && <span className="badge red">Azaldı</span>}</> })} />}
       </Loaded>
@@ -42,17 +43,18 @@ function ProductForm({ product, onClose, onSaved }: { product?: Product; onClose
   const [types, units] = [useDefs('PRODUCT_TYPE'), useDefs('UNIT')];
   const settings = useGet<Settings>('/settings');
   const send = useSend<Product>('Ürün kaydedildi');
+  const rates = useVatRates(product?.vatRate);
   if (!types.ready || !settings.data) return null;
   const keep = (list: { value: string; label: string }[], value?: string, label?: string) => (value && !list.some((o) => o.value === value) ? [{ value, label: label ?? value }, ...list] : list);
   const fields: FieldSpec[] = [
     { name: 'name', label: 'Ürün adı', required: true, section: 'Ürün' }, { name: 'sku', label: 'Stok kodu', required: true, half: true },
     { name: 'typeId', label: 'Tür', type: 'select', required: true, half: true, options: keep(types.options, product && String(product.typeId), types.name(product?.typeId ?? null)), hint: 'Listeyi Ayarlar, Stok bölümünden düzenlersiniz.' },
-    { name: 'unit', label: 'Birim', type: 'select', required: true, half: true, options: keep(units.active.map((d) => ({ value: d.name, label: d.name })), product?.unit) }, { name: 'vatRate', label: 'KDV %', type: 'int', required: true, half: true }, { name: 'salePrice', label: 'Satış fiyatı (KDV hariç)', type: 'number', required: true },
+    { name: 'unit', label: 'Birim', type: 'select', required: true, half: true, options: keep(units.active.map((d) => ({ value: d.name, label: d.name })), product?.unit) }, { name: 'vatRate', label: 'KDV oranı', type: 'select', required: true, half: true, options: rates, hint: 'Oran listesi Ayarlar, Satış bölümündedir.' }, { name: 'salePrice', label: 'Satış fiyatı (KDV hariç)', type: 'number', required: true },
     { name: 'minStock', label: 'Kaç kalınca uyarılsın?', type: 'number', half: true, section: 'Stok uyarısı', hint: `Boş bırakırsanız genel ayar geçerli: ${num(settings.data.lowStockDefault)}. 0 yazarsanız uyarılmaz.` },
     { name: 'maxStock', label: 'Siparişle kaça tamamlansın?', type: 'number', required: true, half: true, hint: 'Sipariş önerisi buna göre hesaplanır.' }, { name: 'accountingCode', label: 'Muhasebe programındaki stok kodu', hint: 'Logo gibi programlara aktarım için. Kullanmıyorsanız boş bırakın.' }, { name: 'active', label: 'Aktif', type: 'check' },
   ];
   return <FormPage title={product ? 'Ürünü düzenle' : 'Yeni ürün'} sub={product?.name} fields={fields} initial={product ?? { vatRate: 20, maxStock: 0, active: true }} busy={send.isPending} onClose={onClose}
-    onSubmit={(v) => send.mutate({ path: product ? `/products/${product.id}` : '/products', method: product ? 'PUT' : 'POST', body: { ...v, typeId: Number(v.typeId) } }, { onSuccess: onSaved })} />;
+    onSubmit={(v) => send.mutate({ path: product ? `/products/${product.id}` : '/products', method: product ? 'PUT' : 'POST', body: { ...v, typeId: Number(v.typeId), vatRate: Number(v.vatRate) } }, { onSuccess: onSaved })} />;
 }
 
 export function ProductPage() {
@@ -64,7 +66,7 @@ export function ProductPage() {
   const types = useDefs('PRODUCT_TYPE');
   // Teknik servis modülü açıksa bu üründen kiraya verilmiş cihazlar görünür
   const servis = !!useGet<Me>('/auth/me').data?.modules.includes('servis');
-  const rented = (useGet<Device[]>('/devices', servis).data ?? []).filter((d) => d.productId === Number(id) && d.ownership === 'RENTED');
+  const rented = usePage<Device>('/devices/page', { productId: id, where: 'RENTED' }, { size: 200, enabled: servis }).rows;
   const [sub, open] = useSub();
   const send = useSend('Kaydedildi');
   const p = q.data;

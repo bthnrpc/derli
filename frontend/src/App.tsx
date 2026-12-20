@@ -6,6 +6,7 @@ import { type Module, ModuleIcon, modulesFor } from './modules';
 import { ChequePage, Cheques } from './pages/Cheques';
 import { ContractPage, Contracts, NewContract } from './pages/Contracts';
 import { CustomerPage, Customers, NewCustomer } from './pages/Customers';
+import { FirmGroupPage, PaymentPage } from './pages/CustomerExtras';
 import { DevicePage, Devices, NewDevice } from './pages/Devices';
 import { Apps } from './pages/Apps';
 import { Home } from './pages/Home';
@@ -62,7 +63,8 @@ function Shell({ user }: { user: Me }) {
     document.addEventListener('keydown', esc);
     return () => document.removeEventListener('keydown', esc);
   }, [panel]);
-  const current = modules.find((m) => m.links.some(([p]) => pathname === p || pathname.startsWith(p + '/')) || (m.key === 'proje' && pathname.startsWith('/isler/')));
+  // Tahsilatın sayfası Müşteriler uygulamasına aittir (müşterinin hesap hareketlerinden açılır)
+  const current = modules.find((m) => m.links.some(([p]) => pathname === p || pathname.startsWith(p + '/')) || (m.key === 'proje' && pathname.startsWith('/isler/')) || (m.key === 'musteri' && pathname.startsWith('/tahsilatlar/')));
   // Süslü parantez şart: yeni tarayıcılarda scrollTo bir Promise döner, React onu temizlik fonksiyonu sanır
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -138,7 +140,7 @@ function Shell({ user }: { user: Me }) {
         )}
         {office && (
           <>
-            {can(user, 'musteri') && <><Route path="/musteriler" element={<Customers />} /><Route path="/musteriler/yeni" element={<NewCustomer />} /><Route path="/musteriler/:id" element={<CustomerPage me={user} />} /></>}
+            {can(user, 'musteri') && <><Route path="/musteriler" element={<Customers />} /><Route path="/musteriler/yeni" element={<NewCustomer />} /><Route path="/musteriler/grup/:id" element={<FirmGroupPage me={user} />} /><Route path="/musteriler/:id" element={<CustomerPage me={user} />} /><Route path="/tahsilatlar/:id" element={<PaymentPage />} /></>}
             {can(user, 'ik') && <><Route path="/calisanlar" element={<Staff me={user} />} /><Route path="/organizasyon" element={<Organization />} /><Route path="/calisanlar/yeni" element={<NewStaff />} /><Route path="/calisanlar/:id" element={<StaffPage me={user} />} /></>}
             <Route path="/ayarlar/:section?" element={<SettingsPage me={user} />} />
             <Route path="/uygulamalar" element={<Apps me={user} />} />

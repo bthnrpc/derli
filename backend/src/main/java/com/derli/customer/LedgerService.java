@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class LedgerService {
     private final LedgerRepository ledger;
     private final CurrentUser currentUser;
+    private final org.springframework.jdbc.core.simple.JdbcClient jdbc;
 
     public void debit(Customer c, LedgerEntry.Type type, LocalDate date, BigDecimal amount, String ref, String note) {
         post(c, type, date, amount, BigDecimal.ZERO, ref, note, null);
@@ -33,6 +34,36 @@ public class LedgerService {
         post(c, LedgerEntry.Type.PAYMENT, date, BigDecimal.ZERO, amount, ref, note, method, linkKind, linkId);
     }
 
+    /** Tahsilat ekranından girilen tahsilat: gönderen hesap ve kasa/banka hareketi de saklanır, kendi sayfası olur. */
+    public LedgerEntry payment(Customer c, String method, LocalDate date, BigDecimal amount, String ref, String note, String linkKind, Long linkId, String senderAccount, Long moneyEntryId) {
+        LedgerEntry e = post(c, LedgerEntry.Type.PAYMENT, date, BigDecimal.ZERO, amount, ref, note, method, linkKind, linkId);
+        e.setSenderAccount(senderAccount);
+        e.setMoneyEntryId(moneyEntryId);
+        return e;
+    }
+
+    /** Yanlış girilen tahsilat silinmez: aynı belgeye bağlı ters kayıt atılır, böylece belge yeniden açık görünür. */
+    public LedgerEntry cancelPayment(LedgerEntry p) {
+        LedgerEntry e = post(p.getCustomer(), LedgerEntry.Type.PAYMENT_CANCEL, LocalDate.now(), p.getCredit(), BigDecimal.ZERO, p.getReference(), "Tahsilat iptal edildi", p.getMethod(), p.getLinkKind(), p.getLinkId());
+        e.setReversalOf(p.getId());
+        return ledger.saveAndFlush(e);
+    }
+
+    /** Müşteriye geri ödenen para: alacağını azaltır (borç yazar). */
+    public void refund(Customer c, String method, LocalDate date, BigDecimal amount, String note) {
+        post(c, LedgerEntry.Type.REFUND, date, amount, BigDecimal.ZERO, null, note, method);
+    }
+
+    /**
+     * Bir belgeye bağlı tahsilat ve çekleri başka belgeye taşır. Fatura iptal edilince, faturaya bağlı girilmiş tahsilat
+     * faturanın çıktığı işe (servis kaydı ya da satış) bağlanır; iş yeniden faturalanınca yeni faturaya sayılır. Tutarlar değişmez.
+     */
+    public int relink(String fromKind, Long fromId, String toKind, Long toId) {
+        jdbc.sql("update cheque set link_kind = :tk, link_id = :ti where link_kind = :fk and link_id = :fi").param("tk", toKind).param("ti", toId).param("fk", fromKind).param("fi", fromId).update();
+        return jdbc.sql("update ledger_entry set link_kind = :tk, link_id = :ti where link_kind = :fk and link_id = :fi and type in ('PAYMENT','PAYMENT_CANCEL','CHEQUE','CHEQUE_RETURN')")
+                .param("tk", toKind).param("ti", toId).param("fk", fromKind).param("fi", fromId).update();
+    }
+
     /** Belgeye bağlı alacak (çek alındı gibi). */
     public void credit(Customer c, LedgerEntry.Type type, LocalDate date, BigDecimal amount, String ref, String note, String linkKind, Long linkId) {
         post(c, type, date, BigDecimal.ZERO, amount, ref, note, null, linkKind, linkId);
@@ -47,7 +78,7 @@ public class LedgerService {
         post(c, type, date, debit, credit, ref, note, method, null, null);
     }
 
-    private void post(Customer c, LedgerEntry.Type type, LocalDate date, BigDecimal debit, BigDecimal credit, String ref, String note,
+    private LedgerEntry post(Customer c, LedgerEntry.Type type, LocalDate date, BigDecimal debit, BigDecimal credit, String ref, String note,
                       String method, String linkKind, Long linkId) {
         LedgerEntry e = new LedgerEntry();
         e.setCustomer(c);
@@ -61,6 +92,6 @@ public class LedgerService {
         e.setLinkKind(linkKind);
         e.setLinkId(linkId);
         e.setCreatedBy(currentUser.get().getUsername());
-        ledger.saveAndFlush(e);
+        return ledger.saveAndFlush(e);
     }
 }

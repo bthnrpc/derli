@@ -46,7 +46,7 @@ public class SecurityConfig implements WebMvcConfigurer {
                 .csrf(csrf -> csrf.spa())
                 .authorizeHttpRequests(a -> a
                         .requestMatchers("/api/auth/login", "/api/auth/csrf", "/api/signup", "/api/signup/info").permitAll()
-                        .requestMatchers("/api/lookup/customers", "/api/lookup/devices", "/api/lookup/products").hasAnyRole("ADMIN", "OFFICE", "TECHNICIAN")
+                        .requestMatchers("/api/lookup/customers", "/api/lookup/devices", "/api/lookup/products", "/api/lookup/customer-sites").hasAnyRole("ADMIN", "OFFICE", "TECHNICIAN")
                         .requestMatchers("/api/auth/**", "/api/lookup/**", "/api/dashboard", "/api/notifications/**", "/api/comments/**", "/api/files/**", "/api/extra/**").authenticated()
                         // Proje ve iş erişimini ProjectService üyeliğe göre denetler
                         .requestMatchers("/api/projects/**", "/api/tasks/**").authenticated()
@@ -58,6 +58,9 @@ public class SecurityConfig implements WebMvcConfigurer {
                         .requestMatchers(HttpMethod.GET, "/api/org").authenticated()
                         .requestMatchers("/api/users/**", "/api/roles/**", "/api/org/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/settings").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/settings/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/api/settings/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/api/settings/**").hasRole("ADMIN")
                         .requestMatchers("/api/definitions/**").hasRole("ADMIN")
                         .requestMatchers("/api/**").hasAnyRole("ADMIN", "OFFICE")
                         .anyRequest().permitAll())

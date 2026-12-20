@@ -35,8 +35,16 @@ public class BranchInterceptor implements HandlerInterceptor {
 
     @Override
     public boolean preHandle(HttpServletRequest req, HttpServletResponse res, Object handler) {
-        long total = jdbc.sql("select count(*) from branch").query(Long.class).single();
-        List<Long> allowed = allowed(currentUser.get().getId());
+        // Şube sayısı, kullanıcının seçebildiği şubeler ve kısıtlı olup olmadığı tek sorguda okunur (her istekte çalışır)
+        record Row(Long id, boolean open, boolean restricted, boolean mine) {}
+        List<Row> rows = jdbc.sql("""
+                select b.id, (b.active and c.active) as open, exists (select 1 from app_user_branch u where u.user_id = :u) as restricted,
+                       exists (select 1 from app_user_branch u where u.user_id = :u and u.branch_id = b.id) as mine
+                from branch b join company c on c.id = b.company_id order by c.id, b.id
+                """).param("u", currentUser.get().getId()).query(Row.class).list();
+        long total = rows.size();
+        boolean restricted = rows.stream().anyMatch(Row::restricted);
+        List<Long> allowed = rows.stream().filter(r -> r.open() && (!r.restricted() || r.mine())).map(Row::id).toList();
         Set<Long> chosen = new LinkedHashSet<>();
         String header = req.getHeader(HEADER);
         if (header != null) for (String s : header.split(",")) {
@@ -46,7 +54,7 @@ public class BranchInterceptor implements HandlerInterceptor {
             } catch (NumberFormatException e) { /* bozuk değer yok sayılır */ }
         }
         if (chosen.isEmpty()) chosen.addAll(allowed);
-        if (jdbc.sql("select count(*) from app_user_branch where user_id = :u").param("u", currentUser.get().getId()).query(Long.class).single() > 0) req.setAttribute(BranchScope.ALLOWED, Set.copyOf(allowed));
+        if (restricted) req.setAttribute(BranchScope.ALLOWED, Set.copyOf(allowed));
         // Hepsi seçiliyse süzme yapılmaz; kapatılmış şubenin eski kayıtları da böylece görünür
         if (chosen.size() < total) req.setAttribute(BranchScope.VISIBLE, chosen);
         if (!chosen.isEmpty()) req.setAttribute(BranchScope.ACTIVE, chosen.iterator().next());

@@ -54,6 +54,7 @@ public class TicketService {
     private final Modules modules;
     private final TicketStates states;
     private final org.springframework.jdbc.core.simple.JdbcClient jdbc;
+    private final com.derli.customer.LedgerService ledger;
 
     public void setFaultGroup(Long id, Long groupId) {
         Ticket t = find(id);
@@ -90,6 +91,7 @@ public class TicketService {
         t.setNo(numbers.next("SRV"));
         t.setCustomer(customer);
         t.setDevice(device);
+        if (device != null) t.setSiteId(device.getSiteId());
         Definitions.Definition type = definitions.require(Definitions.Kind.TICKET_TYPE, typeId, "Servis türü");
         t.setTypeId(typeId);
         t.setType(Ticket.Type.valueOf(type.behavior()));
@@ -247,6 +249,7 @@ public class TicketService {
         requireOffice();
         Ticket t = find(id);
         if (t.getInvoice() != null) throw ApiException.rule("Faturalanmış kayıt değiştirilemez");
+        if (t.isClosedUnbilled()) throw ApiException.rule("Faturasız kapatılmış kaydın ücreti değiştirilemez, önce kapatmayı geri alın");
         t.setLaborCovered(laborCovered);
         t.setPartsCovered(partsCovered);
         t.setLaborRate(laborRate);
@@ -255,7 +258,8 @@ public class TicketService {
         return t;
     }
 
-    public record Meter(java.time.LocalDate readOn, Long bw, Long color, String createdBy, boolean ours) {}
+    /** origin: cihaz bizden satın alındıysa SOLD, başka yerden alındıysa OTHER, belirtilmemişse boş. */
+    public record Meter(java.time.LocalDate readOn, Long bw, Long color, String createdBy, boolean ours, String origin) {}
 
     /** Kaydın cihazında okunan son sayaç ve cihazın bizim (kirada) olup olmadığı; servis kaydının sayfasında gösterilir. */
     @Transactional(readOnly = true)
@@ -263,8 +267,9 @@ public class TicketService {
         Ticket t = find(id);
         if (t.getDevice() == null) return null;
         boolean ours = "RENTED".equals(t.getDevice().getOwnership());
+        String origin = t.getDevice().getOrigin();
         return jdbc.sql("select read_on, bw, color, created_by from meter_reading where device_id = :d order by id desc limit 1").param("d", t.getDevice().getId())
-                .query((rs, n) -> new Meter(rs.getDate(1).toLocalDate(), rs.getLong(2), rs.getLong(3), rs.getString(4), ours)).optional().orElse(new Meter(null, null, null, null, ours));
+                .query((rs, n) -> new Meter(rs.getDate(1).toLocalDate(), rs.getLong(2), rs.getLong(3), rs.getString(4), ours, origin)).optional().orElse(new Meter(null, null, null, null, ours, origin));
     }
 
     /** Kaydı, aynı müşterinin başka bir kaydıyla aynı ziyarete bağlar. */
@@ -310,6 +315,8 @@ public class TicketService {
     private void apply(Ticket t, Ticket.Status next, String resolution) {
         if (!t.getStatus().canMoveTo(next)) throw ApiException.rule("Bu durum değişikliği yapılamaz");
         if (t.getInvoice() != null) throw ApiException.rule("Faturalanmış kayıt yeniden açılamaz, önce faturayı iptal edin");
+        // Faturasız kapatılmış kayıt yeniden açılır ya da iptal edilirse yazılan borç geri alınır
+        if (t.isClosedUnbilled()) undoUnbilled(t);
         if (next == Ticket.Status.CANCELLED && parts.existsByTicketId(t.getId()))
             throw ApiException.rule("İptal etmeden önce kullanılan parçaları çıkarın");
         if (next == Ticket.Status.COMPLETED) {
@@ -384,6 +391,7 @@ public class TicketService {
         Ticket t = find(id);
         if (t.getStatus() != Ticket.Status.COMPLETED) throw ApiException.rule("Yalnızca tamamlanan kayıt faturalanabilir");
         if (t.getInvoice() != null) throw ApiException.rule("Bu kayıt zaten faturalandı");
+        if (t.isClosedUnbilled()) throw ApiException.rule("Bu kayıt faturasız kapatıldı. Fatura kesmek için önce faturasız kapatmayı geri alın");
         List<InvoiceService.NewLine> lines = new ArrayList<>();
         BigDecimal hours = hours(logs.findByTicketIdOrderById(id));
         if (!t.isLaborCovered() && t.getLaborFee() != null) {
@@ -399,6 +407,7 @@ public class TicketService {
                             p.getProduct().getUnit(), p.getUnitPrice(), p.getProduct().getVatRate(), false));
         if (lines.isEmpty()) throw ApiException.rule("Faturalanacak kalem yok (garanti/sözleşme kapsamında olabilir)");
         Invoice inv = invoices.createDraft(t.getCustomer(), Invoice.Source.SERVICE, t.getNo(), lines);
+        inv.setSiteId(t.getSiteId());
         t.setInvoice(inv);
         log(t, "Fatura taslağı oluşturuldu");
         return inv;
@@ -414,8 +423,56 @@ public class TicketService {
     public void on(InvoiceCancelled e) {
         tickets.findByInvoiceId(e.invoiceId()).ifPresent(t -> {
             t.setInvoice(null);
-            log(t, "Fatura iptal edildi, kayıt yeniden faturalanabilir");
+            // Faturaya bağlı girilmiş tahsilat işe taşınır: yeniden faturalanınca yeni faturaya, faturasız kapatılınca bu kayda sayılır
+            int moved = ledger.relink("INVOICE", e.invoiceId(), "TICKET", t.getId());
+            log(t, "Fatura iptal edildi, kayıt yeniden faturalanabilir" + (moved > 0 ? "; faturaya girilen tahsilat bu kayda bağlandı" : ""));
         });
+    }
+
+    /** Müşteriye yansıyacak KDV'siz tutar: kapsam dışı işçilik ve parçalar. */
+    @Transactional(readOnly = true)
+    public BigDecimal billable(Ticket t) {
+        BigDecimal sum = laborNet(t, hours(logs.findByTicketIdOrderById(t.getId())));
+        if (!t.isPartsCovered())
+            for (TicketPart p : parts.findByTicketIdOrderById(t.getId())) sum = sum.add(com.derli.billing.InvoiceTotals.lineNet(p.getQty(), p.getUnitPrice()));
+        return sum;
+    }
+
+    /**
+     * Fatura kesilmeyecek tamamlanmış kayıt: KDV'siz tutar müşteriye borç yazılır (faturasız işte KDV olmaz),
+     * kayıt fatura bekleyenlerden çıkar. Tutar sıfırsa (garanti, sözleşme) borç yazılmaz, kayıt yalnızca kapanır.
+     */
+    public Ticket closeUnbilled(Long id) {
+        requireOffice();
+        Ticket t = find(id);
+        if (t.getStatus() != Ticket.Status.COMPLETED) throw ApiException.rule("Yalnızca tamamlanan kayıt faturasız kapatılabilir");
+        if (t.getInvoice() != null) throw ApiException.rule("Bu kayıt zaten faturalandı");
+        if (t.isClosedUnbilled()) throw ApiException.rule("Kayıt zaten faturasız kapatılmış");
+        BigDecimal amount = billable(t);
+        t.setClosedUnbilled(true);
+        t.setUnbilledAmount(amount);
+        t.setUnbilledOn(LocalDate.now());
+        if (amount.signum() > 0) ledger.debit(t.getCustomer(), com.derli.customer.LedgerEntry.Type.SERVICE, LocalDate.now(), amount, t.getNo(), "Faturasız servis", "TICKET", t.getId());
+        flow(t, amount.signum() > 0 ? "Faturasız kapatıldı, müşteriye %s ₺ borç yazıldı".formatted(new java.text.DecimalFormat("#,##0.00", new java.text.DecimalFormatSymbols(new java.util.Locale("tr", "TR"))).format(amount)) : "Faturasız kapatıldı");
+        return t;
+    }
+
+    /** Faturasız kapatmayı geri alır; sonradan fatura kesilecekse kullanılır. */
+    public Ticket reopenBilling(Long id) {
+        requireOffice();
+        Ticket t = find(id);
+        if (!t.isClosedUnbilled()) throw ApiException.rule("Bu kayıt faturasız kapatılmamış");
+        undoUnbilled(t);
+        flow(t, "Faturasız kapatma geri alındı");
+        return t;
+    }
+
+    private void undoUnbilled(Ticket t) {
+        if (t.getUnbilledAmount() != null && t.getUnbilledAmount().signum() > 0)
+            ledger.credit(t.getCustomer(), com.derli.customer.LedgerEntry.Type.SERVICE_CANCEL, LocalDate.now(), t.getUnbilledAmount(), t.getNo(), "Faturasız servis geri alındı");
+        t.setClosedUnbilled(false);
+        t.setUnbilledAmount(null);
+        t.setUnbilledOn(null);
     }
 
     static BigDecimal hours(List<WorkLog> logs) {

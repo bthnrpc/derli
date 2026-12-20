@@ -1,5 +1,5 @@
-import { useSyncExternalStore } from 'react';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
 import { toast } from './toast';
 
 export class ApiError extends Error {
@@ -56,6 +56,41 @@ export async function api<T = unknown>(path: string, method = 'GET', body?: unkn
 export const useGet = <T,>(path: string, enabled = true, every?: number) =>
   useQuery({ queryKey: [path], queryFn: () => api<T>(path), enabled, refetchInterval: every });
 
+/** Sunucunun sayfalı liste cevabı. total süzgece uyan bütün kayıtların sayısıdır; facets süzgeç sayılarını, özetleri ve grup sayılarını taşır. */
+export interface PageData<T, F = Record<string, any>> { rows: T[]; total: number; facets: F }
+export type PageParams = Record<string, string | number | boolean | null | undefined>;
+const queryOf = (params: PageParams) => Object.entries(params).filter(([, v]) => v != null && v !== '' && v !== false).map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`).join('&');
+
+/**
+ * Sayfalı liste. KURAL: liste ekranı bütün tabloyu indirmez; arama, süzgeç, sıralama ve gruplama parametre olarak sunucuya gider,
+ * kayıtlar sayfa sayfa gelir ("Daha fazla göster" sonraki sayfayı ister). Yeni liste yazarken useGet ile bütün listeyi çekmek yerine bu kullanılır.
+ * extras: sayfalardaki tanımlı alan değerleri (kayıt no → alan no → değer). all: dışa aktarma için bütün kayıtları büyük sayfalarla okur.
+ */
+export function usePage<T, F = Record<string, any>>(path: string, params: PageParams, { size = 50, enabled = true }: { size?: number; enabled?: boolean } = {}) {
+  const qs = queryOf(params);
+  const url = (page: number, n: number) => `${path}?${qs}${qs ? '&' : ''}page=${page}&size=${n}`;
+  const q = useInfiniteQuery({
+    queryKey: [path, qs, size], enabled, initialPageParam: 0, placeholderData: keepPreviousData,
+    queryFn: ({ pageParam }) => api<PageData<T, F>>(url(pageParam, size)),
+    getNextPageParam: (last, all) => (all.reduce((n, p) => n + p.rows.length, 0) < last.total ? all.length : undefined),
+  });
+  const pages = q.data?.pages;
+  const rows = useMemo(() => (pages ?? []).flatMap((p) => p.rows), [pages]);
+  const extras = useMemo(() => Object.assign({}, ...(pages ?? []).map((p) => (p.facets as { extra?: object } | undefined)?.extra ?? {})) as Record<number, Record<number, string>>, [pages]);
+  return {
+    q, rows, extras, total: pages?.[0]?.total ?? 0, facets: pages?.[0]?.facets, ready: q.isSuccess,
+    more: q.hasNextPage ? () => { void q.fetchNextPage(); } : undefined, busy: q.isFetchingNextPage,
+    all: async () => { const out: T[] = []; for (let p = 0; p < 400; p++) { const d = await api<PageData<T, F>>(url(p, 500)); out.push(...d.rows); if (!d.rows.length || out.length >= d.total) break; } return out; },
+  };
+}
+
+/** Yazarken her tuşta sunucuya gitmemek için değerin yerleşmesini bekler. */
+export function useDebounced<T>(value: T, ms = 300): T {
+  const [v, setV] = useState(value);
+  useEffect(() => { const t = setTimeout(() => setV(value), ms); return () => clearTimeout(t); }, [value, ms]);
+  return v;
+}
+
 /** Yazma işlemi: hata mesajını gösterir, başarıda verileri tazeler. */
 export function useSend<R = unknown>(success?: string) {
   return useMutation({
@@ -77,7 +112,7 @@ export type Level = 'NONE' | 'READ' | 'WRITE' | 'FULL';
 export interface Me { id: number; username: string; fullName: string; role: Role; modules: string[]; access: Record<string, Level> }
 export interface Option { id: number; label: string }
 export interface DeviceOption extends Option { customerId: number }
-export interface ProductOption extends Option { unit: string; stockQty: number; salePrice: number }
+export interface ProductOption extends Option { unit: string; stockQty: number; salePrice: number; vatRate: number }
 export interface CodeOption { code: string; name: string; tenths: number }
 export type Place = 'ON_SITE' | 'CARRY_IN' | 'PICKUP';
 export type TicketStatus = 'OPEN' | 'IN_PROGRESS' | 'WAITING_PART' | 'COMPLETED' | 'CANCELLED';
@@ -87,7 +122,7 @@ export interface TicketRow {
   technicianId: number | null; technicianName: string | null; coverage: 'NONE' | 'WARRANTY' | 'CONTRACT';
   openedAt: string; completedAt: string | null; invoiced: boolean; toInvoice: boolean;
   place: Place; custody: 'CUSTOMER' | 'WORKSHOP' | 'EXTERNAL' | 'DELIVERED'; itemName: string | null; promisedOn: string | null; receivedAt: string | null;
-  quoteStatus: 'NONE' | 'WAITING' | 'APPROVED' | 'REJECTED'; shelf: string | null; stageId: number | null; faultGroupId: number | null; stateId: number | null; laborFee: number | null;
+  quoteStatus: 'NONE' | 'WAITING' | 'APPROVED' | 'REJECTED'; shelf: string | null; stageId: number | null; faultGroupId: number | null; stateId: number | null; laborFee: number | null; closedUnbilled: boolean;
 }
 export interface TicketDetail {
   ticket: TicketRow; customerPhone: string | null; customerAddress: string | null; deviceLocation: string | null;
@@ -95,6 +130,8 @@ export interface TicketDetail {
   invoiceId: number | null; totalMinutes: number; billableNet: number;
   accessories: string | null; conditionNote: string | null; deliveredAt: string | null; deliveredTo: string | null; loaner: string | null; loanerReturned: boolean;
   quoteAmount: number | null; quoteNote: string | null; company: { name: string; phone: string; address: string; terms: string };
+  /** Faturasız kapatıldıysa müşteriye yazılan KDV'siz borç. */
+  unbilledAmount: number | null; siteName: string | null;
   parts: { id: number; name: string; qty: number; unit: string; unitPrice: number; net: number }[];
   work: { id: number; userId: number; userName: string; date: string; minutes: number; note: string | null }[];
   events: { at: string; by: string; message: string }[];
@@ -103,13 +140,21 @@ export interface Customer {
   id: number; title: string; taxNo: string | null; taxOffice: string | null; phone: string | null; email: string | null;
   city: string | null; address: string | null; note: string | null; withholdingCode: string | null; paymentDays: number;
   creditLimit: number | null; groupId: number | null; district: string | null; accountingCode: string | null; active: boolean; balance: number; overdue: number;
+  firmGroupId: number | null; firmGroupName: string | null; sourceId: number | null; referrerId: number | null; referrerName: string | null; wonById: number | null; wonByName: string | null;
 }
+export interface FirmGroup { id: number; name: string; count: number }
+/** open: şubenin belgelerinde kalan borç. */
+export interface CustomerSite { id: number; customerId: number; name: string; address: string | null; district: string | null; city: string | null; payAccount: string | null; active: boolean; open: number; devices: number }
+export interface CustomerContact { id: number; siteId: number | null; siteName: string | null; name: string; role: string | null; phone: string | null; email: string | null }
+export interface SiteOption extends Option { customerId: number }
 export interface LedgerRow {
   id: number; date: string; type: string; method: string | null; debit: number; credit: number; balance: number; reference: string | null; note: string | null;
+  senderAccount: string | null; cancelled: boolean;
 }
 export interface Device {
   id: number; customerId: number; customerTitle: string; brand: string; model: string; serialNo: string; color: boolean;
   location: string | null; warrantyUntil: string | null; maintenanceMonths: number | null; nextMaintenanceOn: string | null; active: boolean; ownership: 'CUSTOMER' | 'RENTED' | 'RETURNED'; productId: number | null;
+  siteId: number | null; siteName: string | null; origin: 'SOLD' | 'OTHER' | null; boughtFrom: string | null; saleId: number | null; saleNo: string | null;
 }
 export interface Reading { id: number; readOn: string; bw: number; color: number; createdBy: string }
 export interface Product {
@@ -135,7 +180,7 @@ export interface Invoice {
   id: number; no: string | null; customerId: number; customerTitle: string; customerTaxNo: string | null; customerTaxOffice: string | null;
   customerAddress: string | null; status: 'DRAFT' | 'ISSUED' | 'CANCELLED'; source: string; sourceRef: string | null;
   issueDate: string | null; dueDate: string | null; withholdingCode: string | null; withholdingTenths: number; net: number;
-  vat: number; withheld: number; payable: number; openAmount: number;
+  vat: number; withheld: number; payable: number; openAmount: number; siteName?: string | null;
   lines: { description: string; qty: number; unit: string; unitPrice: number; vatRate: number; net: number }[];
 }
 export interface Cheque {
@@ -159,12 +204,20 @@ export interface Given {
   date: string; source: 'SALE' | 'SERVICE' | 'CONTRACT' | 'FREE'; document: string; invoiceId: number | null; ticketId: number | null;
   name: string; qty: number; unit: string; amount: number;
 }
-export type DefinitionKind = 'PRODUCT_TYPE' | 'UNIT' | 'TICKET_TYPE' | 'PAYMENT_METHOD' | 'CUSTOMER_GROUP' | 'TASK_TYPE' | 'EXPENSE_TYPE' | 'LEAVE_TYPE' | 'DOCUMENT_TYPE' | 'EMPLOYMENT_TYPE' | 'CONTRACT_TYPE' | 'WORKSHOP_STAGE' | 'FAULT_GROUP' | 'KB_TOPIC';
-export interface Definition { id: number; kind: DefinitionKind; name: string; behavior: string | null; sort: number; active: boolean; used: boolean }
+export type DefinitionKind = 'PRODUCT_TYPE' | 'UNIT' | 'TICKET_TYPE' | 'PAYMENT_METHOD' | 'CUSTOMER_GROUP' | 'TASK_TYPE' | 'EXPENSE_TYPE' | 'LEAVE_TYPE' | 'DOCUMENT_TYPE' | 'EMPLOYMENT_TYPE' | 'CONTRACT_TYPE' | 'WORKSHOP_STAGE' | 'FAULT_GROUP' | 'KB_TOPIC' | 'CUSTOMER_SOURCE';
+/** cash: ödeme yöntemi bir kasaya (nakit) bağlı. */
+export interface Definition { id: number; kind: DefinitionKind; name: string; behavior: string | null; sort: number; active: boolean; used: boolean; cash: boolean | null }
 export interface Settings {
   companyName: string; hourlyRate: number; laborVatRate: number; lowStockDefault: number; maintenanceNoticeDays: number; chequeNoticeDays: number; paymentDays: number;
   taxNo: string; taxOffice: string; address: string; district: string; city: string; phone: string; email: string; einvoicePrefix: string; serviceAccountingCode: string;
-  documentNoticeDays: number; uncollectedDays: number; workshopTerms: string;
+  documentNoticeDays: number; uncollectedDays: number; workshopTerms: string; vatRates: string;
+}
+/** Ayarlar'daki geçerli KDV oranları; kayıttaki eski oran listede yoksa o da seçenek olarak kalır. */
+export function useVatRates(keep?: number | null) {
+  const raw = useGet<Settings>('/settings').data?.vatRates ?? '0,1,10,20';
+  const rates = raw.split(',').map((x) => Number(x.trim())).filter((x) => !Number.isNaN(x));
+  if (keep != null && !rates.includes(keep)) rates.push(keep);
+  return rates.sort((a, b) => a - b).map((r) => ({ value: String(r), label: `%${r}` }));
 }
 export interface FileRow { id: number; userId: number; userName: string; name: string; contentType: string; size: number; createdAt: string }
 export interface CommentRow { id: number; userId: number; userName: string; body: string; createdAt: string }
@@ -180,6 +233,7 @@ export function useDefs(kind: DefinitionKind) {
     ready: q.isSuccess, all, active: all.filter((d) => d.active),
     options: all.filter((d) => d.active).map((d) => ({ value: String(d.id), label: d.name })),
     name: (id: number | null) => all.find((d) => d.id === id)?.name ?? '',
+    get: (id: number | null | string) => all.find((d) => String(d.id) === String(id)),
   };
 }
 

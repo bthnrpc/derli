@@ -73,12 +73,15 @@ Sol üstteki kutucuğa tıklayınca ana ekran açılır. Aşağıdakileri sıray
    - *Teknisyen:* yalnız kendine atanan servis kayıtlarını ve kendi mesaisini görür; para bilgisi görmez.
    - *Yönetici:* ayarları ve kullanıcıları da yönetir.
 3. **Roller ve yetkiler:** hazır roller yetmiyorsa kendi rolünüzü tanımlayın. Her bölüm için "Görmez, Görür, Düzenler, Siler" seçilir.
-4. **Teknik servis, Stok, Satış:** servis türleri, ürün türleri, ödeme yöntemleri gibi listeler. Hazır gelenleri firmaya göre düzeltin.
+4. **Teknik servis, Stok, Satış ve finans, Müşteriler:** servis türleri, ürün türleri, ödeme yöntemleri, müşteri türleri, müşteri edinme şekilleri gibi listeler. Hazır gelenleri firmaya göre düzeltin.
+   - **Satış ve finans → Geçerli KDV oranları:** ürün ve satış formlarında KDV oranı bu listeden seçilir (hazır gelen: 0, 1, 10, 20). Örneğin kâğıt %10, diğer ürünler %20 ise oran ürün kartında seçilir; satış satırında gerekirse değiştirilir.
+   - **Satış ve finans → KDV tevkifat kodları:** GİB'in kodları hazır gelir. Yeni kod ekleyebilir, oranı güncelleyebilir, kullanmadığınızı pasife alabilirsiniz. Oran değişikliği kesilmiş faturaları etkilemez.
 5. **E-posta:** faturayı ve teklifi müşteriye programdan göndermek için giden sunucu bilgileri. Bilgileri e-posta sağlayıcınız verir. Gmail ve Outlook'ta normal şifre değil "uygulama şifresi" gerekir. Kaydettikten sonra **Dene** ile kendinize deneme iletisi gönderin.
 6. **Excel'den aktarım:** elinizdeki müşteri, ürün ve cihaz listelerini toplu ekleyin. Sıra önemlidir: **önce müşteriler, sonra ürünler, en son cihazlar** (cihaz müşteriye bağlanır).
    - Excel'de başlık satırıyla birlikte hücreleri seçin, kopyalayın, ekrandaki kutuya yapıştırın.
    - Tanınan başlıklar ekranda yazar. Sütun sırası önemli değildir.
    - Hatalı satır atlanır, nedeni satır numarasıyla gösterilir; düzeltip yalnızca o satırları yeniden yapıştırabilirsiniz.
+   - Müşteri listesinde "Firma grubu" sütunu varsa aynı adı taşıyan firmalar bir grupta toplanır. Cihaz listesinde "Nereden" sütununa "bizden satın aldı", "kiralık" ya da "başka yerden" yazılabilir; "Müşteri şubesi" sütunu için şubenin önce müşteri kartında tanımlı olması gerekir.
 
 ---
 
@@ -112,9 +115,14 @@ Servis kaydının sayfasından açılır: yerinde yapılan işte **Servis formu*
 
 **İmza al** düğmesiyle müşteri telefonda ya da tablette parmağıyla imza atar. Adı soyadı yazılır, imza kayda eklenir ve fişin altına basılır.
 
-### 3.4 Servisin faturası
+### 3.4 Servisin faturası ve faturasız kapatma
 
-Tamamlanan ücretli servis **Kayıtlar** ekranında "Fatura bekliyor" süzgecinde görünür. Kaydın sayfasındaki **Fatura taslağı oluştur** işçiliği ve parçaları taslak faturaya çevirir. Garanti ya da sözleşme kapsamındaki işlerde kapsam dışı kalan kalemler faturaya girer.
+Tamamlanan ücretli servis **Kayıtlar** ekranında "Fatura bekliyor" süzgecinde görünür. Kaydın başlığında iki seçenek vardır:
+
+- **Fatura oluştur:** işçiliği ve parçaları taslak faturaya çevirir. Garanti ya da sözleşme kapsamındaki işlerde kapsam dışı kalan kalemler faturaya girer.
+- **Faturasız kapat:** fatura kesilmeyecekse. İşçilik ve parça tutarı müşteriye **KDV'siz** borç yazılır (faturasız işte KDV olmaz) ve kayıt fatura bekleyenlerden çıkar. Tutar yoksa (garanti, sözleşme) borç yazılmaz. Sonra başlıktaki **Tahsilat gir** ile ödeme alınır.
+
+Faturasız kapatılan kayda sonradan fatura kesmek için sayfanın altındaki **Faturasız kapatmayı geri al** kullanılır: yazılan borç geri alınır, kayıt yeniden faturalanabilir.
 
 ### 3.5 Satış: teklif, satış, fatura
 
@@ -126,7 +134,9 @@ Yazıcı, toner ya da başka ürün satarken **Satış → Satışlar**.
 4. Satışın sayfasında **Fatura oluştur**: taslak fatura açılır. Fatura ayrı bir adımdır; basmazsanız oluşmaz.
 5. Taslak faturada **Kesinleştir** denince fatura numara alır ve müşterinin borcuna yazılır.
 
-**Fatura kesilmeyecek satış:** Yeni satış ekranında "Fatura kesilmeyecek" kutusunu işaretleyin ya da satışın sayfasında **Faturasız tamamla** deyin. Satış "Tamamlandı" olur ve fatura bekleyenler listesine girmez; sonradan **Yeniden aç** ile fatura kesilebilir. "Ürünleri stoktan düş" kutusu bundan bağımsızdır: ürün stoktan zaten çıkmışsa kapatırsınız.
+**Fatura kesilmeyecek satış:** Yeni satış ekranında "Fatura kesilmeyecek" kutusunu işaretleyin ya da satışın sayfasında **Faturasız tamamla** deyin. Satış "Tamamlandı" olur, fatura bekleyenler listesine girmez ve müşteriye **KDV'siz** tutar borç yazılır; ekranda ve çıktıda da KDV görünmez. Sonradan **Yeniden aç** ile fatura kesilebilir; o zaman KDV eklenir.
+
+**Fatura iptali:** kesilmiş fatura iptal edilince müşterinin borcu ters kayıtla silinir. Faturaya tahsilat girilmişse para iade edilmez, müşterinin alacağı olarak kalır; fatura bir satıştan ya da servis kaydından geldiyse tahsilat o işe bağlanır ve yeniden faturalanınca yeni faturaya sayılır. Parayı geri verdiyseniz müşteri sayfasının altındaki **Para iadesi yap** ile kaydedin. "Ürünleri stoktan düş" kutusu bundan bağımsızdır: ürün stoktan zaten çıkmışsa kapatırsınız.
 
 ### 3.6 Belgeyi yazdırma ve e-postayla gönderme
 
@@ -137,44 +147,59 @@ Teklif, satış ve faturada **Yazdır / PDF** düğmesi bir pencere açar.
 - **PDF indir** belgeyi dosya olarak verir.
 - **E-postayla gönder** belgeyi PDF ekiyle müşteriye yollar. Müşteri kartında e-posta adresi varsa kendiliğinden gelir.
 
+**Cari hesap ekstresi:** müşterinin sayfasındaki **Hesap ekstresi** düğmesi borç ve alacak hareketlerini gösterir. Dönem seçilir (bu yıl, bu ay, geçen ay, tüm hareketler ya da iki tarih arası); dönemden önceki hareketler "Devreden bakiye" olarak tek satırda toplanır. "Ödenmemiş belgeleri de ekle" işaretliyse açık faturalar, vadeleri ve gecikenler de listelenir. **Yazdır / PDF / E-posta** ile aynı pencereden basılır, indirilir ya da müşteriye gönderilir. Müşterinin şubesi varsa ekstre tek şube için de alınır; şube ekstresinde şubenin belgeleri ve o belgelere bağlı tahsilatlar yer alır (belge seçilmeden girilen tahsilat görünmez). Firma grubunun sayfasındaki **Grup ekstresi** bütün firmaların ekstresini firma firma ayrılmış tek belgede verir.
+
 ### 3.7 Tahsilat
 
-Müşterinin sayfasında, faturada ya da satışın sayfasında **Tahsilat gir**. Tutar, tarih ve ödeme yöntemi yazılır. "Hangi fatura ya da iş için?" alanında müşterinin açık faturası, satışı ya da servis kaydı seçilebilir; faturadan ya da satıştan açılırsa kendiliğinden seçili gelir.
+Müşterinin sayfasında, faturada, satışın ya da faturasız kapatılan servis kaydının sayfasında **Tahsilat gir**. Tutar, tarih, açıklama ve ödeme yöntemi yazılır. Para bankaya geldiyse **Gönderen hesap / IBAN** alanı çıkar: bir kez yazılır, o müşterinin sonraki tahsilatlarında listeden seçilir. "Hangi fatura ya da iş için?" alanında müşterinin açık faturası, satışı ya da servis kaydı seçilebilir; faturadan ya da satıştan açılırsa kendiliğinden seçili gelir.
 
 - Seçilirse tahsilat o faturanın ya da işin borcunu kapatır.
 - Henüz faturalanmamış bir satış ya da servis işi seçilirse ön ödeme olur; fatura kesilince ona sayılır.
 - Seçilmezse en eski borçtan düşülür.
 - Çek ya da senet aldıysanız aynı ekrandaki bağlantıdan çek girişine geçin; çek de aynı faturaya ya da işe bağlanır. Çek karşılıksız çıkarsa o borç yeniden açılır.
 
-Tahsilat ödeme yöntemine bağlı kasaya ya da bankaya işlenir. Faturasız tamamlanan satış da müşteriye borç yazar; tahsilatı girilince kapanır.
+Tahsilat ödeme yöntemine bağlı kasaya ya da bankaya işlenir. Faturasız tamamlanan satış ve faturasız kapatılan servis de müşteriye borç yazar; tahsilatı girilince kapanır.
 
-### 3.8 Bakım ve kopya başı sözleşmeleri
+**Tahsilatın sayfası:** müşterinin **Hesap hareketleri** sekmesinde tahsilata tıklayınca kendi sayfası açılır. Açıklama ve gönderen hesap düzeltilebilir, dekont dosya olarak eklenir, not düşülür. Tutar ve tarih değiştirilemez: yanlış girilen tahsilat **Tahsilatı iptal et** ile iptal edilir (borç ve kasa ters kayıtla düzelir), doğrusu yeniden girilir.
+
+### 3.8 Müşteri kartı: firma grubu, şubeler, yetkili kişiler
+
+- **Firma grubu:** aynı kişinin ayrı vergi numaralı birkaç firması varsa her biri ayrı müşteridir. Müşteri formundaki "Firma grubu" kutusuna grubun adını yazıp ekleyin; diğer firmada aynı grubu seçin. Grubun adına tıklayınca firmalar, toplam bakiye, cihazlar ve servis kayıtları tek sayfada görünür. Fatura ve tahsilat yine tek tek firmaya yazılır.
+- **Şubeler:** aynı firmanın başka adresteki yerleri (aynı vergi numarası) ayrı müşteri olarak açılmaz. Müşteri sayfasındaki **Şubeler** kutusundan eklenir. Cihaz bir şubeye bağlanır; o cihaza açılan servis kaydında teknisyen şubenin adresini görür. Satışta da şube seçilebilir. Her şubenin açık borcu kutuda görünür; firmanın hesabı tektir. Şube borcunun doğru görünmesi için tahsilat girerken faturayı ya da işi seçin.
+- **Yetkili kişiler:** firmada aradığınız, imza atan kişiler; ad, görev, telefon, e-posta ve isterseniz şubesi.
+- **Edinme şekli:** müşteriyi nasıl kazandığınız (Referans, Konum, Saha satışı, Telefonla arama). Referans seçilince referans eden (müşterinizse listeden, değilse adını yazarak), saha satışı ve telefonda müşteriyi kazandıran personel sorulur. Listeyi ve her şeklin ne soracağını **Ayarlar → Müşteriler**den değiştirirsiniz. Müşteri listesi bunlara göre süzülür ve gruplanır.
+
+### 3.9 Müşteri cihazları
+
+**Teknik servis → Müşteri cihazları** müşterilerde duran cihazlardır (kendi mallarınız Stok'tadır). Cihaz formundaki "Cihaz nereden?" sorusunun cevabı: *Bizden satın aldı* (isterseniz satış kaydı seçilir), *Bizden kiraladı* (cihaz bizimdir; stoktan şimdi veriliyorsa ürün seçilir ve stoktan düşer), *Başka yerden almış* (isterseniz satıcının adı yazılır). Liste buna göre süzülür ve gruplanır.
+
+### 3.10 Bakım ve kopya başı sözleşmeleri
 
 **Teknik servis → Sözleşmeler → Yeni sözleşme.** Önce sözleşme türü seçilir: Kopya başı, Bakım, Kiralama hazır gelir; kendi türlerinizi ve her türe özel bilgi alanlarını (örneğin "Bakım sıklığı") **Ayarlar → Teknik servis** bölümünden tanımlarsınız. Türe özel alanlar sözleşmeyi kaydettikten sonra sayfasındaki "Ek bilgiler" kartından doldurulur. Sonra cihaz, başlangıç ve bitiş tarihi, aylık sabit ücret, ücrete dahil siyah-beyaz ve renkli kopya sayısı, aşan kopyanın fiyatı girilir; servis işçiliğinin, parça ve tonerin dahil olup olmadığı işaretlenir. Yalnızca bakım sözleşmesi yapıyorsanız kopya sayılarını ve aşım fiyatını sıfır bırakıp aylık ücreti yazmanız yeter.
 
 Her ay sayaç okunur, program dahil sayfayı düşer, aşımı hesaplar ve o ayın faturasını çıkarır. Ana ekranda "bu ay faturalanacak sözleşme" sayısı görünür. Sözleşmeli cihaza açılan servis kaydı "sözleşme kapsamında" olarak açılır.
 
-### 3.9 Stok
+### 3.11 Stok
 
-- **Stok → Ürünler:** stok kodu, ürün adı, satış fiyatı, uyarı sınırı.
+- **Stok → Ürünler:** stok kodu, ürün adı, satış fiyatı, KDV oranı, uyarı sınırı.
 - Ürünün sayfasında **Stok girişi** (gelen mal), **Sayım** (raftaki gerçek sayı).
 - Stok uyarı sınırına inen ürün ana ekranda "Azalan stok" kutusunda görünür.
 
-### 3.10 Satınalma
+### 3.12 Satınalma
 
 **Satınalma → Alışlar → Yeni alış.** Tedarikçinin faturası girilir: ürünler stoğa girer, tutar tedarikçiye borç yazılır. Tedarikçiler aynı uygulamadadır.
 
-### 3.11 Finans
+### 3.13 Finans
 
 - **Kasa ve banka:** hesaplar, hareketler, önümüzdeki haftaların nakit akışı.
 - **Çek ve senet:** alınan çekler ve vadeleri.
 - **Kazanç:** aylık gelir, maliyet ve kazanç.
 
-### 3.12 Ana ekran
+### 3.14 Ana ekran
 
 Her kullanıcı kendi ana ekranını düzenler: sağ üstteki **Ana ekranı düzenle** ile kutu eklenir, çıkarılır, sıralanır. Kutular başlığındaki okla küçültülür.
 
-### 3.13 Telefonda
+### 3.15 Telefonda
 
 Aynı adres telefonda da açılır. Sol üstteki üç çizgi menüyü, sağ üstteki büyüteç aramayı, zil bildirimleri açar. Teknisyen kendi işlerini görür, parça ve süre ekler, müşteriye imza attırır.
 
@@ -187,7 +212,7 @@ Bu sürümde aşağıdakiler **gerçek ortamda henüz denenmedi**. Firmada ilk h
 | Konu | Durum |
 |---|---|
 | e-Fatura / e-Arşiv gönderimi | Kurulu değil. Faturalar programda kesilir; resmî e-Fatura için entegratör hesabı (Nilvera ya da Uyumsoft) alınıp ayrıca bağlanması ve denenmesi gerekir. O zamana kadar resmî fatura mevcut yönteminizle kesilmelidir |
-| E-posta gönderimi | Belgenin PDF'e çevrilmesi denendi. Gerçek bir e-posta hesabıyla gönderim firmada "Dene" düğmesiyle sınanmalıdır |
+| E-posta gönderimi | Belgenin ve hesap ekstresinin PDF'e çevrilmesi denendi. Gerçek bir e-posta hesabıyla gönderim firmada "Dene" düğmesiyle sınanmalıdır |
 | Gerçek telefon ve tablet | Telefon ekranı boyutunda denendi, gerçek cihazda denenmedi. İmza ekranı özellikle gerçek telefonda sınanmalıdır |
 | Yazıcı çıktısı | Ekranda denendi, kâğıda basılmadı. Kenar boşlukları yazıcıya göre değişebilir |
 | Firma dışından bağlantı | Yok. Yalnızca firmanın kendi ağında çalışır |

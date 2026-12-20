@@ -12,14 +12,26 @@ import org.springframework.stereotype.Component;
 public class CurrentUser {
     private final AppUserRepository users;
 
-    /** Pasifleştirilen veya rolü değişen kullanıcının açık oturumu da geçersiz sayılır. */
+    private static final String KEY = "derli.kullanici";
+
+    /**
+     * Pasifleştirilen veya rolü değişen kullanıcının açık oturumu da geçersiz sayılır.
+     * Kullanıcı istek başına bir kez okunur: yetki, şube ve iş kuralı denetimleri aynı istekte bu metodu defalarca çağırır,
+     * her seferinde veritabanına gitmek sayfa başına yüzlerce gereksiz sorgu demekti. Önbellek yalnızca o isteğe aittir;
+     * istekler ve firmalar arasında paylaşılmaz. Dönen kayıt bu yüzden değiştirilirse elle kaydedilmelidir (users.save).
+     */
     public AppUser get() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        return users.findByUsername(auth == null ? "" : auth.getName())
+        String name = auth == null ? "" : auth.getName();
+        org.springframework.web.context.request.RequestAttributes req = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+        if (req != null && req.getAttribute(KEY, org.springframework.web.context.request.RequestAttributes.SCOPE_REQUEST) instanceof AppUser cached && cached.getUsername().equals(name)) return cached;
+        AppUser u = users.findByUsername(name)
                 .filter(AppUser::isActive)
-                .filter(u -> auth.getAuthorities().stream()
-                        .anyMatch(a -> ("ROLE_" + u.getRole()).equals(a.getAuthority())))
+                .filter(x -> auth.getAuthorities().stream()
+                        .anyMatch(a -> ("ROLE_" + x.getRole()).equals(a.getAuthority())))
                 .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "Oturum geçersiz, tekrar giriş yapın"));
+        if (req != null) req.setAttribute(KEY, u, org.springframework.web.context.request.RequestAttributes.SCOPE_REQUEST);
+        return u;
     }
 
     public boolean isTechnician() {

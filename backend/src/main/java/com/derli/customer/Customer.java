@@ -28,4 +28,11 @@ public class Customer extends BaseEntity {
     /** Muhasebe programındaki cari kodu. */
     private String accountingCode;
     private boolean active = true;
+    /** Aynı sahibin firmalarını bir arada gösteren grup; cariyi etkilemez. */
+    private Long firmGroupId;
+    /** Edinme şekli (CUSTOMER_SOURCE) ve ona bağlı bilgiler: referans eden ya da müşteriyi kazandıran personel. */
+    private Long sourceId;
+    private Long referrerId;
+    private String referrerName;
+    private Long wonById;
 }

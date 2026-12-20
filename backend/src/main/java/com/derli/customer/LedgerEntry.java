@@ -12,7 +12,11 @@ import lombok.Setter;
 @Entity
 public class LedgerEntry extends BaseEntity {
     public enum Type {
-        INVOICE, INVOICE_CANCEL, PAYMENT, CHEQUE, CHEQUE_RETURN, SALE, SALE_CANCEL
+        INVOICE, INVOICE_CANCEL, PAYMENT, CHEQUE, CHEQUE_RETURN, SALE, SALE_CANCEL,
+        /** Faturasız kapatılan servis kaydının borcu ve geri alınması. */
+        SERVICE, SERVICE_CANCEL,
+        /** Yanlış girilen tahsilatın ters kaydı; müşteriye geri ödenen para. */
+        PAYMENT_CANCEL, REFUND
     }
 
     @ManyToOne(fetch = FetchType.LAZY)
@@ -30,4 +34,10 @@ public class LedgerEntry extends BaseEntity {
     /** Kaydın bağlı olduğu belge: INVOICE, SALE ya da TICKET ve onun numarası. Tahsilatta isteğe bağlıdır. */
     private String linkKind;
     private Long linkId;
+    /** Tahsilatta paranın geldiği hesap (banka, IBAN); yalnızca bilgidir. */
+    private String senderAccount;
+    /** Tahsilatın kasa ya da bankadaki karşılığı; iptalde o hareket ters çevrilir. */
+    private Long moneyEntryId;
+    /** Bu kayıt bir tahsilatın iptaliyse, iptal edilen tahsilat. */
+    private Long reversalOf;
 }

@@ -53,21 +53,45 @@ export function FieldList({ entity, title, admin }: { entity: Entity; title: str
 
 export function FieldForm({ entity, id, onClose }: { entity: Entity; id: string; onClose: () => void }) {
   const q = useGet<CustomField[]>('/lookup/fields');
-  const types = useDefs(entity === 'TICKET' ? 'TICKET_TYPE' : entity === 'CONTRACT' ? 'CONTRACT_TYPE' : entity === 'ARTICLE' ? 'KB_TOPIC' : 'TASK_TYPE');
+  const types = useDefs(entity === 'TICKET' ? 'TICKET_TYPE' : entity === 'CONTRACT' ? 'CONTRACT_TYPE' : entity === 'ARTICLE' ? 'KB_TOPIC' : entity === 'CUSTOMER' ? 'CUSTOMER_SOURCE' : 'TASK_TYPE');
   const send = useSend('Alan kaydedildi');
   if (!q.data || !types.ready) return <Page title="Alan" onBack={onClose}><Loaded q={q}>{() => null}</Loaded></Page>;
   const own = q.data.filter((f) => f.entity === entity);
   const f = own.find((x) => String(x.id) === id);
-  const typed = entity === 'TASK' || entity === 'TICKET' || entity === 'CONTRACT' || entity === 'ARTICLE';
+  const typed = entity === 'TASK' || entity === 'TICKET' || entity === 'CONTRACT' || entity === 'ARTICLE' || entity === 'CUSTOMER';
   const fields: FieldSpec[] = [
     { name: 'name', label: 'Alanın adı', required: true }, { name: 'kind', label: 'Ne girilecek?', type: 'select', options: Object.entries(KIND).map(([value, label]) => ({ value, label })) },
     { name: 'choices', label: 'Seçenekler', type: 'area', required: true, hint: 'Her satıra bir seçenek yazın.', show: (v) => v.kind === 'CHOICE' },
-    ...(typed ? [{ name: 'typeIds', label: entity === 'TICKET' ? 'Hangi servis türlerinde?' : entity === 'CONTRACT' ? 'Hangi sözleşme türlerinde?' : 'Hangi iş türlerinde?', type: 'multi' as const, pick: types.active.map((t) => ({ id: t.id, label: t.name })), hint: 'Boş bırakırsanız hepsinde çıkar.' }] : []),
+    ...(typed ? [{ name: 'typeIds', label: entity === 'TICKET' ? 'Hangi servis türlerinde?' : entity === 'CONTRACT' ? 'Hangi sözleşme türlerinde?' : entity === 'CUSTOMER' ? 'Hangi edinme şekillerinde?' : entity === 'ARTICLE' ? 'Hangi yazı türlerinde?' : 'Hangi iş türlerinde?', type: 'multi' as const, pick: types.active.map((t) => ({ id: t.id, label: t.name })), hint: 'Boş bırakırsanız hepsinde çıkar.' }] : []),
     { name: 'required', label: 'Zorunlu', type: 'check' }, { name: 'sort', label: 'Sırası', type: 'int', required: true }, { name: 'active', label: 'Aktif', type: 'check', hint: 'Pasif alan yeni kayıtlarda çıkmaz, dolu olanlarda görünür.' },
   ];
   return <FormPage title={f ? f.name : 'Yeni alan'} busy={send.isPending} onClose={onClose} fields={fields} initial={f ? { ...f, choices: f.choices.join('\n') } : { kind: 'TEXT', sort: own.length + 1, active: true }}
     extra={f && !f.used && <div className="actions"><ConfirmButton className="btn danger" label="Alanı sil" confirm="Sil" question={`"${f.name}" alanı silinsin mi?`} onConfirm={() => send.mutate({ path: `/definitions/fields/${f.id}`, method: 'DELETE' }, { onSuccess: onClose })} /></div>}
     onSubmit={(v: Values) => send.mutate({ path: f ? `/definitions/fields/${f.id}` : '/definitions/fields', method: f ? 'PUT' : 'POST', body: { ...v, entity, typeIds: v.typeIds ?? [], choices: v.kind === 'CHOICE' ? String(v.choices ?? '').split('\n').map((x) => x.trim()).filter(Boolean) : [] } }, { onSuccess: onClose })} />;
+}
+
+/**
+ * Sayfalı listeler için: firmanın tanımladığı alanlar süzgeç ve gruplama seçeneği olur, değerler sayfayla birlikte sunucudan gelir (usePage'in extras'ı).
+ * params sunucuya süzgeç olarak gider ("x12=Değer"); bütün kayıtların alan değerleri indirilmez.
+ */
+export function useExtraFields(entity: Entity, enabled = true) {
+  const fields = (useGet<CustomField[]>('/lookup/fields', enabled).data ?? []).filter((x) => x.entity === entity && x.active);
+  const [picked, setPicked] = useState<Record<number, string>>({});
+  type Values = Record<number, Record<number, string>>;
+  const text = (x: CustomField, v: string | null | undefined) => (v == null ? '' : x.kind === 'CHECK' ? (v === 'true' ? 'Evet' : 'Hayır') : x.kind === 'DATE' ? day(v) : v);
+  const pickable = fields.filter((x) => x.kind === 'CHOICE' || x.kind === 'CHECK');
+  const field = (by: string) => (by.startsWith('x') ? fields.find((y) => `x${y.id}` === by) : undefined);
+  return {
+    params: Object.fromEntries(pickable.filter((x) => picked[x.id]).map((x) => [`x${x.id}`, picked[x.id]])) as Record<string, string>,
+    groups: pickable.map((x) => ({ label: x.name, value: picked[x.id] ?? '', onChange: (v: string) => setPicked((p) => ({ ...p, [x.id]: v })),
+      options: [['', 'Tümü'], ...(x.kind === 'CHECK' ? [['true', 'Evet'], ['false', 'Hayır']] : x.choices.map((c) => [c, c]))] as [string, string][] })),
+    groupOptions: pickable.map((x): [string, string] => [`x${x.id}`, `${x.name} alanına göre`]),
+    /** by "x<alan no>" ise kaydın o alandaki değeri (grup başlığı); değilse null. */
+    groupOf: (by: string, id: number, values: Values) => { const x = field(by); return x ? text(x, values[id]?.[x.id]) || 'Boş' : null; },
+    /** Sunucunun grup sayılarındaki anahtar: alanın ham değeri. */
+    rawOf: (by: string, id: number, values: Values) => { const x = field(by); return x ? values[id]?.[x.id] ?? '' : null; },
+    columns: (values: Values) => fields.map((x) => ({ head: x.name, cell: (r: { id: number }) => text(x, values[r.id]?.[x.id]), text: (r: { id: number }) => text(x, values[r.id]?.[x.id]) })),
+  };
 }
 
 /**

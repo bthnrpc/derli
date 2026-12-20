@@ -53,7 +53,18 @@ public class Access implements HandlerInterceptor {
         return out;
     }
 
+    /** Rolün yetkileri istek başına bir kez okunur; aynı istekte birden çok denetim aynı sonucu kullanır. */
+    @SuppressWarnings("unchecked")
     public Map<String, Level> of(AppUser u) {
+        var req = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+        String key = "derli.yetki." + u.getId();
+        if (req != null && req.getAttribute(key, org.springframework.web.context.request.RequestAttributes.SCOPE_REQUEST) instanceof Map<?, ?> cached) return (Map<String, Level>) cached;
+        Map<String, Level> out = read(u);
+        if (req != null) req.setAttribute(key, out, org.springframework.web.context.request.RequestAttributes.SCOPE_REQUEST);
+        return out;
+    }
+
+    private Map<String, Level> read(AppUser u) {
         Map<String, Level> top = defaults(u.getRole());
         if (u.getRole() == AppUser.Role.ADMIN || u.getAccessRoleId() == null) return top;
         Map<String, Level> saved = new LinkedHashMap<>();

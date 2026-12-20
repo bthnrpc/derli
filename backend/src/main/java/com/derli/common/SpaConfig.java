@@ -12,6 +12,10 @@ import org.springframework.web.servlet.resource.PathResourceResolver;
 public class SpaConfig implements WebMvcConfigurer {
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
+        // Derlemenin ürettiği dosyaların adında içerik özeti vardır (index-AbC123.js): içerik değişince ad değişir, bu yüzden tarayıcı bir yıl saklayabilir.
+        // Önbellek yokken 760 KB'lık program her sayfa yenilemesinde baştan iniyordu.
+        registry.addResourceHandler("/assets/**").addResourceLocations("classpath:/static/assets/")
+                .setCacheControl(org.springframework.http.CacheControl.maxAge(java.time.Duration.ofDays(365)).cachePublic().immutable());
         registry.addResourceHandler("/**").addResourceLocations("classpath:/static/").resourceChain(true)
                 .addResolver(new PathResourceResolver() {
                     @Override

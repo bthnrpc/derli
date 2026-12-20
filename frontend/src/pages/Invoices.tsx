@@ -2,10 +2,10 @@ import { useState } from 'react';
 import { FilterBox, groupBy } from '../filter';
 import { EInvoiceCard } from './EInvoice';
 import { Link, useParams } from 'react-router-dom';
-import { type CodeOption, type Invoice, useGet, useSend } from '../api';
+import { type CodeOption, type Invoice, useDebounced, useGet, usePage, useSend } from '../api';
 import { Chart, monthLabel, seriesColor } from '../charts';
-import { day, fold, money, num, T, today } from '../format';
-import { Card, ConfirmButton, Facts, FormPage, Loaded, Page, Row, Stat, Table, usePeriod, useSub } from '../ui';
+import { day, money, num, T, today } from '../format';
+import { Card, ConfirmButton, Facts, FormPage, Loaded, Page, type Paged, Row, Stat, Table, usePeriod, useSort, useSub } from '../ui';
 import { PrintButton } from '../doc';
 import { RecordSide } from './Collab';
 
@@ -18,38 +18,38 @@ const pay = (i: Invoice): [string, string] => {
 };
 const PayBadge = ({ i }: { i: Invoice }) => <span className={`badge ${pay(i)[1]}`}>{pay(i)[0]}</span>;
 
-export const InvoiceTable = ({ rows, hideCustomer, csv, group }: { rows: Invoice[]; hideCustomer?: boolean; csv?: string; group?: (i: Invoice) => string }) => (
-  <Table rows={rows} rowKey={(i) => i.id} to={(i) => `/faturalar/${i.id}`} faded={(i) => i.status === 'CANCELLED'} csv={csv} group={group} empty="Fatura yok."
+export const InvoiceTable = ({ rows, hideCustomer, csv, group, paged }: { rows: Invoice[]; hideCustomer?: boolean; csv?: string; group?: (i: Invoice) => string; paged?: Paged<Invoice> }) => (
+  <Table rows={rows} rowKey={(i) => i.id} to={(i) => `/faturalar/${i.id}`} faded={(i) => i.status === 'CANCELLED'} csv={csv} group={group} paged={paged} empty="Fatura yok."
     columns={[
-      { head: 'Fatura no', cell: (i) => i.no ?? 'Taslak', text: (i) => i.no ?? 'Taslak', sort: (i) => i.no ?? '' }, ...(hideCustomer ? [] : [{ head: 'Müşteri', cell: (i: Invoice) => i.customerTitle, text: (i: Invoice) => i.customerTitle, sort: (i: Invoice) => i.customerTitle }]),
-      { head: 'Kaynak', cell: (i) => <>{T[i.source]}<small>{i.sourceRef}</small></>, text: (i) => `${T[i.source]} ${i.sourceRef ?? ''}`, sort: (i) => i.source }, { head: 'Tarih', cell: (i) => day(i.issueDate), text: (i) => day(i.issueDate), sort: (i) => i.issueDate ?? '9' }, { head: 'Vade', cell: (i) => day(i.dueDate), text: (i) => day(i.dueDate), sort: (i) => i.dueDate ?? '9' },
-      { head: 'Tutar', num: true, cell: (i) => money(i.payable), text: (i) => i.payable, sort: (i) => i.payable }, { head: 'Kalan', num: true, cell: (i) => (i.openAmount > 0 ? money(i.openAmount) : '–'), text: (i) => i.openAmount, sort: (i) => i.openAmount }, { head: 'Durum', cell: (i) => <PayBadge i={i} />, text: (i) => pay(i)[0], sort: (i) => pay(i)[0] },
+      { head: 'Fatura no', cell: (i) => i.no ?? 'Taslak', text: (i) => i.no ?? 'Taslak', sort: (i) => i.no ?? '', sortKey: 'no' }, ...(hideCustomer ? [] : [{ head: 'Müşteri', cell: (i: Invoice) => i.customerTitle, text: (i: Invoice) => i.customerTitle, sort: (i: Invoice) => i.customerTitle, sortKey: 'customer' }]),
+      { head: 'Kaynak', cell: (i) => <>{T[i.source]}<small>{i.sourceRef}</small></>, text: (i) => `${T[i.source]} ${i.sourceRef ?? ''}`, sort: (i) => i.source, sortKey: 'source' }, { head: 'Tarih', cell: (i) => day(i.issueDate), text: (i) => day(i.issueDate), sort: (i) => i.issueDate ?? '9', sortKey: 'date' }, { head: 'Vade', cell: (i) => day(i.dueDate), text: (i) => day(i.dueDate), sort: (i) => i.dueDate ?? '9', sortKey: 'due' },
+      { head: 'Tutar', num: true, cell: (i) => money(i.payable), text: (i) => i.payable, sort: (i) => i.payable, sortKey: 'payable' }, { head: 'Kalan', num: true, cell: (i) => (i.openAmount > 0 ? money(i.openAmount) : '–'), text: (i) => i.openAmount, sort: (i) => i.openAmount, sortKey: 'open' }, { head: 'Durum', cell: (i) => <PayBadge i={i} />, text: (i) => pay(i)[0], sort: (i) => pay(i)[0] },
     ]}
     phone={(i) => ({ title: hideCustomer ? (i.no ?? 'Taslak') : i.customerTitle, sub: [!hideCustomer && (i.no ?? 'Taslak'), T[i.source], i.issueDate && day(i.issueDate)].filter(Boolean).join(', '), right: <>{money(i.payable)}<PayBadge i={i} /></> })} />
 );
 
 type F = 'hepsi' | 'acik' | 'geciken' | 'odenen' | 'taslak' | 'iptal';
+interface InvoiceFacets { stats: { issued: number; issuedCount: number; open: number; overdue: number; openCount: number; overdueCount: number; draftCount: number }; months: { month: string; source: string; net: number }[]; groups?: Record<string, number> }
+
+/** Faturalar: süzgeç, sıralama, özet kutuları ve aylık grafik sunucuda hesaplanır; kayıtlar sayfa sayfa gelir. */
 export function Invoices() {
   const [q, setQ] = useState('');
   const [f, setF] = useState<F>('hepsi');
   const [source, setSource] = useState('');
-  const [period, inPeriod, periodExtra] = usePeriod();
+  const [period, , periodExtra, range] = usePeriod();
   const [by, setBy] = useState('');
-  const list = useGet<Invoice[]>('/invoices');
-  const test: Record<F, (i: Invoice) => boolean> = { hepsi: (i) => i.status !== 'CANCELLED', acik: (i) => i.openAmount > 0, geciken: (i) => pay(i)[0] === 'Gecikti', odenen: (i) => pay(i)[0] === 'Ödendi', taslak: (i) => i.status === 'DRAFT', iptal: (i) => i.status === 'CANCELLED' };
-  const base = (list.data ?? []).filter((i) => (!source || i.source === source) && (i.status === 'DRAFT' || inPeriod(i.issueDate)) && fold(`${i.no ?? ''} ${i.customerTitle} ${i.sourceRef ?? ''}`).includes(fold(q)));
-  const issued = base.filter((i) => i.status === 'ISSUED');
-  const sum = (r: Invoice[], k: 'payable' | 'openAmount' | 'net') => r.reduce((s, i) => s + i[k], 0);
-  const months = [...new Set(issued.map((i) => i.issueDate!.slice(0, 7)))].sort();
-  const all: string[] = [];
-  for (let m = months[0]; m && m <= months[months.length - 1] && all.length < 60; ) { all.push(m); const [y, n] = m.split('-').map(Number); m = n === 12 ? `${y + 1}-01` : `${y}-${String(n + 1).padStart(2, '0')}`; }
+  const sorting = useSort();
+  const page = usePage<Invoice, InvoiceFacets>('/invoices/page', { q: useDebounced(q), f, source, ...range, group: by, ...sorting.params });
+  const st = page.facets?.stats;
+  const months = [...new Set((page.facets?.months ?? []).map((m) => m.month))].sort();
   return (
     <Page title="Faturalar" action={<Link className="btn primary small" to="/satislar/yeni">Yeni satış</Link>}>
-      <div className="stats"><Stat label="Kesilen" value={money(sum(issued, 'payable'))} hint={`${issued.length} fatura`} /><Stat label="Tahsil edilen" value={money(sum(issued, 'payable') - sum(issued, 'openAmount'))} /><Stat label="Bekleyen" value={money(sum(issued, 'openAmount'))} /><Stat label="Geciken" value={money(sum(base.filter(test.geciken), 'openAmount'))} alert={base.some(test.geciken)} /></div>
-      <FilterBox q={q} onQ={setQ} placeholder="Fatura no, müşteri, servis no ara" groups={[{ label: 'Durum', value: f, onChange: setF, options: [['hepsi', 'Hepsi'], ['acik', 'Ödeme bekleyen', base.filter(test.acik).length], ['geciken', 'Geciken', base.filter(test.geciken).length], ['odenen', 'Ödenen'], ['taslak', 'Taslak', base.filter(test.taslak).length], ['iptal', 'İptal']] }, { label: 'Kaynak', value: source, onChange: setSource, options: [['', 'Tüm kaynaklar'], ...['SALE', 'SERVICE', 'CONTRACT'].map((v): [string, string] => [v, T[v]])] }, period, groupBy(by, setBy, [['musteri', 'Müşteriye göre'], ['kaynak', 'Kaynağa göre']])]}>{periodExtra}</FilterBox>
-      <Loaded q={list}>{() => <InvoiceTable rows={base.filter(test[f])} csv="faturalar" group={!by ? undefined : (i) => (by === 'musteri' ? i.customerTitle : T[i.source])} />}</Loaded>
-      {all.length > 0 && <Card title="Aylara göre satış" sub="Seçili filtreye göre, KDV hariç"><Chart series={['SALE', 'SERVICE', 'CONTRACT'].map((k, i) => ({ key: k, name: T[k], color: seriesColor(i) }))} format={money}
-        data={all.slice(-24).map((m) => ({ label: monthLabel(m), title: monthLabel(m, true), values: Object.fromEntries(['SALE', 'SERVICE', 'CONTRACT'].map((k) => [k, sum(issued.filter((i) => i.source === k && i.issueDate!.startsWith(m)), 'net')])) }))} /></Card>}
+      <div className="stats"><Stat label="Kesilen" value={money(st?.issued ?? 0)} hint={`${st?.issuedCount ?? 0} fatura`} /><Stat label="Tahsil edilen" value={money((st?.issued ?? 0) - (st?.open ?? 0))} /><Stat label="Bekleyen" value={money(st?.open ?? 0)} /><Stat label="Geciken" value={money(st?.overdue ?? 0)} alert={(st?.overdueCount ?? 0) > 0} /></div>
+      <FilterBox q={q} onQ={setQ} placeholder="Fatura no, müşteri, servis no ara" groups={[{ label: 'Durum', value: f, onChange: setF, options: [['hepsi', 'Hepsi'], ['acik', 'Ödeme bekleyen', st?.openCount], ['geciken', 'Geciken', st?.overdueCount], ['odenen', 'Ödenen'], ['taslak', 'Taslak', st?.draftCount], ['iptal', 'İptal']] }, { label: 'Kaynak', value: source, onChange: setSource, options: [['', 'Tüm kaynaklar'], ...['SALE', 'SERVICE', 'CONTRACT'].map((v): [string, string] => [v, T[v]])] }, period, groupBy(by, setBy, [['musteri', 'Müşteriye göre'], ['kaynak', 'Kaynağa göre']])]}>{periodExtra}</FilterBox>
+      <Loaded q={page.q}>{() => <InvoiceTable rows={page.rows} csv="faturalar" paged={{ ...page, sort: sorting.sort, onSort: sorting.setSort, groupCount: by ? (i) => page.facets?.groups?.[by === 'musteri' ? String(i.customerId) : i.source] : undefined }}
+        group={!by ? undefined : (i) => (by === 'musteri' ? i.customerTitle : T[i.source])} />}</Loaded>
+      {months.length > 0 && <Card title="Aylara göre satış" sub="Seçili filtreye göre, son 24 ay, KDV hariç"><Chart series={['SALE', 'SERVICE', 'CONTRACT'].map((k, i) => ({ key: k, name: T[k], color: seriesColor(i) }))} format={money}
+        data={months.map((m) => ({ label: monthLabel(m), title: monthLabel(m, true), values: Object.fromEntries(['SALE', 'SERVICE', 'CONTRACT'].map((k) => [k, page.facets!.months.filter((x) => x.month === m && x.source === k).reduce((t, x) => t + x.net, 0)])) }))} /></Card>}
     </Page>
   );
 }
@@ -77,10 +77,10 @@ export function InvoicePage() {
           <Card title="Toplam" action={i.status === 'DRAFT' && <button className="btn small quiet" onClick={() => open('tevkifat')}>Tevkifat</button>}>
             <dl className="facts total"><div><dt>Ara toplam</dt><dd>{money(i.net)}</dd></div><div><dt>KDV</dt><dd>{money(i.vat)}</dd></div>{i.withholdingCode && <div><dt>Tevkifat ({i.withholdingCode}, {i.withholdingTenths}/10)</dt><dd>−{money(i.withheld)}</dd></div>}<div><dt>Ödenecek</dt><dd>{money(i.payable)}</dd></div></dl>
           </Card>
-          <Card title="Bilgiler"><Row to={`/musteriler/${i.customerId}`} title={i.customerTitle} sub={[i.customerTaxOffice, i.customerTaxNo].filter(Boolean).join(', ') || 'Müşteri kartını aç'} /><Facts items={[['Kaynak', [T[i.source], i.sourceRef].filter(Boolean).join(', ')], ['Tarih', i.issueDate && day(i.issueDate)], ['Vade', i.dueDate && day(i.dueDate)], ['Kalan borç', i.status === 'ISSUED' && money(i.openAmount)]]} /></Card>
+          <Card title="Bilgiler"><Row to={`/musteriler/${i.customerId}`} title={i.customerTitle} sub={[i.customerTaxOffice, i.customerTaxNo].filter(Boolean).join(', ') || 'Müşteri kartını aç'} /><Facts items={[['Müşteri şubesi', i.siteName], ['Kaynak', [T[i.source], i.sourceRef].filter(Boolean).join(', ')], ['Tarih', i.issueDate && day(i.issueDate)], ['Vade', i.dueDate && day(i.dueDate)], ['Kalan borç', i.status === 'ISSUED' && money(i.openAmount)]]} /></Card>
           </div>
           <EInvoiceCard i={i} />
-          {i.status !== 'CANCELLED' && <div className="actions"><ConfirmButton className="btn danger" label={i.status === 'DRAFT' ? 'Taslağı iptal et' : 'İptal et'} confirm="İptal et" disabled={send.isPending} onConfirm={() => act('cancel')} question={i.status === 'DRAFT' ? 'Taslak iptal edilecek. Bağlı servis veya sözleşme yeniden faturalanabilir.' : 'Fatura iptal edilecek; hesap ve stok ters kayıtla düzeltilecek.'} /></div>}
+          {i.status !== 'CANCELLED' && <div className="actions"><ConfirmButton className="btn danger" label={i.status === 'DRAFT' ? 'Taslağı iptal et' : 'İptal et'} confirm="İptal et" disabled={send.isPending} onConfirm={() => act('cancel')} question={i.status === 'DRAFT' ? 'Taslak iptal edilecek. Bağlı servis veya sözleşme yeniden faturalanabilir.' : `Fatura iptal edilecek; hesap ve stok ters kayıtla düzeltilecek.${i.payable - i.openAmount > 0 ? ` Bu faturanın ${money(i.payable - i.openAmount)} tutarı ödenmiş görünüyor: para iade edilmez, müşterinin alacağı olarak kalır. Fatura bir servis kaydından ya da satıştan geldiyse tahsilat o işe bağlanır ve yeniden faturalanınca yeni faturaya sayılır.` : ''}`} /></div>}
         </div>
         <RecordSide entity="INVOICE" id={i.id} />
       </div>

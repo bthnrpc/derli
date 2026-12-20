@@ -1,13 +1,13 @@
 import { type ReactNode, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { type Dashboard, isOffice, type Me, type TicketRow, useGet, can } from '../api';
+import { type Dashboard, isOffice, type Me, type TicketRow, useDefs, useGet, usePage, can } from '../api';
 import { Donut } from '../charts';
 import { day, L, money, num, T, today } from '../format';
 import { ModuleIcon, modulesFor } from '../modules';
 import { Card, Page, Row } from '../ui';
 import { type EarningsData, lastMonths, ProfitChart } from './Earnings';
 import { Clock } from './staff/Staff';
-import { isOpen, TicketItem } from './Tickets';
+import { TicketItem } from './Tickets';
 import type { Task } from './work/types';
 
 const has = (me: Me, m: string) => me.modules.includes(m);
@@ -16,10 +16,8 @@ const useEarnings = () => useGet<EarningsData>(`/reports/earnings?from=${lastMon
 const Empty = ({ children }: { children: ReactNode }) => <p className="muted">{children}</p>;
 
 function Jobs({ me }: { me: Me }) {
-  const tickets = useGet<TicketRow[]>('/tickets');
-  // Teknisyende kendi işleri, ofiste önce aciller ve atanmamışlar
-  const mine = (tickets.data ?? []).filter((t) => isOpen(t) && (isOffice(me) || t.technicianId === me.id))
-    .sort((a, b) => Number(b.priority === 'URGENT') - Number(a.priority === 'URGENT') || Number(!!a.technicianId) - Number(!!b.technicianId) || a.id - b.id).slice(0, 5);
+  // Teknisyende kendi işleri, ofiste önce aciller ve atanmamışlar; sıradaki beş iş sunucudan istenir, bütün kayıtlar indirilmez
+  const mine = usePage<TicketRow>('/tickets/page', { f: isOffice(me) ? 'ACTIVE' : 'MINE', sort: 'queue' }, { size: 5 }).rows;
   return <Card title={!isOffice(me) ? 'Üzerimdeki işler' : 'Sıradaki servisler'} action={<Link className="btn small quiet" to="/servis">Tümü</Link>}>
     {mine.length ? mine.map((t) => <TicketItem key={t.id} t={t} />) : <Empty>Bekleyen iş yok.</Empty>}
   </Card>;
@@ -68,15 +66,14 @@ function LowStock() {
 }
 
 function TicketStatusPie() {
-  const list = useGet<TicketRow[]>('/tickets').data ?? [];
+  const s = useGet<TicketSummary>('/tickets/summary').data;
   const keys = ['OPEN', 'IN_PROGRESS', 'WAITING_PART', 'COMPLETED'] as const;
-  return <Card title="Servisler, duruma göre" sub="İptal edilenler hariç bütün kayıtlar"><Donut unit="kayıt" rows={keys.map((k) => ({ key: k, name: L.ticketStatus[k][0], value: list.filter((t) => t.status === k).length }))} /></Card>;
+  return <Card title="Servisler, duruma göre" sub="İptal edilenler hariç bütün kayıtlar"><Donut unit="kayıt" rows={keys.map((k) => ({ key: k, name: L.ticketStatus[k][0], value: s?.byStatus[k] ?? 0 }))} /></Card>;
 }
 
 function TicketTechPie() {
-  const open = (useGet<TicketRow[]>('/tickets').data ?? []).filter(isOpen);
-  const names = [...new Set(open.map((t) => t.technicianName ?? 'Atanmamış'))].sort((a, b) => a.localeCompare(b, 'tr'));
-  return <Card title="Açık servisler, teknisyene göre"><Donut unit="açık iş" rows={names.map((n) => ({ key: n, name: n, value: open.filter((t) => (t.technicianName ?? 'Atanmamış') === n).length }))} /></Card>;
+  const s = useGet<TicketSummary>('/tickets/summary').data;
+  return <Card title="Açık servisler, teknisyene göre"><Donut unit="açık iş" rows={(s?.openByTechnician ?? []).map((x) => ({ key: x.name, name: x.name, value: x.count }))} /></Card>;
 }
 
 function TaskStatusPie() {
@@ -120,6 +117,18 @@ function Apps({ me }: { me: Me }) {
       </div></section>)}</div></Card>;
 }
 
+/** Müşteriler nasıl kazanıldı: edinme şekline göre etkin müşteri sayısı. Liste Ayarlar, Müşteriler bölümünde tanımlıdır. */
+function CustomerSourcePie() {
+  const sources = useDefs('CUSTOMER_SOURCE');
+  const counts = useGet<{ sourceId: number | null; count: number }[]>('/customers/by-source').data ?? [];
+  const of = (id: number | null) => counts.find((x) => x.sourceId === id)?.count ?? 0;
+  const rows = [...sources.all.map((d) => ({ key: String(d.id), name: d.name, value: of(d.id) })), { key: 'yok', name: 'Belirtilmemiş', value: of(null) }];
+  return <Card title="Müşteriler, edinme şekline göre" sub="Etkin müşteriler"><Donut unit="müşteri" rows={rows} /></Card>;
+}
+
+/** Ana ekran pastaları için sunucunun hesapladığı sayılar. */
+interface TicketSummary { byStatus: Record<string, number>; openByTechnician: { name: string; count: number }[] }
+
 interface Widget { key: string; name: string; wide?: boolean; full?: boolean; on?: boolean; can: (me: Me) => boolean; el: (me: Me) => ReactNode }
 const office = (m: string) => (me: Me) => isOffice(me) && has(me, m);
 /** Para gösteren kutular finans yetkisi ister. */
@@ -141,6 +150,7 @@ const WIDGETS: Widget[] = [
   { key: 'is-durum', name: 'Pasta: proje işleri duruma göre', can: (me) => has(me, 'proje'), el: () => <TaskStatusPie /> },
   { key: 'gelir-musteri', name: 'Pasta: gelir müşteriye göre', can: finance, el: () => <IncomeCustomerPie /> },
   { key: 'gider', name: 'Pasta: giderler türüne göre', can: finance, el: () => <ExpensePie /> },
+  { key: 'musteri-edinme', name: 'Pasta: müşteriler edinme şekline göre', can: (me) => isOffice(me) && can(me, 'musteri'), el: () => <CustomerSourcePie /> },
   { key: 'kisayol', name: 'Hızlı işlemler', can: () => true, el: (me) => <Shortcuts me={me} /> },
 ];
 

@@ -89,9 +89,9 @@ cd frontend && npx tsc --noEmit && npm run build
 cd ../backend && JAVA_HOME="<jdk-21 yolu>" ./gradlew test bootJar -q; ./gradlew --stop
 ```
 
-Testler Testcontainers ile kendi PostgreSQL'ini açar: Docker açık olmalı, `derli-db-1`'e dokunmaz. Sonuçlar `backend/build/test-results/test/*.xml` içindedir. Son durumda 76 test geçiyordu.
+Testler Testcontainers ile kendi PostgreSQL'ini açar: Docker açık olmalı, `derli-db-1`'e dokunmaz. Sonuçlar `backend/build/test-results/test/*.xml` içindedir. Son durumda 87 test geçiyordu.
 
-Ekran denemesi için repoda betik yok; gerektiğinde geçici bir klasörde `npm i playwright-core` kurulur, kurulu Chrome ile (`executablePath`) sayfalar masaüstü (1100px) ve telefon (375px) genişliğinde açılıp bakılır, iş bitince `node_modules` silinir. Arayüz değişince derlenmesi yetmez, ekranda açılıp bakılır.
+Ekran denemesi için repoda betik yok; gerektiğinde geçici bir klasörde `npm i playwright-core` kurulur, kurulu Chrome ile (`executablePath`) sayfalar masaüstü (1100px) ve telefon (375px) genişliğinde açılıp bakılır, iş bitince `node_modules` silinir. Node 18'de `playwright-core@1.49.1` kurulur (yeni sürümler Node 20 ister). Git Bash'te betiğe `/musteriler` gibi adres verirken başına `MSYS_NO_PATHCONV=1` yazılır, yoksa adres dosya yoluna çevrilir. Tarayıcı eklentisiyle pencere telefon genişliğine küçültülemiyor; telefon denemesi bu yolla yapılır. Arayüz değişince derlenmesi yetmez, ekranda açılıp bakılır.
 
 ## 8. Eski bilgisayardan gelmeyenler
 

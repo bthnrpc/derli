@@ -103,6 +103,12 @@ public class Ticket extends BaseEntity {
     /** Onarım sürerken müşteriye verilen yedek cihaz. */
     private String loaner;
     private boolean loanerReturned;
+    /** Faturası kesilmeden kapatıldı: KDV'siz tutar (unbilledAmount) müşteriye borç yazıldı. */
+    private boolean closedUnbilled;
+    private BigDecimal unbilledAmount;
+    private LocalDate unbilledOn;
+    /** Kaydın ait olduğu müşteri şubesi; açılırken cihazın şubesinden gelir. */
+    private Long siteId;
     @Enumerated(EnumType.STRING)
     private Quote quoteStatus = Quote.NONE;
     private BigDecimal quoteAmount;

@@ -17,13 +17,14 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 @Transactional
 public class Definitions {
-    public enum Kind { PRODUCT_TYPE, UNIT, TICKET_TYPE, PAYMENT_METHOD, CUSTOMER_GROUP, TASK_TYPE, EXPENSE_TYPE, LEAVE_TYPE, DOCUMENT_TYPE, EMPLOYMENT_TYPE, CONTRACT_TYPE, WORKSHOP_STAGE, FAULT_GROUP, KB_TOPIC }
+    public enum Kind { PRODUCT_TYPE, UNIT, TICKET_TYPE, PAYMENT_METHOD, CUSTOMER_GROUP, TASK_TYPE, EXPENSE_TYPE, LEAVE_TYPE, DOCUMENT_TYPE, EMPLOYMENT_TYPE, CONTRACT_TYPE, WORKSHOP_STAGE, FAULT_GROUP, KB_TOPIC, CUSTOMER_SOURCE }
 
     private final JdbcClient jdbc;
 
     /** used: en az bir kayıtta kullanılıyor; silinemez, yalnızca pasife alınır. */
-    public record Definition(Long id, Kind kind, String name, String behavior, int sort, boolean active, boolean used) {}
-    public record Input(@NotNull Kind kind, @NotBlank @Size(max = 80) String name, @Pattern(regexp = "REPAIR|MAINTENANCE|OTHER|ANNUAL|PAID|UNPAID|COMP") String behavior,
+    /** cash: ödeme yöntemi bir kasaya bağlı (nakit); tahsilatta gönderen hesap yalnızca bankaya gelen parada sorulur. */
+    public record Definition(Long id, Kind kind, String name, String behavior, int sort, boolean active, boolean used, Boolean cash) {}
+    public record Input(@NotNull Kind kind, @NotBlank @Size(max = 80) String name, @Pattern(regexp = "REPAIR|MAINTENANCE|OTHER|ANNUAL|PAID|UNPAID|COMP|REFERRAL|STAFF|NONE") String behavior,
                         @Min(0) @Max(10000) int sort, boolean active) {}
 
     /** Formlardaki seçimler için; teknisyen de okuyabilir. */
@@ -43,8 +44,10 @@ public class Definitions {
                     when 'CONTRACT_TYPE' then exists (select 1 from contract x where x.type_id = d.id)
                     when 'WORKSHOP_STAGE' then exists (select 1 from ticket x where x.stage_id = d.id)
                     when 'FAULT_GROUP' then exists (select 1 from ticket x where x.fault_group_id = d.id) or exists (select 1 from kb_article x where x.fault_group_id = d.id)
+                    when 'CUSTOMER_SOURCE' then exists (select 1 from customer x where x.source_id = d.id)
                     when 'KB_TOPIC' then exists (select 1 from kb_article x where x.topic_id = d.id)
-                    else false end as used
+                    else false end as used,
+                    (select a.kind = 'CASH' from money_account a where a.id = d.account_id) as cash
                 from definition d order by d.kind, d.sort, d.id
                 """).query(Definition.class).list();
     }
@@ -56,6 +59,12 @@ public class Definitions {
 
     /** Türü tutmayan veya pasif tanım yeni kayıtta kullanılamaz. */
     public Definition require(Kind kind, Long id, String what) {
+        return jdbc.sql("select d.id, d.kind, d.name, d.behavior, d.sort, d.active, false as used, (select a.kind = 'CASH' from money_account a where a.id = d.account_id) as cash from definition d where d.id = :i and d.kind = :k")
+                .param("i", id).param("k", kind.name()).query(Definition.class).optional().orElseThrow(() -> ApiException.notFound(what));
+    }
+
+    /** Kullanım bilgisi (used) gereken yerler için: tanım listesinin tamamından okunur. */
+    private Definition withUsage(Kind kind, Long id, String what) {
         return all().stream().filter(d -> d.kind() == kind && d.id().equals(id)).findFirst().orElseThrow(() -> ApiException.notFound(what));
     }
 
@@ -64,19 +73,19 @@ public class Definitions {
         Long id = jdbc.sql("insert into definition (kind, name, behavior, sort, active) values (:k, :n, :b, :s, :a) returning id")
                 .param("k", in.kind().name()).param("n", in.name().trim()).param("b", behavior(in)).param("s", in.sort()).param("a", in.active())
                 .query(Long.class).single();
-        return require(in.kind(), id, "Tanım");
+        return withUsage(in.kind(), id, "Tanım");
     }
 
     @PutMapping("/definitions/{id}")
     Definition update(@PathVariable Long id, @Valid @RequestBody Input in) {
-        Definition old = require(in.kind(), id, "Tanım");
+        Definition old = withUsage(in.kind(), id, "Tanım");
         // Birim adı üründe metin olarak durur, birlikte değişir
         if (in.kind() == Kind.UNIT) jdbc.sql("update product set unit = :n where unit = :o").param("n", in.name().trim()).param("o", old.name()).update();
-        if (old.used() && behavior(in) != null && !behavior(in).equals(old.behavior()))
+        if (old.used() && in.kind() != Kind.CUSTOMER_SOURCE && behavior(in) != null && !behavior(in).equals(old.behavior()))
             throw ApiException.rule("Kullanılmış türün davranışı değiştirilemez, yeni bir tür ekleyin");
         jdbc.sql("update definition set name = :n, behavior = :b, sort = :s, active = :a where id = :id").param("n", in.name().trim())
                 .param("b", behavior(in)).param("s", in.sort()).param("a", in.active()).param("id", id).update();
-        return require(in.kind(), id, "Tanım");
+        return withUsage(in.kind(), id, "Tanım");
     }
 
     @DeleteMapping("/definitions/{id}")
@@ -89,6 +98,7 @@ public class Definitions {
     private static String behavior(Input in) {
         return switch (in.kind()) {
             case TICKET_TYPE -> in.behavior() != null && in.behavior().matches("REPAIR|MAINTENANCE") ? in.behavior() : "OTHER";
+            case CUSTOMER_SOURCE -> in.behavior() != null && in.behavior().matches("REFERRAL|STAFF") ? in.behavior() : null;
             case LEAVE_TYPE -> in.behavior() != null && in.behavior().matches("ANNUAL|UNPAID|COMP") ? in.behavior() : "PAID";
             default -> null;
         };

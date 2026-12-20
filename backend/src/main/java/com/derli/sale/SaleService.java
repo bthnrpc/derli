@@ -48,14 +48,14 @@ public class SaleService {
     public record LineInput(Long productId, String description, BigDecimal qty, BigDecimal unitPrice, Integer vatRate) {}
     public record Line(Long id, Long productId, String description, BigDecimal qty, String unit, BigDecimal unitPrice, int vatRate, BigDecimal net, BigDecimal unitCost) {}
     public record Sale(Long id, String no, Long customerId, String customerTitle, String status, LocalDate orderDate, LocalDate validUntil, String note, boolean movedStock,
-                       BigDecimal net, BigDecimal vat, BigDecimal total, Long invoiceId, String invoiceNo, String invoiceStatus, String createdBy, Long branchId, Long contractId) {}
+                       BigDecimal net, BigDecimal vat, BigDecimal total, Long invoiceId, String invoiceNo, String invoiceStatus, String createdBy, Long branchId, Long contractId, Long siteId, String siteName) {}
     /** openAmount: faturasız tamamlanan satışın kalan borcu; diğer durumlarda sıfır (borç faturadadır ya da henüz yoktur). */
     public record Detail(Sale sale, List<Line> lines, BigDecimal openAmount) {}
 
     private static final String SELECT = """
             select o.id, o.no, o.customer_id, c.title as customer_title, o.status, o.order_date, o.valid_until, o.note, o.moved_stock, o.net, o.vat, o.total,
-                   o.invoice_id, i.no as invoice_no, i.status as invoice_status, o.created_by, o.branch_id, o.contract_id
-            from sale_order o join customer c on c.id = o.customer_id left join invoice i on i.id = o.invoice_id
+                   o.invoice_id, i.no as invoice_no, i.status as invoice_status, o.created_by, o.branch_id, o.contract_id, o.site_id, cs.name as site_name
+            from sale_order o join customer c on c.id = o.customer_id left join invoice i on i.id = o.invoice_id left join customer_site cs on cs.id = o.site_id
             """;
 
     /**
@@ -83,7 +83,7 @@ public class SaleService {
         Sale s = jdbc.sql(SELECT + " where o.id = :id").param("id", id).query(Sale.class).optional().orElseThrow(() -> ApiException.notFound("Satış"));
         BranchScope.guard(s.branchId());
         return new Detail(s, jdbc.sql("select id, product_id, description, qty, unit, unit_price, vat_rate, net, unit_cost from sale_order_line where order_id = :id order by id").param("id", id).query(Line.class).list(),
-                s.status().equals("DONE") ? balances.open().sales().getOrDefault(s.id(), BigDecimal.ZERO) : BigDecimal.ZERO);
+                s.status().equals("DONE") ? balances.open(s.customerId()).sales().getOrDefault(s.id(), BigDecimal.ZERO) : BigDecimal.ZERO);
     }
 
     public Detail create(long customerId, LocalDate date, LocalDate validUntil, String note, boolean quote, boolean moveStock, boolean done, List<LineInput> lines) {
@@ -134,12 +134,13 @@ public class SaleService {
         return get(id);
     }
 
-    /** Faturasız tamamlanan satış müşteriye borç yazar (kullanıcı kararı); yeniden açılır ya da iptal edilirse borç ters kayıtla geri alınır. */
+    /** Faturasız tamamlanan satış müşteriye KDV'siz tutarı borç yazar (kullanıcı kararı); yeniden açılır ya da iptal edilirse borç ters kayıtla geri alınır. */
     private void debt(long id, boolean reverse) {
         Sale s = jdbc.sql(SELECT + " where o.id = :id").param("id", id).query(Sale.class).single();
         Customer c = customers.findById(s.customerId()).orElseThrow(() -> ApiException.notFound("Müşteri"));
-        if (reverse) ledger.credit(c, com.derli.customer.LedgerEntry.Type.SALE_CANCEL, LocalDate.now(), s.total(), s.no(), "Faturasız satış geri alındı");
-        else ledger.debit(c, com.derli.customer.LedgerEntry.Type.SALE, s.orderDate(), s.total(), s.no(), "Faturasız satış", "SALE", s.id());
+        // Faturasız işte KDV olmaz: borç KDV'siz tutardır
+        if (reverse) ledger.credit(c, com.derli.customer.LedgerEntry.Type.SALE_CANCEL, LocalDate.now(), s.net(), s.no(), "Faturasız satış geri alındı");
+        else ledger.debit(c, com.derli.customer.LedgerEntry.Type.SALE, s.orderDate(), s.net(), s.no(), "Faturasız satış", "SALE", s.id());
     }
 
     /** Teklif satışa döner. */
@@ -172,9 +173,26 @@ public class SaleService {
         // Kazanç raporu maliyeti fatura satırından okur
         List<InvoiceLine> made = inv.getLines();
         for (int i = 0; i < made.size() && i < d.lines().size(); i++) if (d.lines().get(i).unitCost() != null) made.get(i).setUnitCost(d.lines().get(i).unitCost());
+        inv.setSiteId(d.sale().siteId());
         jdbc.sql("update sale_order set invoice_id = :i where id = :id").param("i", inv.getId()).param("id", id).update();
         activity.flow("SALE", id, "Fatura taslağı oluşturuldu");
         return inv.getId();
+    }
+
+    /** Müşterinin hangi şubesine satıldığı; şubenin açık borcu buradan hesaplanır. */
+    public void setSite(long id, Long siteId) {
+        if (siteId == null) return;
+        if (jdbc.sql("select count(*) from customer_site s join sale_order o on o.customer_id = s.customer_id where s.id = :s and o.id = :o").param("s", siteId).param("o", id).query(Long.class).single() == 0)
+            throw ApiException.rule("Seçilen şube bu müşteriye ait değil");
+        jdbc.sql("update sale_order set site_id = :s where id = :o").param("s", siteId).param("o", id).update();
+    }
+
+    /** Satışın faturası iptal edilince, faturaya bağlı girilmiş tahsilat satışa taşınır; yeniden faturalanınca yeni faturaya sayılır. */
+    @org.springframework.context.event.EventListener
+    public void on(com.derli.billing.InvoiceCancelled e) {
+        jdbc.sql("select id from sale_order where invoice_id = :i").param("i", e.invoiceId()).query(Long.class).optional().ifPresent(sale -> {
+            if (ledger.relink("INVOICE", e.invoiceId(), "SALE", sale) > 0) activity.log("SALE", sale, "Fatura iptal edildi; faturaya girilen tahsilat bu satışa bağlandı");
+        });
     }
 
     public Detail cancel(long id) {

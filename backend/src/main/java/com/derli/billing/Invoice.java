@@ -46,6 +46,8 @@ public class Invoice extends BaseEntity {
     private BigDecimal withheld;
     private BigDecimal payable;
     private Instant createdAt = Instant.now();
+    /** Faturanın ait olduğu müşteri şubesi; işten (servis kaydı, satış, sözleşme cihazı) gelir. */
+    private Long siteId;
 
     @OneToMany(mappedBy = "invoice", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("id")

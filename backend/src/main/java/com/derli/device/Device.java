@@ -31,6 +31,12 @@ public class Device extends BaseEntity {
     /** Kiralık cihazın stoktaki ürünü ve stoktan çıktığı maliyet (dönüşte aynı maliyetle girer). */
     private Long productId;
     private java.math.BigDecimal rentCost;
+    /** Müşterinin hangi şubesinde durduğu; şubesi olmayan müşteride boş. */
+    private Long siteId;
+    /** SOLD: bizden satın alındı, OTHER: başka yerden alınmış, boş: belirtilmemiş. Kiralık cihaz ownership ile tutulur. */
+    private String origin;
+    private String boughtFrom;
+    private Long saleId;
 
     public String label() {
         return brand + " " + model + " (" + serialNo + ")";

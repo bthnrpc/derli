@@ -9,7 +9,7 @@ import { useQueryClient } from '@tanstack/react-query';
 const size = (b: number) => (b > 1_048_576 ? `${(b / 1_048_576).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
 
 /** Dosya ve fotoğraf. Telefonda kamera doğrudan açılabilir. */
-export function Files({ entity, id, me }: { entity: 'TASK' | 'TICKET' | 'PURCHASE' | 'PERSON'; id: number; me: Me }) {
+export function Files({ entity, id, me }: { entity: 'TASK' | 'TICKET' | 'PURCHASE' | 'PERSON' | 'PAYMENT'; id: number; me: Me }) {
   const list = useGet<FileRow[]>(`/files/${entity}/${id}`);
   const client = useQueryClient();
   const send = useSend('Dosya silindi');
@@ -52,8 +52,9 @@ export function Files({ entity, id, me }: { entity: 'TASK' | 'TICKET' | 'PURCHAS
 }
 
 /** Geçmişi tutulan ve not düşülebilen kayıtlar. */
-export type Noted = 'SALE' | 'INVOICE' | 'CUSTOMER' | 'CONTRACT' | 'PURCHASE' | 'DEVICE' | 'CHEQUE' | 'TASK' | 'TICKET';
-const FILED: Noted[] = ['TASK', 'TICKET', 'PURCHASE'];
+export type Noted = 'SALE' | 'INVOICE' | 'CUSTOMER' | 'CONTRACT' | 'PURCHASE' | 'DEVICE' | 'CHEQUE' | 'TASK' | 'TICKET' | 'PAYMENT';
+/** Dosya eklenebilen kayıtlar; tahsilatta dekont eklenir. */
+const FILED: Noted[] = ['TASK', 'TICKET', 'PURCHASE', 'PAYMENT'];
 
 /**
  * Kayıt sayfasının sağ sütunu. HER kayıt sayfasında aynıdır ve başka bir şey içermez:
@@ -64,15 +65,16 @@ const FILED: Noted[] = ['TASK', 'TICKET', 'PURCHASE'];
 export function RecordSide({ entity, id }: { entity: Noted; id: number }) {
   const me = useGet<Me>('/auth/me').data;
   if (!me) return <div className="stack" />;
-  return <div className="stack"><RecordPanel entity={entity} id={id} me={me} />{FILED.includes(entity) && <Files entity={entity as 'TASK' | 'TICKET' | 'PURCHASE'} id={id} me={me} />}</div>;
+  return <div className="stack"><RecordPanel entity={entity} id={id} me={me} />{FILED.includes(entity) && <Files entity={entity as 'TASK' | 'TICKET' | 'PURCHASE' | 'PAYMENT'} id={id} me={me} />}</div>;
 }
 
 function RecordPanel({ entity, id, me }: { entity: Noted; id: number; me: Me }) {
   const history = useGet<{ id: number; at: string; byUser: string; message: string; flow: boolean }[]>(`/activity/${entity}/${id}`);
   const notes = useGet<CommentRow[]>(`/comments/${entity}/${id}`);
-  const sent = useGet<{ to: string; subject: string; sentAt: string; sentBy: string }[]>(`/activity/${entity}/${id}/sent`);
-  const names = useGet<{ username: string; label: string }[]>('/lookup/mentions');
   const [tab, setTab] = useState<'akis' | 'gecmis' | 'not' | 'bildirim'>('akis');
+  // Bildirimler ve anılabilecek kişiler sekmesi açılınca istenir; her kayıt sayfası açılışında yüklenmez
+  const sent = useGet<{ to: string; subject: string; sentAt: string; sentBy: string }[]>(`/activity/${entity}/${id}/sent`, tab === 'bildirim');
+  const names = useGet<{ username: string; label: string }[]>('/lookup/mentions', tab === 'not');
   const flow = (history.data ?? []).filter((h) => h.flow);
   const count = (n?: number) => (n ? <i>{n}</i> : null);
   return (

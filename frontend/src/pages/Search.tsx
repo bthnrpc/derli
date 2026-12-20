@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { type DeviceOption, isOffice, type Me, type Option, type ProductOption, type TicketRow, useGet } from '../api';
+import { type DeviceOption, isOffice, type Me, type Option, type ProductOption, type TicketRow, useDebounced, useGet, usePage } from '../api';
 import { fold } from '../format';
 import type { PersonDto } from './plan/types';
 import type { Summary, Task } from './work/types';
@@ -14,7 +14,8 @@ export function SearchBody({ me }: { me: Me }) {
   const customers = useGet<Option[]>('/lookup/customers', office);
   const devices = useGet<DeviceOption[]>('/lookup/devices', office && has('servis'));
   const products = useGet<ProductOption[]>('/lookup/products', office && has('stok'));
-  const tickets = useGet<TicketRow[]>('/tickets', has('servis'));
+  // Servis kayıtları sunucuda aranır; bütün kayıtlar indirilmez
+  const tickets = usePage<TicketRow>('/tickets/page', { q: useDebounced(q) }, { size: 8, enabled: has('servis') && q.trim().length > 1 });
   const people = useGet<PersonDto[]>('/people', office);
   const projects = useGet<Summary[]>('/projects', has('proje'));
   const tasks = useGet<Task[]>('/tasks', has('proje'));
@@ -24,7 +25,7 @@ export function SearchBody({ me }: { me: Me }) {
   const groups: [string, { key: string; to: string; title: string; sub?: string }[]][] = !words.length ? [] : [
     ['Menü', modulesFor(me).flatMap((m) => m.links.map(([to, l]) => ({ key: to, to, title: l, sub: m.name }))).filter((x) => hit(`${x.title} ${x.sub}`))],
     ['Müşteriler', (customers.data ?? []).filter((c) => hit(c.label)).map((c) => ({ key: `m${c.id}`, to: `/musteriler/${c.id}`, title: c.label }))],
-    ['Servis kayıtları', (tickets.data ?? []).filter((t) => hit(`${t.no} ${t.customerTitle} ${t.deviceLabel ?? ''} ${t.itemName ?? ''} ${t.complaint}`)).map((t) => ({ key: `t${t.id}`, to: `/servis/${t.id}`, title: `${t.no}, ${t.customerTitle}`, sub: t.complaint }))],
+    ['Servis kayıtları', (q.trim().length > 1 ? tickets.rows : []).map((t) => ({ key: `t${t.id}`, to: `/servis/${t.id}`, title: `${t.no}, ${t.customerTitle}`, sub: t.complaint }))],
     ['Projeler', (projects.data ?? []).filter((p) => hit(`${p.project.key} ${p.project.name}`)).map((p) => ({ key: `p${p.project.id}`, to: `/projeler/${p.project.id}`, title: p.project.name, sub: p.project.customerTitle ?? undefined }))],
     ['İşler', (tasks.data ?? []).filter((t) => hit(`${t.code} ${t.title} ${t.labels}`)).map((t) => ({ key: `i${t.id}`, to: `/isler/${t.id}`, title: t.title, sub: `${t.code}, ${t.projectName}` }))],
     ['Çalışanlar', (people.data ?? []).filter((p) => hit(`${p.name} ${p.title ?? ''}`)).map((p) => ({ key: `k${p.id}`, to: `/calisanlar/${p.id}`, title: p.name, sub: p.title ?? undefined }))],

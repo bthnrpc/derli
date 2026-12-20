@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { FilterBox } from '../filter';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { type BillingPreview, type Contract, type DeviceOption, useDefs, useGet, useSend } from '../api';
+import { type BillingPreview, type Contract, type DeviceOption, useDefs, useGet, useSend, useVatRates } from '../api';
 import { ExtraCard, useExtraList } from './Extra';
 import { addYear, day, fold, money, num, today } from '../format';
 import { Card, ConfirmButton, Facts, FormPage, Loaded, Page, Table } from '../ui';
@@ -39,17 +39,18 @@ export function NewContract() {
   const customers = useGet<{ id: number; label: string }[]>('/lookup/customers');
   const send = useSend<Contract>('Sözleşme kaydedildi');
   const types = useDefs('CONTRACT_TYPE');
+  const rates = useVatRates();
   if (!types.ready || !devices.data || !customers.data) return <Page title="Yeni sözleşme" back="/sozlesmeler" narrow><p className="hint">Yükleniyor…</p></Page>;
   return <FormPage title="Yeni sözleşme" sub={<>Türe özel bilgileri sözleşmeyi kaydettikten sonra sayfasındaki Ek bilgiler kartından girersiniz. Cihaz listede yoksa ya da stoğunuzdan kiraya verilecekse önce <Link to="/cihazlar/yeni?sonra=sozlesme"><u>cihazı kaydedin</u></Link>; kaydedince buraya dönersiniz.</>} busy={send.isPending} onClose={() => navigate(-1)}
     initial={{ typeId: types.active[0]?.id, customerId: devices.data.find((d) => d.id === Number(params.get('cihaz')))?.customerId ?? (Number(params.get('musteri')) || null), deviceId: Number(params.get('cihaz')) || null, startOn: today(), endOn: addYear(today()), monthlyFee: 0, includedBw: 0, includedColor: 0, bwPrice: 0, colorPrice: 0, vatRate: 20, startColor: 0, coversLabor: true, coversParts: true }}
     fields={[
       { name: 'typeId', label: 'Sözleşme türü', type: 'select', options: types.active.map((t) => ({ value: String(t.id), label: t.name })), hint: 'Türleri Ayarlar, Teknik servis bölümünden tanımlarsınız.', section: 'Tür, müşteri, cihaz ve süre' }, { name: 'customerId', label: 'Müşteri', type: 'pick', required: true, pick: customers.data }, { name: 'deviceId', label: 'Cihaz', type: 'pick', required: true, pick: (v) => (devices.data ?? []).filter((d) => d.customerId === v.customerId) }, { name: 'startOn', label: 'Başlangıç', type: 'date', required: true, half: true }, { name: 'endOn', label: 'Bitiş', type: 'date', required: true, half: true },
-      { name: 'monthlyFee', label: 'Aylık sabit ücret (₺)', type: 'number', required: true, half: true, section: 'Ücret' }, { name: 'vatRate', label: 'KDV %', type: 'int', required: true, half: true },
+      { name: 'monthlyFee', label: 'Aylık sabit ücret (₺)', type: 'number', required: true, half: true, section: 'Ücret' }, { name: 'vatRate', label: 'KDV oranı', type: 'select', required: true, half: true, options: rates },
       { name: 'includedBw', label: 'Dahil S/B kopya', type: 'int', required: true, half: true }, { name: 'bwPrice', label: 'Aşan S/B (₺/kopya)', type: 'number', required: true, half: true }, { name: 'includedColor', label: 'Dahil renkli kopya', type: 'int', required: true, half: true }, { name: 'colorPrice', label: 'Aşan renkli (₺/kopya)', type: 'number', required: true, half: true },
       { name: 'startBw', label: 'Bugünkü S/B sayaç', type: 'int', required: true, half: true, section: 'Başlangıç sayacı' }, { name: 'startColor', label: 'Bugünkü renkli sayaç', type: 'int', required: true, half: true },
       { name: 'coversLabor', label: 'Servis işçiliği dahil', type: 'check', section: 'Kapsam' }, { name: 'coversParts', label: 'Parça ve toner dahil', type: 'check' },
     ]}
-    onSubmit={(v) => send.mutate({ path: '/contracts', body: { ...v, customerId: undefined, typeId: v.typeId ? Number(v.typeId) : null } }, { onSuccess: (c) => navigate(`/sozlesmeler/${c.id}`, { replace: true }) })} />;
+    onSubmit={(v) => send.mutate({ path: '/contracts', body: { ...v, customerId: undefined, typeId: v.typeId ? Number(v.typeId) : null, vatRate: Number(v.vatRate) } }, { onSuccess: (c) => navigate(`/sozlesmeler/${c.id}`, { replace: true }) })} />;
 }
 
 export function ContractPage() {
