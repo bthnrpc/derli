@@ -20,6 +20,8 @@ Boş veritabanında ilk açılışta `admin` kullanıcısı oluşur. Şifresi `D
 
 Örnek veri: `python tools/demo.py http://localhost:8095 admin <şifre>` (yalnızca boş veritabanına yükler). Proje için `demo_proje.py`, alış/iş/puantaj için ardından `demo_ekip.py`, organizasyon/atölye/finans için `demo_cekirdek.py` aynı biçimde çalışır.
 
+Yeni bir bilgisayarda sıfırdan kurulumun adım adım anlatımı: [docs/gelistirme-kurulumu.md](docs/gelistirme-kurulumu.md)
+
 ## Test ve paket
 
 ```

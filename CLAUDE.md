@@ -9,7 +9,8 @@ Derli: teknik servis + stok + ön muhasebe + proje yönetimi + puantaj. Jira ve 
 **Çekirdek ERP** (her firmada): Müşteriler, İnsan kaynakları (çalışan, organizasyon, puantaj, mesai, izin, özlük, zimmet), Stok, Satış ve alış, Finans (kasa, banka, nakit akışı, çek, kazanç, muhasebe), Projeler (plan, iş takibi, şablon), Ayarlar. **Sektör modülü:** Teknik servis (yerinde + atölye). Katman kuralı: `docs/moduller.md`.
 
 - Arayüz kullanıcı isteğiyle baştan yapıldı: ana ekranda modül kartları, sol menü yok, tam genişlik, formlar ayrı sayfa (popup yok), grafikler ve filtreler. Bu kararlardan geri dönme.
-- İlk commit dışındaki bütün işler (iş takibinden çekirdek ERP'ye, V7-V10) **henüz commit edilmedi**. Uzak repo yok.
+- Uzak repo: `git@github.com:bthnrpc/derli.git`, dal `main`; 20 Aralık 2026 itibarıyla bütün işler (V1–V35) commit edilip push edildi. Commit ve push yalnızca kullanıcı isteyince yapılır.
+- **Yeni bilgisayarda devam ediliyorsa önce `docs/gelistirme-kurulumu.md` uygulanır** (Docker veritabanı, derleme, örnek veri, test).
 - **Gerçek sistemde denenmedi:** Nilvera ve Uyumsoft e-Fatura, Mikro API, Logo XML. Nilvera, Uyumsoft ve Mikro herkese açık resmî belgelerine göre yazıldı ve taklit sunucuyla sınandı; Logo biçimi doğrulanmadı. Ayrıntı: `docs/entegrasyonlar.md`. Gerçek telefonda ve gerçek müşteri verisiyle de deneme yok.
 - Yerel deneme: `admin`, `ofis`, `mehmet`, `ayse`; şifre `derli-demo`. Örnek veri sırayla `tools/demo.py`, `demo_proje.py`, `demo_ekip.py`, `demo_cekirdek.py`.
 - Müşteri sunumu: https://claude.ai/artifact/7vJbRL24YV4BqNHK7Ehtgq. **Ekran görüntüleri eski arayüze ait, yenilenmeli.**
@@ -124,6 +125,8 @@ Kullanıcı kararları: entegrasyonlar popüler firmalara göre yapılır; fazla
 Referans olarak incelenir (`docs/odoo-inceleme.md`), **kodu kopyalanmaz veya Java'ya çevrilmez** (LGPL-3). İş kuralı anlaşılır, testle birlikte sıfırdan yazılır. Yerel kurulum: `erp-odoo-odoo-1` container'ı, modüller `/usr/lib/python3/dist-packages/odoo/addons`.
 
 ## Bu bilgisayarda dikkat
+
+Aşağıdakiler ilk geliştirme bilgisayarına aittir; başka bilgisayarda `docs/gelistirme-kurulumu.md` geçerlidir, yollar ve kurulu sürümler orada yeniden kontrol edilir.
 
 - Varsayılan `java` 1.8'dir. Gradle için `JAVA_HOME="C:\Program Files\Java\jdk-21.0.3"` verilmeli. Node 18 kurulu, bu yüzden Vite 6'da kalındı.
 - Docker'da başka canlı uygulamalar çalışıyor: yalnızca `derli-db-1` bizimdir. Toplu temizlik (`prune`) veya toplu durdurma yapma.
