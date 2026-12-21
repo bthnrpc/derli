@@ -9,16 +9,18 @@ import { OrgSettings } from './Org';
 import { MailSettings } from './MailSettings';
 import { ImportPage } from './Import';
 import { TicketWorkflow } from './ticketStates';
+import { ApprovalRules } from './Requests';
 
 const SECTIONS: { key: string; name: string; desc: string; needs?: string; admin?: boolean; lists: DefinitionKind[]; fields: (keyof Settings)[] }[] = [
   { key: 'genel', name: 'Genel', desc: 'Firma bilgileri ve adres', lists: [], fields: ['companyName', 'taxNo', 'taxOffice', 'address', 'district', 'city', 'phone', 'email'] },
-  { key: 'musteri', name: 'Müşteriler', desc: 'Varsayılan vade, müşteri türleri, edinme şekilleri, özel alanlar', lists: ['CUSTOMER_GROUP', 'CUSTOMER_SOURCE'], fields: ['paymentDays'] },
+  { key: 'musteri', name: 'Müşteriler', desc: 'Varsayılan vade, müşteri türleri, edinme şekilleri, özel alanlar', lists: ['CUSTOMER_GROUP', 'CUSTOMER_SOURCE'], fields: ['paymentDays', 'agingMonths'] },
   { key: 'servis', name: 'Teknik servis', desc: 'Saat ücreti, türler, atölye, özel alanlar', needs: 'servis', lists: ['TICKET_TYPE', 'FAULT_GROUP', 'WORKSHOP_STAGE', 'CONTRACT_TYPE'], fields: ['hourlyRate', 'laborVatRate', 'maintenanceNoticeDays', 'uncollectedDays', 'workshopTerms'] },
   { key: 'stok', name: 'Stok', desc: 'Uyarı sınırı, ürün türleri, birimler', needs: 'stok', lists: ['PRODUCT_TYPE', 'UNIT'], fields: ['lowStockDefault'] },
   { key: 'satis', name: 'Satış ve finans', desc: 'KDV oranları, tevkifat kodları, ödeme yöntemleri, gider türleri, e-Fatura', needs: 'satis', lists: ['PAYMENT_METHOD', 'EXPENSE_TYPE'], fields: ['vatRates', 'chequeNoticeDays', 'einvoicePrefix', 'serviceAccountingCode'] },
   { key: 'proje', name: 'Projeler', desc: 'Şablonlar, durumlar, iş türleri, özel alanlar', needs: 'proje', lists: ['TASK_TYPE'], fields: [] },
   { key: 'bilgi', name: 'Bilgi defteri', desc: 'Yazı türleri ve her türün alanları', lists: ['KB_TOPIC'], fields: [] },
   { key: 'personel', name: 'İnsan kaynakları', desc: 'Çalışma saatleri, mesai, izin ve belge türleri', needs: 'personel', lists: ['LEAVE_TYPE', 'DOCUMENT_TYPE', 'EMPLOYMENT_TYPE'], fields: ['documentNoticeDays'] },
+  { key: 'talep', name: 'Talep ve onay', desc: 'Talep türleri ve kimin onaylayacağı', needs: 'talep', lists: ['REQUEST_TYPE'], fields: [] },
   { key: 'kullanici', name: 'Kullanıcılar', desc: 'Kim girebilir, hangi rolde', admin: true, lists: [], fields: [] },
   { key: 'eposta', name: 'E-posta', desc: 'Fatura ve teklifin müşteriye gideceği hesap', admin: true, lists: [], fields: [] },
   { key: 'aktar', name: "Excel'den aktarım", desc: 'Müşteri, ürün ve cihaz listesini toplu ekleyin', admin: true, lists: [], fields: [] },
@@ -26,6 +28,7 @@ const SECTIONS: { key: string; name: string; desc: string; needs?: string; admin
   { key: 'rol', name: 'Roller ve yetkiler', desc: 'Hangi rol hangi bölümü görür, hangisini değiştirir', admin: true, lists: [], fields: [] },
 ];
 const LIST: Record<DefinitionKind, [string, string]> = {
+  REQUEST_TYPE: ['Talep türleri', 'Örn. Satınalma talebi, Masraf talebi, Eğitim talebi'],
   PRODUCT_TYPE: ['Ürün türleri', 'Örn. Toner, Drum, Yazıcı'], UNIT: ['Birimler', 'Örn. Adet, Kutu, Litre'], TICKET_TYPE: ['Servis türleri', 'Örn. Arıza, Keşif, Eğitim'],
   PAYMENT_METHOD: ['Ödeme yöntemleri', 'Örn. Nakit, Kapıda ödeme'], CUSTOMER_GROUP: ['Müşteri türleri', 'Örn. Kamu, Okul, Bayi'], CUSTOMER_SOURCE: ['Müşteri edinme şekilleri', 'Müşteriyi nasıl kazandınız? Örn. Referans, Saha satışı, İnternet'],
   TASK_TYPE: ['İş türleri', 'Örn. Görev, Hata, İyileştirme'], EXPENSE_TYPE: ['Gider türleri', 'Örn. Kira, Yakıt, Maaş'], LEAVE_TYPE: ['İzin türleri', 'Örn. Yıllık izin, Rapor, Babalık izni'],
@@ -50,6 +53,7 @@ const FIELD: Record<keyof Settings, FieldSpec & { show?: never; read: (s: Settin
   laborVatRate: { name: 'laborVatRate', label: 'İşçilik KDV %', type: 'int', required: true, read: (s) => `%${s.laborVatRate}` },
   maintenanceNoticeDays: { name: 'maintenanceNoticeDays', label: 'Bakım kaç gün önceden hatırlatılsın?', type: 'int', required: true, read: (s) => `${s.maintenanceNoticeDays} gün` },
   lowStockDefault: { name: 'lowStockDefault', label: 'Stok kaç kalınca uyarılsın?', type: 'number', required: true, hint: 'Kendi sınırı girilmemiş bütün ürünlerde geçerlidir. 0 yazarsanız uyarılmaz.', read: (s) => num(s.lowStockDefault) },
+  agingMonths: { name: 'agingMonths', label: 'Borcun yaşı dilimleri (ay)', required: true, hint: 'Virgülle ayırarak yazın, örn. 3, 12, 36. Müşteri listesindeki hazır "Borcun yaşı" seçenekleri ve Finans\'taki alacak özeti bu sınırlardan oluşur.', read: (s) => s.agingMonths.split(',').join(', ') + ' ay' },
   vatRates: { name: 'vatRates', label: 'Geçerli KDV oranları', required: true, hint: 'Virgülle ayırarak yazın, örn. 0, 1, 10, 20. Ürün ve satış formlarında oran bu listeden seçilir; mevzuat değişince buradan güncellersiniz.', read: (s) => s.vatRates.split(',').map((x) => `%${x.trim()}`).join(', ') },
   chequeNoticeDays: { name: 'chequeNoticeDays', label: 'Çek vadesi kaç gün önceden hatırlatılsın?', type: 'int', required: true, read: (s) => `${s.chequeNoticeDays} gün` },
 };
@@ -82,6 +86,7 @@ function Section({ s, admin }: { s: (typeof SECTIONS)[number]; admin: boolean })
   if (kind === 'alan') return <FieldForm entity={id as Entity} id={part} onClose={() => open(null)} />;
   if (s.key === 'servis' && kind === 'durum') return <TicketWorkflow admin={admin} sub={sub} onOpen={open} />;
   if (s.key === 'satis' && kind === 'tevkifat') return <WithholdingForm code={id} onClose={() => open(null)} />;
+  if (s.key === 'talep' && kind === 'zincir') return <ApprovalRules admin={admin} sub={sub} onOpen={open} />;
   if (s.key === 'personel' && (kind === 'duzen' || kind === 'kapali')) return <WorkRules admin={admin} sub={kind} onOpen={open} />;
   if (s.lists.includes(kind as DefinitionKind)) return <DefinitionForm kind={kind as DefinitionKind} id={id} onClose={() => open(null)} />;
   return (
@@ -91,6 +96,7 @@ function Section({ s, admin }: { s: (typeof SECTIONS)[number]; admin: boolean })
       {s.lists.map((k) => <DefinitionList key={k} kind={k} admin={admin} onOpen={(x) => open(`${k}:${x}`)} />)}
       {s.key === 'proje' && <Card title="Proje şablonları" sub="Durum akışı, iş türleri ve hazır işler"><Row to="/sablonlar" title="Şablonları aç" sub="Yeni projenin durumlarını varsayılan şablon belirler" right="›" /></Card>}
       {s.key === 'servis' && <TicketWorkflow admin={admin} sub={null} onOpen={open} />}
+      {s.key === 'talep' && <ApprovalRules admin={admin} sub={null} onOpen={open} />}
       {s.key === 'satis' && <WithholdingCodes admin={admin} onOpen={(code) => open(`tevkifat:${code}`)} />}
       {(FIELDS[s.key] ?? []).map(([e, title]) => <FieldList key={e} entity={e} title={title} admin={admin} />)}
       {s.key === 'proje' && <Card title="Yeni planların başlangıç hali"><p>Aşamalar, ekip, çalışma günleri ve varsayımlar plandan plana kopyalanır. Beğendiğiniz bir <Link to="/planlar"><u>planı açıp</u></Link> Varsayımlar sekmesinden "Yeni planlar böyle başlasın" deyin.</p></Card>}
@@ -116,6 +122,7 @@ function DefinitionForm({ kind, id, onClose }: { kind: DefinitionKind; id: strin
   return <FormPage title={d ? d.name : 'Yeni ekle'} sub={LIST[kind][0]} busy={send.isPending} onClose={onClose} initial={d ?? { active: true, sort: (all[all.length - 1]?.sort ?? 0) + 1, behavior: kind === 'LEAVE_TYPE' ? 'PAID' : kind === 'CUSTOMER_SOURCE' ? 'NONE' : 'OTHER' }}
     fields={[{ name: 'name', label: 'Ad', required: true }, ...(kind === 'TICKET_TYPE' ? [{ name: 'behavior', label: 'Program bunu nasıl değerlendirsin?', type: 'select' as const, options: [{ value: 'REPAIR', label: 'Arıza: cihazın arıza sıklığına sayılır' }, { value: 'MAINTENANCE', label: 'Bakım: kapanınca sonraki bakım tarihi ilerler' }, { value: 'OTHER', label: 'Diğer' }] }] : []),
       ...(kind === 'LEAVE_TYPE' ? [{ name: 'behavior', label: 'Nasıl hesaplansın?', type: 'select' as const, options: [{ value: 'ANNUAL', label: 'Yıllık izin hakkından düşer' }, { value: 'PAID', label: 'Ücretli, haktan düşmez' }, { value: 'UNPAID', label: 'Ücretsiz, SGK gününden düşer' }, { value: 'COMP', label: 'Kazanılan mesai izninden düşer' }] }] : []),
+      ...(kind === 'REQUEST_TYPE' ? [{ name: 'behavior', label: 'Onaylanınca ne olsun?', type: 'select' as const, options: [{ value: 'PURCHASE', label: 'Satınalma: tutar, bütçe ve nereye gideceği sorulur; onaylanınca alış girilir' }, { value: 'OTHER', label: 'Yalnızca onay alınır' }, { value: 'LEAVE', label: 'İzin: Mesaim ekranından istenen izin bu zincirden geçer, onaylanınca kesinleşir' }] }] : []),
       ...(kind === 'CUSTOMER_SOURCE' ? [{ name: 'behavior', label: 'Bu şekilde müşteri kartında ne sorulsun?', type: 'select' as const, options: [{ value: 'NONE', label: 'Ek bilgi sorulmaz' }, { value: 'REFERRAL', label: 'Referans eden (müşteri ya da ad)' }, { value: 'STAFF', label: 'Müşteriyi kazandıran personel' }] }] : []),
       { name: 'sort', label: 'Listedeki sırası', type: 'int', required: true }, { name: 'active', label: 'Aktif', type: 'check', hint: 'Pasif olan yeni kayıtlarda seçilemez, eski kayıtlarda görünür.' }]}
     extra={d && !d.used && <div className="actions"><ConfirmButton className="btn danger" label="Sil" confirm="Sil" question={`"${d.name}" silinsin mi?`} onConfirm={() => send.mutate({ path: `/definitions/${d.id}`, method: 'DELETE' }, { onSuccess: onClose })} /></div>}

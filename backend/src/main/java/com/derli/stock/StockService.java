@@ -21,6 +21,15 @@ public class StockService {
     private final StockMoveRepository moves;
     private final EntityManager em;
     private final CurrentUser currentUser;
+    private final com.derli.settings.Modules modules;
+
+    /**
+     * Stoğu tutulan kalem mi? Hizmet türü kalemde (product.tracked kapalı) ve Stok modülü kapalı firmada stok hareketi yazılmaz:
+     * giriş ve çıkış hiçbir şey yapmaz, çıkış maliyeti kalemin kayıtlı ortalama maliyetidir (hizmette sıfır).
+     */
+    private boolean tracks(Product p) {
+        return p.isTracked() && modules.has(com.derli.settings.Modules.STOK);
+    }
 
     public void receive(Long productId, BigDecimal qty, BigDecimal unitCost, String note) {
         add(lock(productId), StockMove.Type.PURCHASE, qty, unitCost, null, note);
@@ -33,6 +42,7 @@ public class StockService {
     /** Alışı geri alır: giren miktar ve değeri düşer, ortalama maliyet alış yapılmamış haline döner. */
     public void undoReceive(Long productId, BigDecimal qty, BigDecimal unitCost, String reference) {
         Product p = lock(productId);
+        if (!tracks(p)) return;
         BigDecimal left = p.getStockQty().subtract(qty);
         if (here(p, branch()).compareTo(qty) < 0) left = BigDecimal.ONE.negate();
         if (left.signum() < 0) throw ApiException.rule("%s bu alıştan sonra kullanılmış, stokta %s kaldı. Alış iptal edilemez.".formatted(p.getName(), plain(p.getStockQty())));
@@ -48,6 +58,7 @@ public class StockService {
     /** Stoktan düşer ve çıkış maliyetini döner. Stok eksiye düşemez. */
     public BigDecimal issue(Long productId, BigDecimal qty, StockMove.Type type, String reference) {
         Product p = lock(productId);
+        if (!tracks(p)) return p.getAvgCost();
         BigDecimal here = here(p, branch());
         if (here.compareTo(qty) < 0)
             throw ApiException.rule("%s için stok yetersiz: mevcut %s, istenen %s%s".formatted(p.getName(), plain(here), plain(qty),
@@ -66,6 +77,7 @@ public class StockService {
     /** Sayım: stok sayılan değere eşitlenir, ortalama maliyet değişmez. */
     public void count(Long productId, BigDecimal counted, String note) {
         Product p = lock(productId);
+        if (!tracks(p)) throw ApiException.rule(p.getName() + " için stok tutulmuyor, sayım yapılamaz");
         // Sayım seçili şubenin rafını sayar; toplam fark kadar değişir
         BigDecimal diff = counted.subtract(here(p, branch()));
         if (diff.signum() == 0) return;
@@ -75,6 +87,7 @@ public class StockService {
     }
 
     private void add(Product p, StockMove.Type type, BigDecimal qty, BigDecimal unitCost, String ref, String note) {
+        if (!tracks(p)) return;
         p.setAvgCost(AverageCost.afterReceipt(p.getStockQty(), p.getAvgCost(), qty, unitCost));
         p.setStockQty(p.getStockQty().add(qty));
         shift(p, branch(), qty);
@@ -85,6 +98,7 @@ public class StockService {
     public void transfer(Long productId, long from, long to, BigDecimal qty, String note) {
         if (from == to) throw ApiException.rule("Gönderen ve alan şube aynı olamaz");
         Product p = lock(productId);
+        if (!tracks(p)) throw ApiException.rule(p.getName() + " için stok tutulmuyor, transfer yapılamaz");
         BigDecimal here = here(p, from);
         if (here.compareTo(qty) < 0) throw ApiException.rule("%s için gönderen şubede stok yetersiz: mevcut %s, istenen %s".formatted(p.getName(), plain(here), plain(qty)));
         shift(p, from, qty.negate());

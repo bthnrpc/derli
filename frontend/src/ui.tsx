@@ -2,7 +2,7 @@ import { type FormEvent, Fragment, type ReactNode, useEffect, useId, useRef, use
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { useBranchNames } from './api';
-import { editNumber, L, parseNumber, today } from './format';
+import { day, editNumber, L, parseNumber, today } from './format';
 import { type FilterGroup, ToolSlot } from './filter';
 import { Dropdown, PickButton } from './select';
 import { onToast, type ToastMessage } from './toast';
@@ -49,8 +49,11 @@ const VIEW_ICONS: Record<string, string> = { liste: 'M4 6h16M4 12h16M4 18h16', p
 export interface Views { value: string; onChange: (v: any) => void; options: [string, string][] }
 
 /** views: sayfanın görünümleri (liste, pano...), başlığın sağında simge olarak durur. */
-export function Page({ title, sub, back, onBack, action, narrow, views, children }: {
-  title: ReactNode; sub?: ReactNode; back?: string; onBack?: () => void; action?: ReactNode; narrow?: boolean; views?: Views; children: ReactNode;
+/** Şeridin sağındaki toplam: liste süzüldükçe güncellenen kısa özet (kaç kayıt, toplam tutar). */
+export type Totals = [string, ReactNode, boolean?][];
+
+export function Page({ title, sub, back, onBack, action, narrow, views, totals, children }: {
+  title: ReactNode; sub?: ReactNode; back?: string; onBack?: () => void; action?: ReactNode; narrow?: boolean; views?: Views; totals?: Totals; children: ReactNode;
 }) {
   const [right, setRight] = useState<HTMLElement | null>(null);
   const [shown, setShown] = useState(false);
@@ -65,6 +68,7 @@ export function Page({ title, sub, back, onBack, action, narrow, views, children
         <Pager />
       </header><div className="page-tools" ref={setSlot} />
         <div className="page-right no-print">
+          {totals && <dl className="page-totals">{totals.map(([l, v, alert]) => <div key={l}><dt>{l}</dt><dd className={alert ? 'neg' : undefined}>{v}</dd></div>)}</dl>}
           {views && <div className="views" role="group" aria-label="Görünüm">{views.options.map(([k, l]) => <button key={k} type="button" aria-pressed={k === views.value} aria-label={l} title={l} onClick={() => views.onChange(k)}><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d={VIEW_ICONS[k] ?? VIEW_ICONS.liste} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg></button>)}</div>}
           <span className="page-right-slot" ref={setRight} />
         </div>
@@ -282,6 +286,13 @@ export const Tabs = <K extends string>({ value, onChange, options }: { value: K;
 );
 
 /** Tarih aralığı filtresi: FilterBox grubu, "YYYY-AA-GG" tarihini sınayan fonksiyon ve "Tarih seç" için kutunun altına konacak alanlar. */
+/** Filtre panelindeki başlangıç ve bitiş tarihi. */
+export const DateRange = ({ from, to, onFrom, onTo, label = '' }: { from: string; to: string; onFrom: (v: string) => void; onTo: (v: string) => void; label?: string }) => (
+  <div className="frange">{label && <b>{label}</b>}<label><span>Başlangıç</span><input type="date" value={from} onChange={(e) => onFrom(e.target.value)} /></label><label><span>Bitiş</span><input type="date" value={to} onChange={(e) => onTo(e.target.value)} /></label></div>
+);
+/** Seçili tarih aralığının kısa yazılışı: "1 Oca 2020 - 31 Ara 2020", "1 Oca 2020 sonrası". */
+export const rangeText = (from: string, to: string) => (from && to ? `${day(from)} - ${day(to)}` : from ? `${day(from)} sonrası` : to ? `${day(to)} öncesi` : 'Tarih seç');
+
 export function usePeriod(initial = ''): [FilterGroup, (date: string | null) => boolean, ReactNode, { from?: string; to?: string }] {
   const [p, setP] = useState(initial);
   const [from, setFrom] = useState('');
@@ -293,8 +304,11 @@ export function usePeriod(initial = ''): [FilterGroup, (date: string | null) => 
   };
   const start = { '': '', month: back(0), three: back(2), year: `${now.slice(0, 4)}-01-01`, custom: from }[p] ?? '';
   const end = p === 'custom' ? to : '';
-  const group: FilterGroup = { label: 'Tarih', value: p, onChange: setP, options: [['', 'Tüm zamanlar'], ['month', 'Bu ay'], ['three', 'Son 3 ay'], ['year', 'Bu yıl'], ['custom', 'Tarih seç']] };
-  const extra = p === 'custom' && <><input type="date" aria-label="Başlangıç" value={from} onChange={(e) => setFrom(e.target.value)} /><input type="date" aria-label="Bitiş" value={to} onChange={(e) => setTo(e.target.value)} /></>;
+  // Tarih aralığı filtre panelinin içinde, "Tarih seç" seçilince açılır; seçili aralık kutudaki etikette yazar
+  const range = p === 'custom' && <DateRange from={from} to={to} onFrom={setFrom} onTo={setTo} />;
+  const group: FilterGroup = { label: 'Tarih', value: p, onChange: setP, options: [['', 'Tüm zamanlar'], ['month', 'Bu ay'], ['three', 'Son 3 ay'], ['year', 'Bu yıl'], ['custom', 'Tarih seç']], extra: range,
+    tag: p === 'custom' ? rangeText(from, to) : undefined };
+  const extra = null;
   // Dördüncü değer: sayfalı listelerde sunucuya gönderilecek tarih aralığı
   return [group, (d) => (!start && !end) || (!!d && (!start || d >= start) && (!end || d <= end)), extra, { from: start || undefined, to: end || undefined }];
 }

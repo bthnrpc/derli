@@ -6,11 +6,22 @@ import { useLocation } from 'react-router-dom';
 export interface Slots { tools: HTMLElement | null; right: HTMLElement | null; shown: boolean; toggle: () => void }
 export const ToolSlot = createContext<Slots>({ tools: null, right: null, shown: true, toggle: () => {} });
 
-/** base: filtre yokken geçerli değer (verilmezse ilk seçenek). null ise filtre kaldırılamaz, hep bir değeri vardır. */
-export interface FilterGroup { label: string; value: string; onChange: (v: any) => void; options: [string, string, number?][]; base?: string | null; kind?: 'group' }
+/**
+ * base: filtre yokken geçerli değer (verilmezse ilk seçenek). null ise filtre kaldırılamaz, hep bir değeri vardır.
+ * extra: seçeneklerin altında, panelin içinde duran alanlar (tarih aralığı, tutar gibi); seçenek seçilince görünür.
+ * tag: seçili filtrenin kutudaki etiketi; verilmezse seçeneğin adı yazar (örn. seçilen tarih aralığını göstermek için).
+ */
+export interface FilterGroup { label: string; value: string; onChange: (v: any) => void; options: [string, string, number?][]; base?: string | null; kind?: 'group'; extra?: ReactNode; tag?: string }
 const baseOf = (g: FilterGroup) => (g.base === undefined ? g.options[0][0] : g.base);
 /** Listeyi bir alana göre gruplama seçimi; panelde kendi sütununda durur. */
 export const groupBy = (value: string, onChange: (v: string) => void, options: [string, string][]): FilterGroup => ({ label: 'Grupla', kind: 'group', value, onChange, options: [['', 'Gruplama yok'], ...options] });
+
+/** Seçeneğin altında açılan alanlar (tarih, tutar); açılınca panelin içinde görünür olacak kadar kaydırılır. */
+function GroupExtra({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => { ref.current?.scrollIntoView({ block: 'nearest' }); }, []);
+  return <div className="fgroup-extra" ref={ref}>{children}</div>;
+}
 
 /** Kayıtlı filtreler bu tarayıcıda, sayfa adresine göre saklanır. */
 interface Saved { name: string; q: string; values: Record<string, string> }
@@ -69,7 +80,7 @@ export function FilterBox({ q, onQ, placeholder, groups = [], inline, children }
           <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
           {active.map((g) => (
             <span key={g.label} className={baseOf(g) == null ? 'ftag fixed' : 'ftag'}>
-              <small>{g.label}</small>{g.options.find(([v]) => v === g.value)?.[1]}
+              <small>{g.label}</small>{g.tag ?? g.options.find(([v]) => v === g.value)?.[1]}
               {baseOf(g) != null && <button type="button" aria-label={`${g.label} seçimini kaldır`} onClick={() => g.onChange(baseOf(g))}>×</button>}
             </span>
           ))}
@@ -87,7 +98,7 @@ export function FilterBox({ q, onQ, placeholder, groups = [], inline, children }
               {filters.length > 0 && (
                 <section>
                   <header><h3><Glyph d="M4 6h16M7 12h10M10 18h4" />Filtreler</h3>{removable.length > 0 && <button type="button" className="fbox-clear" onClick={() => removable.forEach((g) => g.onChange(baseOf(g)))}>Temizle</button>}</header>
-                  {filters.map((g) => <div key={g.label} className="fgroup"><h4>{g.label}</h4>{options(g)}</div>)}
+                  {filters.map((g) => <div key={g.label} className="fgroup"><h4>{g.label}</h4>{options(g)}{g.extra && <GroupExtra>{g.extra}</GroupExtra>}</div>)}
                 </section>
               )}
               {grouping.length > 0 && (

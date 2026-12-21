@@ -5,6 +5,7 @@ import { FilterBox } from '../filter';
 import { fold } from '../format';
 import { ModuleIcon, MODULES } from '../modules';
 import { Page, Tabs } from '../ui';
+import { ModuleManager } from './ModuleManager';
 
 /** module: modules.tsx içindeki anahtar. Yoksa uygulama henüz yazılmamıştır. */
 interface App { name: string; desc: string; category: string; module?: string; core?: boolean }
@@ -12,7 +13,8 @@ const APPS: App[] = [
   { category: 'Temel', module: 'musteri', core: true, name: 'Müşteriler', desc: 'Müşteri kartı, bakiye, verilen ve alınanlar' },
   { category: 'Temel', module: 'calisan', core: true, name: 'İnsan kaynakları', desc: 'Çalışan, organizasyon, mesai, izin, belge ve zimmet' },
   { category: 'Temel', module: 'ayarlar', core: true, name: 'Ayarlar', desc: 'Tanım listeleri, uyarı eşikleri, kullanıcılar, özel alanlar' },
-  { category: 'Satış', module: 'satis', name: 'Satış ve alış', desc: 'Fatura, alış faturası, tedarikçi, e-Fatura' },
+  { category: 'Satış', module: 'satis', name: 'Satış', desc: 'Teklif, satış, fatura, e-Fatura' },
+  { category: 'Satış', module: 'satinalma', name: 'Satınalma', desc: 'Alış faturası ve tedarikçi' },
   { category: 'Satış', name: 'Teklif ve fırsat takibi', desc: 'Görüşme, teklif ve satış aşamaları' },
   { category: 'Satış', name: 'Satış noktası', desc: 'Kasa ekranı, barkod, fiş' },
   { category: 'Finans', module: 'finans', name: 'Finans', desc: 'Kasa, banka, çek ve senet, kazanç, muhasebe programına aktarım' },
@@ -57,11 +59,11 @@ const SECTORS: Sector[] = [
 ];
 const SECTOR_COLOR = '#c94f22';
 
-type Tab = 'uygulama' | 'sektor';
+type Tab = 'modul' | 'uygulama' | 'sektor';
 interface Item { key: string; name: string; desc: string; category: string; state: 'on' | 'off' | 'soon'; to?: string; color: string; icon?: (typeof MODULES)[number] }
 
 export function Apps({ me }: { me: Me }) {
-  const [tab, setTab] = useState<Tab>('uygulama');
+  const [tab, setTab] = useState<Tab>('modul');
   const [q, setQ] = useState('');
   const [category, setCategory] = useState('');
   const [state, setState] = useState('');
@@ -84,7 +86,8 @@ export function Apps({ me }: { me: Me }) {
   const count = (c: string) => found.filter((a) => a.category === c).length;
   return (
     <Page title="Mağaza" sub="Temel uygulamalar herkeste açıktır. Diğerleri tek tek ya da sektör paketiyle anlaşmanıza eklenir.">
-      <Tabs value={tab} onChange={(t) => { setTab(t); setCategory(''); }} options={[['uygulama', 'Uygulamalar', apps.length], ['sektor', 'Sektör paketleri', sectors.length]]} />
+      <Tabs value={tab} onChange={(t) => { setTab(t); setCategory(''); }} options={[['modul', 'Uygulamalarım'], ['uygulama', 'Bütün uygulamalar', apps.length], ['sektor', 'Sektör paketleri', sectors.length]]} />
+      {tab === 'modul' ? <ModuleManager me={me} /> : <>
       <FilterBox q={q} onQ={setQ} placeholder={tab === 'uygulama' ? 'Uygulama ara' : 'Sektör ara'} groups={[
         { label: 'Durum', value: state, onChange: setState, options: [['', 'Hepsi'], ['on', 'Açık'], ['off', 'Anlaşmanızda yok'], ['soon', 'Yakında']] },
         { label: 'Kategori', value: category, onChange: setCategory, options: [['', 'Tüm kategoriler'], ...categories.map((c): [string, string, number] => [c, c, count(c)])] }]} />
@@ -108,9 +111,10 @@ export function Apps({ me }: { me: Me }) {
             </section>
           ))}
           {!shown.length && <div className="card hint">Aramaya uyan kayıt yok.</div>}
-          <p className="muted">Açık olmayan bir uygulamayı ya da sektör paketini eklemek için Derlip ile görüşün. "Yakında" yazanlar henüz hazır değildir.</p>
+          <p className="muted">Açık olmayan bir uygulamayı Uygulamalarım sekmesinden açabilirsiniz; anlaşmanızda olmayanlar için Derlip ile görüşün. "Yakında" yazanlar henüz hazır değildir.</p>
         </div>
       </div>
+      </>}
     </Page>
   );
 }

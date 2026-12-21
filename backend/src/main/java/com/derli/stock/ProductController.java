@@ -29,21 +29,21 @@ public class ProductController {
                                @NotNull @PositiveOrZero @Digits(integer = 13, fraction = 2) BigDecimal salePrice,
                                @Min(0) @Max(100) int vatRate,
                                @PositiveOrZero @Digits(integer = 12, fraction = 3) BigDecimal minStock,
-                               @NotNull @PositiveOrZero @Digits(integer = 12, fraction = 3) BigDecimal maxStock, @Size(max = 40) String accountingCode, boolean active) {}
+                               @NotNull @PositiveOrZero @Digits(integer = 12, fraction = 3) BigDecimal maxStock, @Size(max = 40) String accountingCode, boolean active, Boolean tracked) {}
 
     public record ProductDto(Long id, String sku, String name, Long typeId, String unit, BigDecimal salePrice,
                              int vatRate, BigDecimal stockQty, BigDecimal avgCost, BigDecimal minStock, BigDecimal maxStock,
-                             boolean active, BigDecimal warnAt, boolean low, String accountingCode, BigDecimal hereQty) {
+                             boolean active, BigDecimal warnAt, boolean low, String accountingCode, BigDecimal hereQty, boolean tracked) {
         /** hereQty: şube seçiliyken seçili şubelerdeki miktar; seçim yokken boş. stockQty her zaman şirket toplamıdır. */
         ProductDto here(BigDecimal q) {
-            return new ProductDto(id, sku, name, typeId, unit, salePrice, vatRate, stockQty, avgCost, minStock, maxStock, active, warnAt, low, accountingCode, q);
+            return new ProductDto(id, sku, name, typeId, unit, salePrice, vatRate, stockQty, avgCost, minStock, maxStock, active, warnAt, low, accountingCode, q, tracked);
         }
 
         static ProductDto of(Product p, BigDecimal defaultWarn) {
             BigDecimal warn = p.getMinStock() != null ? p.getMinStock() : defaultWarn;
             return new ProductDto(p.getId(), p.getSku(), p.getName(), p.getTypeId(), p.getUnit(), p.getSalePrice(),
                     p.getVatRate(), p.getStockQty(), p.getAvgCost(), p.getMinStock(), p.getMaxStock(), p.isActive(), warn,
-                    warn.signum() > 0 && p.getStockQty().compareTo(warn) <= 0, p.getAccountingCode(), null);
+                    p.isTracked() && warn.signum() > 0 && p.getStockQty().compareTo(warn) <= 0, p.getAccountingCode(), null, p.isTracked());
         }
     }
 
@@ -139,6 +139,9 @@ public class ProductController {
         p.setMaxStock(in.maxStock());
         p.setAccountingCode(in.accountingCode() == null || in.accountingCode().isBlank() ? null : in.accountingCode().trim());
         p.setActive(in.active());
+        boolean tracked = in.tracked() == null || in.tracked();
+        if (!tracked && p.getStockQty().signum() != 0) throw ApiException.rule("Stokta " + p.getStockQty().stripTrailingZeros().toPlainString() + " " + p.getUnit() + " var. Stok takibini kapatmadan önce sayımla sıfırlayın");
+        p.setTracked(tracked);
         return dto(products.saveAndFlush(p));
     }
 }

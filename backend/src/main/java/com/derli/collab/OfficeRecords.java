@@ -12,10 +12,10 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 @Configuration
 @RequiredArgsConstructor
 class OfficeRecords {
-    private static final Map<String, String> TABLE = Map.of("PURCHASE", "purchase", "CUSTOMER", "customer", "PERSON", "person", "SALE", "sale_order", "INVOICE", "invoice", "CHEQUE", "cheque", "PAYMENT", "ledger_entry");
+    private static final Map<String, String> TABLE = Map.of("PURCHASE", "purchase", "CUSTOMER", "customer", "PERSON", "person", "SALE", "sale_order", "INVOICE", "invoice", "CHEQUE", "cheque", "PAYMENT", "ledger_entry", "ASSET", "asset", "BUDGET", "budget");
     /** Bildirimde ve geçmişte görünen ad sütunu ile kaydın sayfası. */
     private static final Map<String, String[]> SHOWN = Map.of("PURCHASE", new String[] {"no", "/alislar/"}, "CUSTOMER", new String[] {"title", "/musteriler/"}, "SALE", new String[] {"no", "/satislar/"}, "INVOICE", new String[] {"coalesce(no, 'Fatura taslağı')", "/faturalar/"}, "CHEQUE", new String[] {"serial_no", "/cekler/"},
-            "PAYMENT", new String[] {"'Tahsilat ' || coalesce(reference, '')", "/tahsilatlar/"});
+            "PAYMENT", new String[] {"'Tahsilat ' || coalesce(reference, '')", "/tahsilatlar/"}, "ASSET", new String[] {"name", "/demirbaslar/"}, "BUDGET", new String[] {"name", "/butceler/"});
     private final JdbcClient jdbc;
     private final ProjectService projects;
 
@@ -52,6 +52,16 @@ class OfficeRecords {
     @Bean
     RecordAccess paymentRecord() {
         return office("PAYMENT");
+    }
+
+    @Bean
+    RecordAccess assetRecord() {
+        return office("ASSET");
+    }
+
+    @Bean
+    RecordAccess budgetRecord() {
+        return office("BUDGET");
     }
 
     private RecordAccess office(String entity) {

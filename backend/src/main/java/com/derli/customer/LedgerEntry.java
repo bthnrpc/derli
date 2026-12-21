@@ -16,7 +16,9 @@ public class LedgerEntry extends BaseEntity {
         /** Faturasız kapatılan servis kaydının borcu ve geri alınması. */
         SERVICE, SERVICE_CANCEL,
         /** Yanlış girilen tahsilatın ters kaydı; müşteriye geri ödenen para. */
-        PAYMENT_CANCEL, REFUND
+        PAYMENT_CANCEL, REFUND,
+        /** Devir: programdan önceki dönemden gelen borç ya da tahsilat; kasaya yazılmaz. */
+        CARRY
     }
 
     @ManyToOne(fetch = FetchType.LAZY)

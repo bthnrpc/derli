@@ -55,6 +55,9 @@ public class TicketService {
     private final TicketStates states;
     private final org.springframework.jdbc.core.simple.JdbcClient jdbc;
     private final com.derli.customer.LedgerService ledger;
+    private final com.derli.sale.SaleService sales;
+    /** Servis kaydının satıştaki ve faturadaki kaynak adı. */
+    private static final String SOURCE = "SERVICE";
 
     public void setFaultGroup(Long id, Long groupId) {
         Ticket t = find(id);
@@ -392,25 +395,31 @@ public class TicketService {
         if (t.getStatus() != Ticket.Status.COMPLETED) throw ApiException.rule("Yalnızca tamamlanan kayıt faturalanabilir");
         if (t.getInvoice() != null) throw ApiException.rule("Bu kayıt zaten faturalandı");
         if (t.isClosedUnbilled()) throw ApiException.rule("Bu kayıt faturasız kapatıldı. Fatura kesmek için önce faturasız kapatmayı geri alın");
-        List<InvoiceService.NewLine> lines = new ArrayList<>();
-        BigDecimal hours = hours(logs.findByTicketIdOrderById(id));
-        if (!t.isLaborCovered() && t.getLaborFee() != null) {
-            // Toplam işçilik ücreti yazılmışsa tek kalem olarak faturalanır
-            if (t.getLaborFee().signum() > 0) lines.add(new InvoiceService.NewLine(null, "Servis işçiliği - " + t.getNo(), BigDecimal.ONE, "Adet", t.getLaborFee(), settings.get().laborVatRate(), false));
-        } else if (!t.isLaborCovered() && hours.signum() > 0 && t.getLaborRate().signum() > 0)
-            lines.add(new InvoiceService.NewLine(null, "Servis işçiliği - " + t.getNo(), hours, "Saat", t.getLaborRate(),
-                    settings.get().laborVatRate(), false));
-        if (!t.isPartsCovered())
-            for (TicketPart p : parts.findByTicketIdOrderById(id))
-                if (p.getUnitPrice().signum() > 0)
-                    lines.add(new InvoiceService.NewLine(p.getProduct(), p.getProduct().getName(), p.getQty(),
-                            p.getProduct().getUnit(), p.getUnitPrice(), p.getProduct().getVatRate(), false));
+        List<com.derli.sale.SaleService.SourceLine> lines = billLines(t);
         if (lines.isEmpty()) throw ApiException.rule("Faturalanacak kalem yok (garanti/sözleşme kapsamında olabilir)");
-        Invoice inv = invoices.createDraft(t.getCustomer(), Invoice.Source.SERVICE, t.getNo(), lines);
-        inv.setSiteId(t.getSiteId());
+        // Servisin parası satıştan yürür: kayıt kalemlerini satışa bırakır, faturayı satış üretir. Servis fiyat, KDV ve fatura mantığını kendisi yazmaz
+        long sale = sales.fromSource(SOURCE, t.getId(), t.getNo(), t.getCustomer().getId(), t.getSiteId(), lines, null);
+        Invoice inv = sales.invoiceSource(sale);
         t.setInvoice(inv);
         log(t, "Fatura taslağı oluşturuldu");
         return inv;
+    }
+
+    /** Müşteriye yansıyan kalemler: kapsam dışı işçilik ve ücretli parçalar. Parça stoktan takıldığı anda düştüğü için satış stoğa dokunmaz. */
+    private List<com.derli.sale.SaleService.SourceLine> billLines(Ticket t) {
+        List<com.derli.sale.SaleService.SourceLine> lines = new ArrayList<>();
+        BigDecimal hours = hours(logs.findByTicketIdOrderById(t.getId()));
+        int laborVat = settings.get().laborVatRate();
+        if (!t.isLaborCovered() && t.getLaborFee() != null) {
+            // Toplam işçilik ücreti yazılmışsa tek kalem olarak faturalanır
+            if (t.getLaborFee().signum() > 0) lines.add(new com.derli.sale.SaleService.SourceLine(null, "Servis işçiliği - " + t.getNo(), BigDecimal.ONE, "Adet", t.getLaborFee(), laborVat, null));
+        } else if (!t.isLaborCovered() && hours.signum() > 0 && t.getLaborRate().signum() > 0)
+            lines.add(new com.derli.sale.SaleService.SourceLine(null, "Servis işçiliği - " + t.getNo(), hours, "Saat", t.getLaborRate(), laborVat, null));
+        if (!t.isPartsCovered())
+            for (TicketPart p : parts.findByTicketIdOrderById(t.getId()))
+                if (p.getUnitPrice().signum() > 0)
+                    lines.add(new com.derli.sale.SaleService.SourceLine(p.getProduct().getId(), p.getProduct().getName(), p.getQty(), p.getProduct().getUnit(), p.getUnitPrice(), p.getProduct().getVatRate(), null));
+        return lines;
     }
 
     @Transactional(readOnly = true)
@@ -425,6 +434,7 @@ public class TicketService {
             t.setInvoice(null);
             // Faturaya bağlı girilmiş tahsilat işe taşınır: yeniden faturalanınca yeni faturaya, faturasız kapatılınca bu kayda sayılır
             int moved = ledger.relink("INVOICE", e.invoiceId(), "TICKET", t.getId());
+            sales.dropSource(SOURCE, t.getId(), null);
             log(t, "Fatura iptal edildi, kayıt yeniden faturalanabilir" + (moved > 0 ? "; faturaya girilen tahsilat bu kayda bağlandı" : ""));
         });
     }
@@ -452,7 +462,8 @@ public class TicketService {
         t.setClosedUnbilled(true);
         t.setUnbilledAmount(amount);
         t.setUnbilledOn(LocalDate.now());
-        if (amount.signum() > 0) ledger.debit(t.getCustomer(), com.derli.customer.LedgerEntry.Type.SERVICE, LocalDate.now(), amount, t.getNo(), "Faturasız servis", "TICKET", t.getId());
+        // Para satıştan yürür: borcu servis kaydı değil, bu kayıttan doğan satış yazar. Hareket yine "Faturasız servis, SRV-..." olarak görünür
+        if (amount.signum() > 0) sales.fromSource(SOURCE, t.getId(), t.getNo(), t.getCustomer().getId(), t.getSiteId(), billLines(t), "Faturasız servis");
         flow(t, amount.signum() > 0 ? "Faturasız kapatıldı, müşteriye %s ₺ borç yazıldı".formatted(new java.text.DecimalFormat("#,##0.00", new java.text.DecimalFormatSymbols(new java.util.Locale("tr", "TR"))).format(amount)) : "Faturasız kapatıldı");
         return t;
     }
@@ -468,7 +479,9 @@ public class TicketService {
     }
 
     private void undoUnbilled(Ticket t) {
-        if (t.getUnbilledAmount() != null && t.getUnbilledAmount().signum() > 0)
+        // Borcu satış yazdıysa satış geri alır; satışı olmayan eski kayıtlarda borcu servis kaydı yazmıştı, o da burada geri alınır
+        boolean bySale = sales.dropSource(SOURCE, t.getId(), "Faturasız servis geri alındı");
+        if (!bySale && t.getUnbilledAmount() != null && t.getUnbilledAmount().signum() > 0)
             ledger.credit(t.getCustomer(), com.derli.customer.LedgerEntry.Type.SERVICE_CANCEL, LocalDate.now(), t.getUnbilledAmount(), t.getNo(), "Faturasız servis geri alındı");
         t.setClosedUnbilled(false);
         t.setUnbilledAmount(null);
@@ -487,7 +500,7 @@ public class TicketService {
     }
 
     private void requireModule(String module) {
-        if (!modules.has(module)) throw ApiException.rule("Bu modül paketinizde açık değil");
+        if (!modules.has(module)) throw ApiException.rule("Bu uygulama paketinizde açık değil");
     }
 
     private void requireOffice() {

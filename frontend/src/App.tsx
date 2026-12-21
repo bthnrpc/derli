@@ -21,6 +21,8 @@ import { PlanPage } from './pages/plan/PlanPage';
 import { Plans } from './pages/plan/Plans';
 import { NewProduct, ProductPage, Products } from './pages/Products';
 import { NewPurchase, NewSupplier, PurchasePage, Purchases, SupplierPage, Suppliers } from './pages/Purchases';
+import { AssetPage, Assets, BudgetPage, Budgets, NewAsset, NewBudget } from './pages/Budgets';
+import { NewRequest, RequestPage, Requests } from './pages/Requests';
 import { Finance } from './pages/Finance';
 import { Organization } from './pages/staff/Organization';
 import { Receipt } from './pages/Workshop';
@@ -74,7 +76,7 @@ function Shell({ user }: { user: Me }) {
       <header className="bar">
         <AppMenu modules={modules} />
         {current ? <Link to={current.path} className="bar-module"><ModuleIcon m={current} size={30} />{current.name}</Link> : <Link to="/" className="brand">derlip</Link>}
-        <nav aria-label="Modül menüsü">{current && current.links.length > 1 && current.links.map(([to, label, sub]) => <NavItem key={to} to={to} label={label} sub={sub} />)}</nav>
+        <nav aria-label="Uygulama menüsü">{current && current.links.length > 1 && current.links.map(([to, label, sub]) => <NavItem key={to} to={to} label={label} sub={sub} />)}</nav>
         <button className="bar-search" aria-expanded={panel === 'ara'} onClick={() => setPanel(panel === 'ara' ? null : 'ara')}><Icon d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4" /><span>Ara</span></button>
         <BranchLabel onClick={() => setPanel(panel === 'hesap' ? null : 'hesap')} />
         <button className="bell" aria-expanded={panel === 'bildirim'} aria-label={unseen ? `Bildirimler, ${unseen} yeni` : 'Bildirimler'} onClick={() => setPanel(panel === 'bildirim' ? null : 'bildirim')}><Icon d={BELL} />{unseen > 0 && <b>{unseen > 99 ? '99+' : unseen}</b>}</button>
@@ -160,7 +162,7 @@ function Shell({ user }: { user: Me }) {
             <Route path="/sozlesmeler/:id" element={<ContractPage />} />
           </>
         )}
-        {office && has('stok') && (
+        {office && (has('stok') || has('satis') || has('satinalma') || has('servis')) && (
           <>
             <Route path="/stok" element={<Products />} />
             <Route path="/stok/yeni" element={<NewProduct />} />
@@ -177,7 +179,14 @@ function Shell({ user }: { user: Me }) {
             <Route path="/faturalar/:id" element={<InvoicePage />} />
           </>
         )}
-        {office && has('satis') && can(user, 'satinalma') && (
+        {has('talep') && (
+          <>
+            <Route path="/talepler" element={<Requests me={user} />} />
+            <Route path="/talepler/yeni" element={<NewRequest />} />
+            <Route path="/talepler/:id" element={<RequestPage me={user} />} />
+          </>
+        )}
+        {office && has('satinalma') && can(user, 'satinalma') && (
           <>
             <Route path="/alislar" element={<Purchases />} />
             <Route path="/alislar/yeni" element={<NewPurchase />} />
@@ -185,9 +194,15 @@ function Shell({ user }: { user: Me }) {
             <Route path="/tedarikciler" element={<Suppliers />} />
             <Route path="/tedarikciler/yeni" element={<NewSupplier />} />
             <Route path="/tedarikciler/:id" element={<SupplierPage />} />
+            <Route path="/butceler" element={<Budgets />} />
+            <Route path="/butceler/yeni" element={<NewBudget />} />
+            <Route path="/butceler/:id" element={<BudgetPage me={user} />} />
+            <Route path="/demirbaslar" element={<Assets />} />
+            <Route path="/demirbaslar/yeni" element={<NewAsset />} />
+            <Route path="/demirbaslar/:id" element={<AssetPage />} />
           </>
         )}
-        {office && has('satis') && can(user, 'finans') && (
+        {office && has('finans') && can(user, 'finans') && (
           <>
             <Route path="/finans" element={<Finance />} />
             <Route path="/kazanc" element={<Earnings />} />

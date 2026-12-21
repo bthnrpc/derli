@@ -11,6 +11,8 @@ import { RecordSide } from './Collab';
 export interface Sale {
   id: number; no: string; customerId: number; customerTitle: string; status: 'QUOTE' | 'CONFIRMED' | 'DONE' | 'CANCELLED'; orderDate: string; validUntil: string | null; note: string | null; movedStock: boolean;
   net: number; vat: number; total: number; invoiceId: number | null; invoiceNo: string | null; invoiceStatus: string | null; createdBy: string; branchId: number; contractId: number | null; siteId: number | null; siteName: string | null;
+  /** Satış bir sektör modülünün kaydından geldiyse (servis kaydı gibi) kaynağı; o zaman satış ekranından yönetilmez. */
+  sourceKind: string | null; sourceId: number | null; sourceNo: string | null;
 }
 /** Faturasız tamamlanan satışta KDV olmaz: tutarı KDV'siz toplamdır. */
 const amount = (s: Sale) => (s.status === 'DONE' ? s.net : s.total);
@@ -35,9 +37,9 @@ export function Sales() {
     <Page title="Satışlar" action={<><Link className="btn small" to="/satislar/teklif">Yeni teklif</Link><Link className="btn primary small" to="/satislar/yeni">Yeni satış</Link></>}>
       <FilterBox q={q} onQ={setQ} placeholder="Müşteri, satış ya da fatura no ara" groups={[{ label: 'Durum', value: f, onChange: setF, base: 'hepsi',
         options: [['acik', 'İptal hariç'], ['teklif', 'Teklif', count('teklif')], ['satis', 'Fatura bekliyor', count('satis')], ['faturali', 'Faturalandı', count('faturali')], ['tamam', 'Tamamlandı', count('tamam')], ['iptal', 'İptal', count('iptal')], ['hepsi', 'Tümü']] }]} />
-      <div className="stats"><Stat label="Açık teklif" value={money(sum('teklif'))} hint={`${count('teklif')} teklif`} /><Stat label="Fatura bekleyen" value={money(sum('satis'))} hint={`${count('satis')} satış`} alert={count('satis') > 0} /><Stat label="Faturalanan" value={money(sum('faturali'))} hint={`${count('faturali')} satış`} /></div>
+      <div className="stats"><Stat label="Açık teklif" value={money(sum('teklif'))} hint={`${count('teklif')} teklif`} /><Stat label="Fatura bekleyen" value={money(sum('satis'))} hint={`${count('satis')} satış`} alert={count('satis') > 0} /><Stat label="Faturalı" value={money(sum('faturali'))} hint={`${count('faturali')} satış, KDV dahil`} /><Stat label="Faturasız" value={money(sum('tamam'))} hint={`${count('tamam')} satış, KDV yok`} /></div>
       <Loaded q={page.q}>{() => <Table rows={page.rows} rowKey={(s) => s.id} to={(s) => `/satislar/${s.id}`} csv="satislar" empty="Bu seçimle kayıt yok." paged={{ ...page, sort: sorting.sort, onSort: sorting.setSort }}
-        columns={[{ head: 'No', cell: (s) => s.no, text: (s) => s.no, sortKey: 'no' }, { head: 'Müşteri', cell: (s) => s.customerTitle, text: (s) => s.customerTitle, sortKey: 'customer' },
+        columns={[{ head: 'No', cell: (s) => <>{s.no}{s.sourceNo && <small>{s.sourceNo}</small>}</>, text: (s) => (s.sourceNo ? `${s.no} (${s.sourceNo})` : s.no), sortKey: 'no' }, { head: 'Müşteri', cell: (s) => s.customerTitle, text: (s) => s.customerTitle, sortKey: 'customer' },
           { head: 'Tarih', cell: (s) => day(s.orderDate), text: (s) => s.orderDate, sortKey: 'date' }, { head: 'Durum', cell: (s) => <Stage s={s} />, text: (s) => stage(s)[1], sortKey: 'status' },
           { head: 'Fatura', cell: (s) => (invoiced(s) ? s.invoiceNo ?? 'Taslak' : ''), text: (s) => s.invoiceNo ?? '' }, { head: 'Toplam', num: true, cell: (s) => money(amount(s)), text: amount, sortKey: 'total' }]}
         phone={(s) => ({ title: s.customerTitle, sub: `${s.no}, ${day(s.orderDate)}`, right: <>{money(amount(s))}<Stage s={s} /></> })} />}</Loaded>
@@ -135,14 +137,15 @@ export function SalePage() {
     customer: { title: s.customerTitle, taxNo: customer.data?.taxNo, taxOffice: customer.data?.taxOffice, address: customer.data?.address } };
   const confirm = (moveStock: boolean) => send.mutate({ path: `/sales/${s.id}/confirm`, body: { moveStock } });
   return (
-    <Page title={s.no} sub={s.customerTitle} back="/satislar" action={<>
+    <Page title={s.no} sub={s.sourceNo ? `${s.customerTitle}, ${s.sourceNo} kaydından` : s.customerTitle} back="/satislar" action={<>
       <Stage s={s} /><PrintButton doc={doc} />
       {s.status === 'QUOTE' && <ConfirmButton className="btn small primary" label="Onayla" confirm="Satışa çevir" question="Teklif satışa dönsün ve ürünler stoktan düşsün mü?" onConfirm={() => confirm(true)} disabled={send.isPending} />}
-      {s.status === 'CONFIRMED' && !invoiced(s) && <button className="btn small primary" disabled={bill.isPending} onClick={() => bill.mutate({ path: `/sales/${s.id}/invoice` }, { onSuccess: (r) => navigate(`/faturalar/${r.invoiceId}`) })}>Fatura oluştur</button>}
-      {s.status === 'CONFIRMED' && !invoiced(s) && <ConfirmButton className="btn small" label="Faturasız tamamla" confirm="Tamamla" question={`Bu satışa fatura kesilmeyecek ve fatura bekleyenler listesinden çıkacak. Müşteriye ${money(s.net)} borç yazılır (faturasız işte KDV eklenmez).`} onConfirm={() => send.mutate({ path: `/sales/${s.id}/done` })} disabled={send.isPending} />}
-      {s.status === 'DONE' && <button className="btn small" disabled={send.isPending} onClick={() => send.mutate({ path: `/sales/${s.id}/reopen` })}>Yeniden aç</button>}
+      {s.sourceKind === 'SERVICE' && servis && <Link className="btn small" to={`/servis/${s.sourceId}`}>Servis kaydını aç</Link>}
+      {!s.sourceKind && s.status === 'CONFIRMED' && !invoiced(s) && <button className="btn small primary" disabled={bill.isPending} onClick={() => bill.mutate({ path: `/sales/${s.id}/invoice` }, { onSuccess: (r) => navigate(`/faturalar/${r.invoiceId}`) })}>Fatura oluştur</button>}
+      {!s.sourceKind && s.status === 'CONFIRMED' && !invoiced(s) && <ConfirmButton className="btn small" label="Faturasız tamamla" confirm="Tamamla" question={`Bu satışa fatura kesilmeyecek ve fatura bekleyenler listesinden çıkacak. Müşteriye ${money(s.net)} borç yazılır (faturasız işte KDV eklenmez).`} onConfirm={() => send.mutate({ path: `/sales/${s.id}/done` })} disabled={send.isPending} />}
+      {!s.sourceKind && s.status === 'DONE' && <button className="btn small" disabled={send.isPending} onClick={() => send.mutate({ path: `/sales/${s.id}/reopen` })}>Yeniden aç</button>}
       {invoiced(s) && <Link className="btn small" to={`/faturalar/${s.invoiceId}`}>Faturayı aç</Link>}
-      {s.status !== 'QUOTE' && s.status !== 'CANCELLED' && <Link className="btn small" to={`/musteriler/${s.customerId}?s=tahsilat&${invoiced(s) ? `belge=INVOICE:${s.invoiceId}` : `belge=SALE:${s.id}&tutar=${s.status === 'DONE' ? d.openAmount : s.total}`}`}>Tahsilat gir</Link>}
+      {s.status !== 'QUOTE' && s.status !== 'CANCELLED' && <Link className="btn small" to={`/musteriler/${s.customerId}?s=tahsilat&${invoiced(s) ? `belge=INVOICE:${s.invoiceId}` : `belge=${s.sourceKind === 'SERVICE' ? `TICKET:${s.sourceId}` : `SALE:${s.id}`}&tutar=${s.status === 'DONE' ? d.openAmount : s.total}`}`}>Tahsilat gir</Link>}
     </>}>
       <div className="stats"><Stat label="Toplam" value={money(amount(s))} hint={noVat ? 'Faturasız, KDV yok' : `KDV ${money(s.vat)}`} /><Stat label="Tarih" value={day(s.orderDate)} hint={s.validUntil ? `${day(s.validUntil)} tarihine kadar geçerli` : undefined} />
         <Stat label="Stok" value={s.movedStock ? 'Düşüldü' : 'Düşülmedi'} hint={s.status === 'QUOTE' ? 'Onaylanınca düşer' : undefined} /><Stat label="Fatura" value={invoiced(s) ? s.invoiceNo ?? 'Taslak' : 'Yok'} hint={invoiced(s) ? undefined : s.status === 'CONFIRMED' ? 'Henüz oluşturulmadı' : s.status === 'DONE' ? `Kesilmeyecek, kalan borç ${money(d.openAmount)}` : undefined} /></div>
@@ -159,7 +162,7 @@ export function SalePage() {
           {s.note && <Card title="Belgedeki not"><p className="pre">{s.note}</p></Card>}
           {s.status !== 'CANCELLED' && <div className="actions">
             {s.status === 'QUOTE' && <button className="btn quiet" disabled={send.isPending} onClick={() => confirm(false)}>Stoktan düşmeden onayla</button>}
-            <ConfirmButton className="btn danger" label={s.status === 'QUOTE' ? 'Teklifi iptal et' : 'Satışı iptal et'} confirm="İptal et" question={s.movedStock ? 'Satış iptal edilsin mi? Stoktan düşen ürünler geri eklenir.' : 'Kayıt iptal edilsin mi?'} onConfirm={() => send.mutate({ path: `/sales/${s.id}/cancel` })} disabled={send.isPending} />
+            {s.sourceKind ? <p className="muted">Bu satış {s.sourceNo} kaydından geldi; fatura, faturasız kapatma ve iptal o kayıttan yapılır.</p> : <ConfirmButton className="btn danger" label={s.status === 'QUOTE' ? 'Teklifi iptal et' : 'Satışı iptal et'} confirm="İptal et" question={s.movedStock ? 'Satış iptal edilsin mi? Stoktan düşen ürünler geri eklenir.' : 'Kayıt iptal edilsin mi?'} onConfirm={() => send.mutate({ path: `/sales/${s.id}/cancel` })} disabled={send.isPending} />}
           </div>}
         </div>
         <RecordSide entity="SALE" id={s.id} />

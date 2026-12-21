@@ -137,6 +137,9 @@ public class FinanceController {
             from = next;
         }
         java.util.function.Function<List<Due>, BigDecimal> late = l -> l.stream().filter(d -> d.on().isBefore(today)).map(Due::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
-        return new Flow(now, late.apply(in).add(late.apply(cheques)), late.apply(out), list);
+        // Gecikmiş alacak müşterilerdeki "vadesi geçen" ile aynı hesaptır: yalnızca vadesi geçmiş faturalar değil, faturasız satış ve servis ile
+        // devreden borç da dahildir (bakiye eksi vadesi gelmemiş belgeler). Vadesi geçmiş çek ve senet ayrıca eklenir.
+        BigDecimal overdue = balances.all().values().stream().map(com.derli.customer.Balances.Balance::overdue).reduce(BigDecimal.ZERO, BigDecimal::add);
+        return new Flow(now, overdue.add(late.apply(cheques)), late.apply(out), list);
     }
 }

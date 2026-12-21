@@ -43,7 +43,7 @@ public class SaleLists {
         else if (!f.equals("hepsi")) full.and(STAGE + " = :stage", "stage", f);
         List<SaleService.Sale> rows = full.bind(jdbc.sql("""
                 select o.id, o.no, o.customer_id, c.title as customer_title, o.status, o.order_date, o.valid_until, o.note, o.moved_stock, o.net, o.vat, o.total,
-                       o.invoice_id, i.no as invoice_no, i.status as invoice_status, o.created_by, o.branch_id, o.contract_id, o.site_id, cs.name as site_name
+                       o.invoice_id, i.no as invoice_no, i.status as invoice_status, o.created_by, o.branch_id, o.contract_id, o.site_id, cs.name as site_name, o.source_kind, o.source_id, o.source_no
                 """ + FROM + full.sql() + " order by " + Paging.order(SORT, p.get("sort"), "true".equals(p.get("desc")), "o.order_date desc, o.id desc") + " limit :limit offset :offset"))
                 .param("limit", Paging.size(size)).param("offset", Paging.offset(page, size)).query(SaleService.Sale.class).list();
         long total = full.bind(jdbc.sql("select count(*)" + FROM + full.sql())).query(Long.class).single();

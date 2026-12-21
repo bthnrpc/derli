@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { FilterBox } from '../filter';
 import { Link, useSearchParams } from 'react-router-dom';
-import { useDefs, useGet, useSend } from '../api';
+import { type Age, useDefs, useGet, useSend } from '../api';
 import { Chart, seriesColor } from '../charts';
 import { day, fold, money, today } from '../format';
 import { Card, ConfirmButton, FormPage, Loaded, Page, Row, Stat, Table, useSub, Tabs } from '../ui';
@@ -49,6 +49,18 @@ export function Finance() {
   );
 }
 
+/** Alacakların yaşı: borçlu müşteriler son hareketlerine göre dört dilimde; satıra tıklayınca o müşteriler listelenir. */
+function Aging() {
+  const rows = useGet<Age[]>('/customers/aging').data ?? [];
+  const total = rows.reduce((s, a) => s + a.amount, 0);
+  return (
+    <Card title="Alacakların yaşı" sub="Borçlu müşteriler, hesaplarındaki son harekete göre. Dilimlerin sınırları Ayarlar, Müşteriler bölümünden değişir; müşteri listesinde istediğiniz tarih aralığıyla da süzersiniz.">
+      {rows.map((a) => <Row key={a.key} to={`/musteriler?yas=${encodeURIComponent(a.key)}`} title={a.label} sub={`${a.count} müşteri`} right={money(a.amount)} />)}
+      <Row to="/musteriler?f=borclu" title="Toplam alacak" sub={`${rows.reduce((s, a) => s + a.count, 0)} müşteri`} right={<b>{money(total)}</b>} />
+    </Card>
+  );
+}
+
 function CashFlow() {
   const q = useGet<Flow>('/finance/cashflow');
   return <Loaded q={q}>{(f) => {
@@ -56,6 +68,7 @@ function CashFlow() {
     return <>
       {low.balance < 0 && <div className="notice">{day(low.from)} haftasında hesaplarda {money(-low.balance)} açık görünüyor.</div>}
       <div className="stats"><Stat label="Şu an" value={money(f.now)} /><Stat label="Gecikmiş alacak" value={money(f.overdueIn)} alert={f.overdueIn > 0} to="/musteriler?f=gecikmis" hint="Akışa katılmadı" /><Stat label="Gecikmiş borç" value={money(f.overdueOut)} alert={f.overdueOut > 0} to="/alislar" hint="Akışa katılmadı" /><Stat label="3 ay sonra" value={money(f.weeks.at(-1)!.balance)} alert={f.weeks.at(-1)!.balance < 0} /></div>
+      <Aging />
       <div className="grid two">
         <Card title="Haftalık beklenen giriş ve çıkış"><Chart kind="group" height={260} format={money} series={[{ key: 'i', name: 'Girecek', color: seriesColor(2) }, { key: 'o', name: 'Çıkacak', color: seriesColor(1) }]} data={f.weeks.map((w) => ({ label: day(w.from).replace(/ \d{4}$/, ''), title: `${day(w.from)} haftası`, values: { i: w.invoices + w.cheques, o: w.purchases } }))} /></Card>
         <Card title="Hesaplarda kalacak para">{f.weeks.some((w) => w.balance < 0) ? <p className="muted">Eksiye düşen hafta var, aşağıdaki tabloya bakın.</p> : <Chart kind="area" height={260} format={money} series={[{ key: 'b', name: 'Bakiye', color: seriesColor(0) }]} data={f.weeks.map((w) => ({ label: day(w.from).replace(/ \d{4}$/, ''), title: `${day(w.from)} haftası sonu`, values: { b: w.balance } }))} />}</Card>

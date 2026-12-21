@@ -900,3 +900,18 @@ button.bar-search { cursor: pointer; font: inherit; }
 .receipt footer { text-align: center; font-size: 0.78rem; color: #55646e; border-top: 1px solid #d5dde2; margin-top: 14px; padding-block: 12px; }
 @media (max-width: 600px) { .r-grid { grid-template-columns: 1fr; } .r-grid > div + div { border-left: 0; border-top: 1px solid #d5dde2; } .receipt > *, .r-grid > div { padding-inline: 16px; } .r-doc dl div { justify-content: flex-start; } }
 @media print { .receipt { border: 0; border-top: 5px solid var(--accent); box-shadow: none; } }
+
+/* Bütçe kullanım çubuğu: koyu kısım harcanan, açık kısım onaylanmış ama henüz alınmamış */
+.usage { display: flex; width: 100%; min-width: 90px; max-width: 180px; height: 8px; background: var(--line); border-radius: 2px; overflow: hidden; }
+.usage i { display: block; height: 100%; background: var(--accent); } .usage i.soft { opacity: 0.4; }
+
+/* Filtre panelinin içindeki tarih ve tutar alanları */
+.fgroup-extra { display: grid; gap: 8px; padding: 8px 8px 4px; }
+.frange { display: grid; gap: 6px; } .frange > b { font-size: 0.82rem; font-weight: 620; color: var(--title); }
+.fgroup-extra label { display: grid; gap: 3px; } .fgroup-extra label > span { font-size: 0.8rem; color: var(--muted); }
+.fgroup-extra input { width: 100%; min-width: 0; }
+/* Şeridin sağındaki toplamlar */
+.page-totals { display: flex; align-items: center; gap: 18px; margin: 0; }
+.page-totals > div { display: grid; text-align: right; line-height: 1.15; }
+.page-totals dt { font-size: 0.8rem; color: var(--muted); } .page-totals dd { margin: 0; font: 650 1.12rem var(--head); color: var(--title); } .page-totals dd.neg { color: var(--bad, #b42318); }
+@media (max-width: 720px) { .page-totals { gap: 12px; } .page-totals dd { font-size: 0.92rem; } }

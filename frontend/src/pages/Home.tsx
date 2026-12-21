@@ -108,7 +108,7 @@ function Shortcuts({ me }: { me: Me }) {
 function Apps({ me }: { me: Me }) {
   const dash = useDash();
   const all = modulesFor(me);
-  const groups = ([['Temel modüller', all.filter((m) => !m.sector && !m.integration)], ['Sektör modülleri', all.filter((m) => m.sector)], ['Entegrasyonlar', all.filter((m) => m.integration)]] as [string, typeof all][]).filter(([, l]) => l.length);
+  const groups = ([['Uygulamalar', all.filter((m) => !m.integration)], ['Entegrasyonlar', all.filter((m) => m.integration)]] as [string, typeof all][]).filter(([, l]) => l.length);
   return <Card title="Uygulamalar"><div className="launcher">{groups.map(([title, list]) => <section key={title} className="module-group">{groups.length > 1 && <h2>{title}</h2>}<div className="modules">
         {list.map((m) => {
           const s = dash && m.status(dash);

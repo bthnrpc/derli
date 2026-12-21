@@ -49,7 +49,7 @@ export const T: Record<string, string> = {
   FREE: 'Ücretsiz', PAYMENT: 'Tahsilat',
   PURCHASE: 'Alış', RETURN: 'İade', COUNT: 'Sayım', TRANSFER: 'Şube transferi', RENTAL: 'Kiraya verildi',
   INVOICE: 'Fatura', INVOICE_CANCEL: 'Fatura iptali', SALE_CANCEL: 'Faturasız satış geri alındı',
-  SERVICE_CANCEL: 'Faturasız servis geri alındı', PAYMENT_CANCEL: 'Tahsilat iptali', REFUND: 'Para iadesi',
+  SERVICE_CANCEL: 'Faturasız servis geri alındı', PAYMENT_CANCEL: 'Tahsilat iptali', REFUND: 'Para iadesi', CARRY: 'Devir',
   CHEQUE: 'Çek', NOTE: 'Senet', CHEQUE_RETURN: 'Çek/senet iadesi',
   ADMIN: 'Yönetici', OFFICE: 'Ofis', TECHNICIAN: 'Teknisyen', MEMBER: 'Çalışan',
 };

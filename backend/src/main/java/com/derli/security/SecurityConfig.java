@@ -52,6 +52,9 @@ public class SecurityConfig implements WebMvcConfigurer {
                         .requestMatchers("/api/projects/**", "/api/tasks/**").authenticated()
                         // Puantajda herkes yalnızca kendini görür, StaffController denetler
                         .requestMatchers("/api/staff/**").authenticated()
+                        // Talebi her çalışan açar; kimin neyi göreceğini RequestController denetler. Onay zincirini yalnız yönetici değiştirir
+                        .requestMatchers(HttpMethod.PUT, "/api/requests/rules/**").hasRole("ADMIN")
+                        .requestMatchers("/api/requests/**", "/api/requests").authenticated()
                         .requestMatchers("/api/tickets/**").hasAnyRole("ADMIN", "OFFICE", "TECHNICIAN")
                         // Bilgi defterini herkes okur ve yazar; kayıt geçmişini kaydı görebilen görür (RecordAccess denetler)
                         .requestMatchers("/api/kb/**", "/api/kb", "/api/activity/**").authenticated()
@@ -61,7 +64,10 @@ public class SecurityConfig implements WebMvcConfigurer {
                         .requestMatchers(HttpMethod.POST, "/api/settings/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/settings/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/api/settings/**").hasRole("ADMIN")
-                        .requestMatchers("/api/definitions/**").hasRole("ADMIN")
+                        .requestMatchers("/api/definitions/**", "/api/sales/history/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/api/modules/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/modules/**").hasRole("ADMIN")
+                        .requestMatchers("/api/modules/firms/**").hasRole("ADMIN")
                         .requestMatchers("/api/**").hasAnyRole("ADMIN", "OFFICE")
                         .anyRequest().permitAll())
                 .exceptionHandling(e -> e.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))

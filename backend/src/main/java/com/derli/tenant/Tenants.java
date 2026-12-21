@@ -123,6 +123,47 @@ public class Tenants {
         return ds;
     }
 
+    public record Firm(String slug, String name, boolean active, String pack, List<String> paidModules) {}
+
+    private static List<String> split(String s) {
+        return s == null || s.isBlank() ? List.of() : List.of(s.split(","));
+    }
+
+    /** İstekteki firmanın anlaşmasındaki ücretli modüller (ana veritabanındaki firma satırından). */
+    public Set<String> paidModules() {
+        String slug = current();
+        if (slug == null) return Set.of();
+        try (Connection c = base.getConnection(); PreparedStatement q = c.prepareStatement("select paid_modules from tenant where slug = ?")) {
+            q.setString(1, slug);
+            try (ResultSet rs = q.executeQuery()) {
+                return rs.next() ? Set.copyOf(split(rs.getString(1))) : Set.of();
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Firma listesi okunamadı", e);
+        }
+    }
+
+    public List<Firm> firms() {
+        List<Firm> out = new ArrayList<>();
+        try (Connection c = base.getConnection(); Statement q = c.createStatement(); ResultSet rs = q.executeQuery("select slug, name, active, pack, paid_modules from tenant order by name")) {
+            while (rs.next()) out.add(new Firm(rs.getString(1), rs.getString(2), rs.getBoolean(3), rs.getString(4), split(rs.getString(5))));
+        } catch (SQLException e) {
+            throw new IllegalStateException("Firma listesi okunamadı", e);
+        }
+        return out;
+    }
+
+    /** Firmanın anlaşmasındaki ücretli modülleri belirler. Anlaşmadan çıkan modül firmada kendiliğinden kapanır, verisi durur. */
+    public void license(String slug, java.util.Collection<String> modules) {
+        try (Connection c = base.getConnection(); PreparedStatement q = c.prepareStatement("update tenant set paid_modules = ? where slug = ?")) {
+            q.setString(1, String.join(",", modules));
+            q.setString(2, slug);
+            if (q.executeUpdate() == 0) throw ApiException.notFound("Firma");
+        } catch (SQLException e) {
+            throw new IllegalStateException("Firma güncellenemedi", e);
+        }
+    }
+
     /** Firmanın veritabanı adı; yoksa ya da kapatılmışsa null. */
     String dbName(String slug) {
         String known = dbNames.get(slug);
@@ -165,6 +206,18 @@ public class Tenants {
      * Yarıda kalırsa açılan veritabanı silinir. Veritabanı kullanıcısının CREATEDB yetkisi olmalıdır.
      */
     public void create(String slug, String name, String adminUser, String adminName, String passwordHash) {
+        create(slug, name, adminUser, adminName, passwordHash, null, Map.of(), List.of());
+    }
+
+    /** Hazır tanımı ekler; aynı türde aynı adlı tanım varsa dokunmaz. Sıra: tür, ad, davranış, tür, tür, ad. */
+    public static final String SEED = """
+            insert into definition (kind, name, behavior, sort, active)
+            select ?, ?, ?, coalesce((select max(sort) from definition where kind = ?), 0) + 1, true
+            where not exists (select 1 from definition where kind = ? and lower(name) = lower(?))
+            """;
+
+    /** pack: kayıtta seçilen sektör paketi. moduleChoice: firmanın veritabanına yazılacak modül seçimi (boşsa izinli her modül açıktır). seeds: paketin hazır tanımları. */
+    public void create(String slug, String name, String adminUser, String adminName, String passwordHash, String pack, Map<String, Boolean> moduleChoice, List<String[]> seeds) {
         if (!enabled) throw ApiException.notFound("Sayfa");
         if (!slug.matches("[a-z][a-z0-9-]{2,39}") || RESERVED.contains(slug)) throw ApiException.rule("Adres 3-40 harf olmalı; küçük harf, rakam ve tire kullanın, harfle başlayın");
         if (dbName(slug) != null) throw ApiException.rule("Bu adres alınmış, başka bir ad seçin");
@@ -200,11 +253,26 @@ public class Tenants {
                     s.setString(1, name);
                     s.executeUpdate();
                 }
+                try (PreparedStatement s = c.prepareStatement("insert into module_choice (key, open) values (?, ?)")) {
+                    for (var e : moduleChoice.entrySet()) {
+                        s.setString(1, e.getKey());
+                        s.setBoolean(2, e.getValue());
+                        s.executeUpdate();
+                    }
+                }
+                try (PreparedStatement s = c.prepareStatement(SEED)) {
+                    for (String[] d : seeds) {
+                        int n = 0;
+                        for (String v : new String[] {d[0], d[1], d[2], d[0], d[0], d[1]}) s.setString(++n, v);
+                        s.executeUpdate();
+                    }
+                }
             }
-            try (Connection c = base.getConnection(); PreparedStatement t = c.prepareStatement("insert into tenant (slug, name, db_name) values (?, ?, ?)")) {
+            try (Connection c = base.getConnection(); PreparedStatement t = c.prepareStatement("insert into tenant (slug, name, db_name, pack) values (?, ?, ?, ?)")) {
                 t.setString(1, slug);
                 t.setString(2, name);
                 t.setString(3, db);
+                t.setString(4, pack);
                 t.executeUpdate();
             }
             pools.put(slug, ds);

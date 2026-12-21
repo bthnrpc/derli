@@ -212,6 +212,66 @@ class CustomerNeedsTests {
     }
 
     @Test
+    void servisinParasiSatistanYurur() throws Exception {
+        long customer = num(ok(post("/api/customers"), customerJson("Satıştan Servis " + n, "")), "$.id");
+        long ticket = ticket(customer, num(ok(post("/api/devices"), deviceJson(customer, "S", "")), "$.id"));
+        String ticketNo = JsonPath.read(ok(get("/api/tickets/" + ticket), null), "$.ticket.no");
+        ok(put("/api/tickets/" + ticket + "/billing"), "{\"laborCovered\":false,\"partsCovered\":false,\"laborRate\":750,\"laborFee\":1000}");
+        complete(ticket);
+        assertThat(sourced(customer)).as("faturalanmadan satış doğmaz").isEmpty();
+
+        // Fatura oluştur: servis kalemlerini satışa bırakır, faturayı satış üretir. Satış servis kaydını kaynak olarak taşır
+        long invoice = num(ok(post("/api/tickets/" + ticket + "/invoice"), null), "$.invoiceId");
+        long sale = sourced(customer).get(0);
+        String detail = ok(get("/api/sales/" + sale), null);
+        assertThat(JsonPath.<String>read(detail, "$.sale.sourceKind")).isEqualTo("SERVICE");
+        assertThat(JsonPath.<String>read(detail, "$.sale.sourceNo")).isEqualTo(ticketNo);
+        assertThat(JsonPath.<String>read(detail, "$.sale.status")).isEqualTo("CONFIRMED");
+        assertThat(num(detail, "$.sale.invoiceId")).isEqualTo(invoice);
+        assertThat(JsonPath.<Number>read(detail, "$.sale.net").doubleValue()).isEqualTo(1000);
+        assertThat(JsonPath.<Boolean>read(detail, "$.sale.movedStock")).as("stok serviste düştü, satış dokunmaz").isFalse();
+        String inv = ok(get("/api/invoices/" + invoice), null);
+        assertThat(inv).as("fatura yine servis kaynaklıdır ve servis numarasını taşır").contains("SERVICE", ticketNo);
+        // Kaynaklı satış satış ekranından yönetilmez
+        for (String action : new String[] {"cancel", "done", "invoice"}) assertThat(send(post("/api/sales/" + sale + "/" + action), null).getStatus()).as(action).isEqualTo(422);
+        ok(post("/api/invoices/" + invoice + "/issue"), null);
+        assertThat(balance(customer)).as("1000 + %20 KDV, tek kez").isEqualTo(1200);
+
+        // Fatura iptal edilince satış da iptal olur (fatura bekleyenlerde iki kez görünmez); yeniden faturalanınca aynı satış canlanır
+        pay(customer, 300, ",\"linkKind\":\"INVOICE\",\"linkId\":" + invoice);
+        ok(post("/api/invoices/" + invoice + "/cancel"), null);
+        assertThat(JsonPath.<String>read(ok(get("/api/sales/" + sale), null), "$.sale.status")).isEqualTo("CANCELLED");
+        assertThat(balance(customer)).isEqualTo(-300);
+        long again = num(ok(post("/api/tickets/" + ticket + "/invoice"), null), "$.invoiceId");
+        assertThat(sourced(customer)).as("tek kaynak, tek satış").containsExactly(sale);
+        assertThat(num(ok(get("/api/sales/" + sale), null), "$.sale.invoiceId")).isEqualTo(again);
+        ok(post("/api/invoices/" + again + "/issue"), null);
+        assertThat(JsonPath.<Number>read(ok(get("/api/invoices/" + again), null), "$.openAmount").doubleValue()).as("iptal edilen faturaya girilen tahsilat yeni faturaya sayılır").isEqualTo(900);
+        ok(post("/api/invoices/" + again + "/cancel"), null);
+
+        // Faturasız kapatınca da Satışlar listesinde görünür; borç bir kez yazılır (KDV'siz) ve kalan borç satışta da doğru görünür
+        ok(post("/api/tickets/" + ticket + "/close-unbilled"), null);
+        assertThat(balance(customer)).as("1000 borç - 300 tahsilat").isEqualTo(700);
+        String done = ok(get("/api/sales/" + sale), null);
+        assertThat(JsonPath.<String>read(done, "$.sale.status")).isEqualTo("DONE");
+        assertThat(JsonPath.<Number>read(done, "$.openAmount").doubleValue()).isEqualTo(700);
+        assertThat(JsonPath.<List<String>>read(ok(get("/api/customers/" + customer + "/statement?open=true"), null), "$.open[*].kind")).as("açık belge tek satırdır").containsExactly("Servis");
+        // Borcu satış yazar ve hareket satışa bağlıdır; müşteri yine "Faturasız servis, SRV-..." görür
+        var debt = jdbc.sql("select type, reference, note, link_kind, link_id from ledger_entry where customer_id = :c and debit = 1000 order by id desc limit 1").param("c", customer)
+                .query((rs, i) -> List.of(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), String.valueOf(rs.getLong(5)))).single();
+        assertThat(debt).containsExactly("SERVICE", ticketNo, "Faturasız servis", "SALE", String.valueOf(sale));
+        assertThat(JsonPath.<List<String>>read(ok(get("/api/customers/" + customer + "/statement"), null), "$.rows[*].label")).contains("Faturasız servis");
+        ok(post("/api/tickets/" + ticket + "/reopen-billing"), null);
+        assertThat(JsonPath.<String>read(ok(get("/api/sales/" + sale), null), "$.sale.status")).isEqualTo("CANCELLED");
+        assertThat(balance(customer)).isEqualTo(-300);
+    }
+
+    /** Müşterinin, bir kaynaktan (servis kaydı gibi) doğmuş satışları. */
+    private List<Long> sourced(long customer) {
+        return jdbc.sql("select id from sale_order where customer_id = :c and source_kind is not null order by id").param("c", customer).query(Long.class).list();
+    }
+
+    @Test
     void faturasizKapatilanKayitIptalEdilinceBorcGeriAlinir() throws Exception {
         long customer = num(ok(post("/api/customers"), customerJson("İptal Servis " + n, "")), "$.id");
         long ticket = ticket(customer, num(ok(post("/api/devices"), deviceJson(customer, "I", "")), "$.id"));
@@ -325,6 +385,116 @@ class CustomerNeedsTests {
         String rates = JsonPath.read(settings, "$.vatRates");
         assertThat(JsonPath.<String>read(ok(put("/api/settings"), settings.replace("\"vatRates\":\"" + rates + "\"", "\"vatRates\":\"20, 10,1,0, 10\"")), "$.vatRates")).isEqualTo("0,1,10,20");
         assertThat(send(put("/api/settings"), settings.replace("\"vatRates\":\"" + rates + "\"", "\"vatRates\":\"yirmi\"")).getStatus()).isEqualTo(400);
+    }
+
+    @Test
+    void devirHareketleriKasayiEtkilemez() throws Exception {
+        long customer = num(ok(post("/api/customers"), customerJson("Devirli " + n, "")), "$.id");
+        double bank = bankTotal();
+        // Eski defterden gelen borç ve tahsilatlar kendi tarihleriyle girilir
+        ok(post("/api/customers/" + customer + "/carry"), "[{\"date\":\"2023-03-09\",\"debit\":330,\"note\":\"Toner\"},{\"date\":\"2023-03-20\",\"credit\":130,\"method\":\"EFT\"},{\"date\":\"2024-05-09\",\"debit\":1176}]");
+        assertThat(balance(customer)).isEqualTo(1376);
+        assertThat(bankTotal()).as("devir kasaya ve bankaya yazılmaz").isEqualTo(bank);
+        String ledger = ok(get("/api/customers/" + customer + "/ledger"), null);
+        assertThat(JsonPath.<List<String>>read(ledger, "$[*].type")).containsOnly("CARRY");
+        assertThat(JsonPath.<List<String>>read(ledger, "$[*].date")).containsExactly("2024-05-09", "2023-03-20", "2023-03-09");
+        // Devreden borç vadesi geçmiş borçtur; ekstrede "Devir" olarak görünür, sonraki tahsilat onu kapatır
+        assertThat(JsonPath.<Number>read(ok(get("/api/customers/" + customer), null), "$.overdue").doubleValue()).isEqualTo(1376);
+        assertThat(JsonPath.<List<String>>read(ok(get("/api/customers/" + customer + "/statement"), null), "$.rows[*].label")).contains("Devir", "Devir, EFT");
+        pay(customer, 1376, "");
+        assertThat(balance(customer)).isZero();
+        assertThat(send(post("/api/customers/" + customer + "/carry"), "[{\"date\":\"2023-03-09\"}]").getStatus()).as("tutarsız devir olmaz").isEqualTo(422);
+    }
+
+    @Test
+    void devirHareketiDuzeltilirVeSilinir() throws Exception {
+        long customer = num(ok(post("/api/customers"), customerJson("Devir düzeltilen " + n, "")), "$.id");
+        double bank = bankTotal();
+        ok(post("/api/customers/" + customer + "/carry"), "[{\"date\":\"2023-03-09\",\"debit\":330,\"note\":\"Toner\"},{\"date\":\"2023-03-20\",\"debit\":500,\"credit\":130}]");
+        String ledger = ok(get("/api/customers/" + customer + "/ledger"), null);
+        long first = num(ledger, "$[1].id"), second = num(ledger, "$[0].id");
+        // Yanlış girilen tutar ve tarih yerinde düzeltilir; ters kayıt atılmaz
+        ok(put("/api/customers/carry/" + first), "{\"date\":\"2023-03-10\",\"debit\":350,\"note\":\"Toner ve drum\"}");
+        assertThat(balance(customer)).isEqualTo(720);
+        ledger = ok(get("/api/customers/" + customer + "/ledger"), null);
+        assertThat(JsonPath.<List<Object>>read(ledger, "$[*]")).hasSize(2);
+        assertThat(JsonPath.<String>read(ledger, "$[1].date")).isEqualTo("2023-03-10");
+        assertThat(JsonPath.<String>read(ledger, "$[1].note")).isEqualTo("Toner ve drum");
+        assertThat(send(put("/api/customers/carry/" + first), "{\"date\":\"2023-03-10\"}").getStatus()).as("tutarsız devir olmaz").isEqualTo(422);
+        ok(delete("/api/customers/carry/" + second), null);
+        assertThat(balance(customer)).isEqualTo(350);
+        assertThat(bankTotal()).as("devir kasaya ve bankaya yazılmaz").isEqualTo(bank);
+        assertThat(ok(get("/api/activity/CUSTOMER/" + customer), null)).as("değişiklik geçmişte görünür").contains("Devir hareketi düzeltildi", "Devir hareketi silindi");
+        // Devir dışındaki hareket bu yoldan değiştirilemez
+        pay(customer, 100, "");
+        long payment = num(ok(get("/api/customers/" + customer + "/ledger"), null), "$[0].id");
+        assertThat(send(put("/api/customers/carry/" + payment), "{\"date\":\"2023-03-10\",\"debit\":1}").getStatus()).isEqualTo(404);
+        assertThat(send(delete("/api/customers/carry/" + payment), null).getStatus()).isEqualTo(404);
+        assertThat(balance(customer)).isEqualTo(250);
+    }
+
+    @Test
+    void devirBorcuSatisaVeFaturayaCevrilir() throws Exception {
+        long customer = num(ok(post("/api/customers"), customerJson("Geçmişli " + n, "")), "$.id");
+        double bank = bankTotal();
+        // Eski defter: 2023'te KDV'li bir fatura (545 + %18 = 643,10) aynı satırda tahsilatıyla, faturasız bir iş (400) ve kalemi bilinmeyen bir borç (250)
+        ok(post("/api/customers/" + customer + "/carry"), "[{\"date\":\"2023-04-01\",\"debit\":643.10,\"credit\":643.10,\"note\":\"şekerbank\"},{\"date\":\"2023-04-17\",\"debit\":400},{\"date\":\"2023-05-02\",\"debit\":250}]");
+        String ledger = ok(get("/api/customers/" + customer + "/ledger"), null);
+        long invoiced = num(ledger, "$[2].id"), unbilled = num(ledger, "$[1].id"), plain = num(ledger, "$[0].id");
+        String items = "[{\"entryId\":" + invoiced + ",\"vatRate\":18,\"lines\":[{\"description\":\"Mavi toner\",\"qty\":1,\"unitPrice\":272.5},{\"description\":\"Kırmızı toner\",\"qty\":1,\"unitPrice\":272.5}]},"
+                + "{\"entryId\":" + unbilled + ",\"lines\":[{\"description\":\"Kapak menteşe\",\"qty\":1,\"unitPrice\":130},{\"description\":\"Bakım\",\"qty\":1,\"unitPrice\":270}]}]";
+        // Tutmayan kalem hiçbir şeyi değiştirmez
+        assertThat(send(post("/api/sales/history/" + customer), items.replace("\"unitPrice\":270", "\"unitPrice\":275")).getStatus()).isEqualTo(422);
+        assertThat(JsonPath.<List<String>>read(ok(get("/api/customers/" + customer + "/ledger"), null), "$[*].type")).containsOnly("CARRY");
+        assertThat(JsonPath.<Integer>read(ok(post("/api/sales/history/" + customer), items), "$.converted")).isEqualTo(2);
+
+        // Bakiye değişmez, kasa etkilenmez; aynı satırlar belgenin hareketi olur, satırdaki tahsilat devir olarak kalır
+        assertThat(balance(customer)).isEqualTo(650);
+        assertThat(bankTotal()).isEqualTo(bank);
+        var rows = jdbc.sql("select id, type, entry_date, debit, credit, reference, link_kind from ledger_entry where customer_id = :c order by id").param("c", customer)
+                .query((rs, i) -> rs.getLong(1) + " " + rs.getString(2) + " " + rs.getString(3) + " " + rs.getBigDecimal(4) + " " + rs.getBigDecimal(5) + " " + rs.getString(6) + " " + rs.getString(7)).list();
+        assertThat(rows).hasSize(4);
+        assertThat(rows.get(0)).startsWith(invoiced + " INVOICE 2023-04-01 643.10 0.00 FTR-2023-");
+        assertThat(rows.get(1)).startsWith(unbilled + " SALE 2023-04-17 400.00 0.00 STS-2023-").endsWith("SALE");
+        assertThat(rows.get(2)).startsWith(plain + " CARRY 2023-05-02 250.00");
+        assertThat(rows.get(3)).contains("CARRY 2023-04-01 0.00 643.10");
+
+        // Fatura o tarihle kesilmiş görünür ve satışına bağlıdır; faturasız satış tamamlanmış ve KDV'sizdir
+        long invoiceId = jdbc.sql("select id from invoice where customer_id = :c").param("c", customer).query(Long.class).single();
+        String invoice = ok(get("/api/invoices/" + invoiceId), null);
+        assertThat(invoice).contains("ISSUED", "2023-04-01", "Mavi toner");
+        var sales = jdbc.sql("select status || ' ' || order_date || ' ' || net || ' ' || vat || ' ' || coalesce(invoice_id, 0) from sale_order where customer_id = :c order by order_date").param("c", customer).query(String.class).list();
+        assertThat(sales).containsExactly("CONFIRMED 2023-04-01 545.00 98.10 " + invoiceId, "DONE 2023-04-17 400.00 0.00 0");
+        // Açık borç belgelere dağılır: 650 ₺ borç, en eski fatura ödenmiş sayılır
+        String statement = ok(get("/api/customers/" + customer + "/statement?open=true"), null);
+        assertThat(JsonPath.<Number>read(statement, "$.closing").doubleValue()).isEqualTo(650);
+        assertThat(JsonPath.<List<String>>read(ok(get("/api/customers/" + customer + "/given"), null), "$[*].name")).contains("Mavi toner", "Kapak menteşe");
+        // Aynı satır ikinci kez çevrilemez
+        assertThat(send(post("/api/sales/history/" + customer), items).getStatus()).isEqualTo(422);
+    }
+
+    @Test
+    void borcunYasiAyarlardanVeTarihAraligiyla() throws Exception {
+        long customer = num(ok(post("/api/customers"), customerJson("Eski borçlu " + n, "")), "$.id");
+        ok(post("/api/customers/" + customer + "/carry"), "[{\"date\":\"2020-02-10\",\"debit\":700}]");
+        // Varsayılan sınırlar 3, 12, 36 ay: dört dilim; müşteri en eski dilimde
+        String aging = ok(get("/api/customers/aging"), null);
+        assertThat(JsonPath.<List<String>>read(aging, "$[*].label")).containsExactly("Son 3 ay içinde hareketi var", "3 ay - 1 yıl arası hareketsiz", "1 yıl - 3 yıl arası hareketsiz", "3 yıldan uzun süredir hareketsiz");
+        assertThat(JsonPath.<List<String>>read(ok(get("/api/customers/page?yas=y36%2B"), null), "$.rows[*].title")).contains("Eski borçlu " + n);
+        // Firma sınırları kendisi yazar: 6 ve 24 ay → üç dilim
+        String settings = ok(get("/api/settings"), null);
+        String current = JsonPath.read(settings, "$.agingMonths");
+        try {
+            ok(put("/api/settings"), settings.replace("\"agingMonths\":\"" + current + "\"", "\"agingMonths\":\"24, 6\""));
+            assertThat(JsonPath.<List<String>>read(ok(get("/api/customers/aging"), null), "$[*].key")).containsExactly("y6", "y24", "y24+");
+        } finally {
+            ok(put("/api/settings"), settings);
+        }
+        // Hazır dilimlere sığmayan soru: son hareketi şu tarihler arasında, en az şu kadar borçlu
+        String range = ok(get("/api/customers/page?f=borclu&sonFrom=2020-01-01&sonTo=2020-12-31&minBorc=500"), null);
+        assertThat(JsonPath.<List<String>>read(range, "$.rows[*].title")).contains("Eski borçlu " + n);
+        assertThat(JsonPath.<List<String>>read(range, "$.rows[?(@.title == 'Eski borçlu " + n + "')].lastMove")).containsExactly("2020-02-10");
+        assertThat(JsonPath.<List<String>>read(ok(get("/api/customers/page?f=borclu&sonFrom=2020-01-01&sonTo=2020-12-31&minBorc=800"), null), "$.rows[*].title")).doesNotContain("Eski borçlu " + n);
     }
 
     // ---- yardımcılar

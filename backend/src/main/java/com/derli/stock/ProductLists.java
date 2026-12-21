@@ -23,7 +23,7 @@ public class ProductLists {
     private static final String FROM = " from product p";
     /** Uyarı sınırı: ürünün kendi sınırı, yoksa genel ayar. */
     private static final String WARN = "coalesce(p.min_stock, :warn)";
-    private static final String LOW = "(" + WARN + " > 0 and p.stock_qty <= " + WARN + ")";
+    private static final String LOW = "(p.tracked and " + WARN + " > 0 and p.stock_qty <= " + WARN + ")";
     private static final Map<String, String> SORT = Map.of("name", "tr_norm(p.name)", "sku", "p.sku", "type", "p.type_id", "cost", "p.avg_cost", "price", "p.sale_price", "stock", "p.stock_qty");
 
     private final JdbcClient jdbc;
@@ -47,9 +47,9 @@ public class ProductLists {
         if (!BranchScope.all()) full.param("branches", BranchScope.ids());
         String order = (byType ? "(select d.name from definition d where d.id = p.type_id) nulls last, " : "") + Paging.order(SORT, p.get("sort"), "true".equals(p.get("desc")), "tr_norm(p.name), p.id");
         List<ProductController.ProductDto> rows = full.bind(jdbc.sql("select p.id, p.sku, p.name, p.type_id, p.unit, p.sale_price, p.vat_rate, p.stock_qty, p.avg_cost, p.min_stock, p.max_stock, p.active, " + WARN + ", " + LOW
-                + ", p.accounting_code, " + here + FROM + full.sql() + " order by " + order + " limit :limit offset :offset")).param("limit", Paging.size(size)).param("offset", Paging.offset(page, size))
+                + ", p.accounting_code, " + here + ", p.tracked" + FROM + full.sql() + " order by " + order + " limit :limit offset :offset")).param("limit", Paging.size(size)).param("offset", Paging.offset(page, size))
                 .query((rs, n) -> new ProductController.ProductDto(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getObject(4, Long.class), rs.getString(5), rs.getBigDecimal(6), rs.getInt(7), rs.getBigDecimal(8),
-                        rs.getBigDecimal(9), rs.getBigDecimal(10), rs.getBigDecimal(11), rs.getBoolean(12), rs.getBigDecimal(13), rs.getBoolean(14), rs.getString(15), rs.getBigDecimal(16))).list();
+                        rs.getBigDecimal(9), rs.getBigDecimal(10), rs.getBigDecimal(11), rs.getBoolean(12), rs.getBigDecimal(13), rs.getBoolean(14), rs.getString(15), rs.getBigDecimal(16), rs.getBoolean(17))).list();
         Paging.Where count = full.copy();
         long total = count.bind(jdbc.sql("select count(*)" + FROM + full.sql())).query(Long.class).single();
         Map<String, Object> facets = new LinkedHashMap<>();

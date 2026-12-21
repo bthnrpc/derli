@@ -81,6 +81,10 @@ class PagedListTests {
         assertThat(num(ok(get("/api/devices/page?q=" + mark + "&where=NONE"), null), "$.total")).as("belirtilmemiş").isEqualTo(1);
         assertThat(num(ok(get("/api/devices/page?customerId=" + a), null), "$.total")).isEqualTo(2);
         assertThat(JsonPath.<Integer>read(ok(get("/api/devices/page?q=" + mark + "&group=nereden"), null), "$.facets.groups.SOLD")).isEqualTo(1);
+        // Bilinen ad: resmî unvanı farklı olan müşteri günlük adıyla da aranır ve seçim kutularında o adla görünür
+        ok(post("/api/customers"), "{\"title\":\"Resmi Vakıf " + mark + "\",\"alias\":\"Çınaraltı" + n + "\",\"withholdingCode\":null,\"paymentDays\":30,\"active\":true}");
+        assertThat(JsonPath.<List<String>>read(ok(get("/api/customers/page?q=cinaralti" + n), null), "$.rows[*].title")).containsExactly("Resmi Vakıf " + mark);
+        assertThat(JsonPath.<List<String>>read(ok(get("/api/lookup/customers"), null), "$[*].label")).contains("Resmi Vakıf " + mark + " (Çınaraltı" + n + ")");
         // Müşteri sayfasının özeti: sekme sayıları listeler indirilmeden gelir
         String summary = ok(get("/api/customers/" + a + "/summary"), null);
         assertThat(JsonPath.<Integer>read(summary, "$.counts.devices")).isEqualTo(2);

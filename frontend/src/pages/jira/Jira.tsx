@@ -160,7 +160,7 @@ export function JiraSettings({ me }: { me: Me }) {
   const result = params.get('oauth');
   const save = (body: object) => send.mutate({ path: '/jira/settings', method: 'PUT', body }, { onSuccess: () => { setMap({}); client.invalidateQueries(); } });
   return (
-    <Page title="Jira bağlantısı" sub="Jira modülü Derlip'in kendi projelerinden ayrıdır; buradaki işler Jira'da durur. İsterseniz bir projeyi sonradan Derlip'e aktarırsınız." narrow>
+    <Page title="Jira bağlantısı" sub="Jira uygulaması Derlip'in kendi projelerinden ayrıdır; buradaki işler Jira'da durur. İsterseniz bir projeyi sonradan Derlip'e aktarırsınız." narrow>
       {result === 'tamam' && <p className="notice">Jira bağlandı.</p>}
       {result && result !== 'tamam' && <p className="form-error" role="alert">{result === 'site' ? 'Atlassian bu hesap için erişilebilir bir Jira sitesi döndürmedi.' : 'Jira onayı tamamlanamadı. Yeniden deneyin.'}</p>}
       <Card title="Bağlantı" sub={s.connected ? `${s.site} adresine ${s.mode === 'OAUTH' ? 'Atlassian onayıyla (OAuth 2.0)' : `API anahtarıyla (${s.email})`} bağlı` : 'Bağlı değil'}>

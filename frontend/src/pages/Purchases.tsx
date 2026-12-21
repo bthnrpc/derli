@@ -1,16 +1,18 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { FilterBox } from '../filter';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { type ProductOption, useDebounced, useDefs, useGet, usePage, useSend, useVatRates } from '../api';
+import { type Me, type ProductOption, useDebounced, useDefs, useGet, usePage, useSend, useVatRates } from '../api';
 import { Dropdown } from '../select';
 import { Chart, monthLabel, seriesColor } from '../charts';
 import { day, fold, money, num, parseNumber, today } from '../format';
 import { Card, ConfirmButton, Facts, type FieldSpec, FormPage, Loaded, Page, type Paged, Picker, Row, Search, Stat, Table, usePeriod, useSort, useSub } from '../ui';
 import { RecordSide } from './Collab';
+import { type PurchaseOptions, USE, USE_HINT } from './Budgets';
 
 interface Supplier { id: number; title: string; taxNo: string | null; taxOffice: string | null; phone: string | null; email: string | null; city: string | null; address: string | null; note: string | null; paymentDays: number; accountingCode: string | null; active: boolean; balance: number; overdue: number }
 interface Purchase { id: number; no: string; supplierId: number; supplierTitle: string; status: 'POSTED' | 'CANCELLED'; docDate: string; dueDate: string; net: number; vat: number; total: number; openAmount: number; note: string | null; createdBy: string }
-interface PurchaseDetail { purchase: Purchase; lines: { id: number; productId: number | null; description: string; qty: number; unit: string; unitPrice: number; vatRate: number; net: number }[] }
+interface PurchaseDetail { purchase: Purchase; requestId: number | null; requestNo: string | null; assets: { id: number; name: string; serialNo: string | null; personName: string | null; status: string }[];
+  lines: { id: number; productId: number | null; expenseTypeId: number | null; description: string; qty: number; unit: string; unitPrice: number; vatRate: number; net: number; useKind: string; departmentName: string | null; projectId: number | null; projectName: string | null; ticketId: number | null; ticketNo: string | null; budgetId: number | null; budgetName: string | null }[] }
 interface Entry { id: number; date: string; type: string; method: string | null; debit: number; credit: number; balance: number; reference: string | null; note: string | null }
 
 const state = (p: Purchase): [string, string] => (p.status === 'CANCELLED' ? ['İptal', 'gray'] : p.openAmount <= 0 ? ['Ödendi', 'green'] : p.dueDate < today() ? ['Gecikti', 'red'] : p.openAmount < p.total ? ['Kısmen ödendi', 'blue'] : ['Ödenecek', 'blue']);
@@ -41,9 +43,12 @@ export function Purchases() {
   );
 }
 
-interface Line { key: number; productId: number | null; expenseTypeId: number | null; text: string; qty: string; price: string; vat: string }
+/** free: ürün listesinde olmayan şey (demirbaş ya da bir iş için alınan). use: nereye gidiyor; boşsa ürün stoğa, gider birimin kullanımına. */
+interface Line { key: number; productId: number | null; expenseTypeId: number | null; free: boolean; text: string; qty: string; price: string; vat: string; use: string; departmentId: number | null; projectId: number | null; budgetId: number | null }
 let seq = 0;
-const line = (): Line => ({ key: ++seq, productId: null, expenseTypeId: null, text: '', qty: '1', price: '', vat: '20' });
+const line = (): Line => ({ key: ++seq, productId: null, expenseTypeId: null, free: false, text: '', qty: '1', price: '', vat: '20', use: '', departmentId: null, projectId: null, budgetId: null });
+/** stok: stok takibi açık mı; kapalıyken hiçbir şey stoğa girmez, ürün de birimin kullanımına yazılır. */
+const useOf = (l: Line, stok = true) => l.use || (l.productId && stok ? 'STOCK' : 'CONSUME');
 
 export function NewPurchase() {
   const navigate = useNavigate();
@@ -51,6 +56,11 @@ export function NewPurchase() {
   const suppliers = useGet<Supplier[]>('/suppliers');
   const products = useGet<ProductOption[]>('/lookup/products');
   const expenses = useDefs('EXPENSE_TYPE');
+  const stok = useGet<Me>('/auth/me').data?.modules.includes('stok') !== false;
+  const options = useGet<PurchaseOptions>('/purchases/options').data ?? { departments: [], budgets: [], projects: [] };
+  // Onaylanmış satınalma talebinden açıldıysa ilk kalem talepten dolar ve alış o talebi kapatır
+  const requestId = Number(params.get('talep')) || null;
+  const request = useGet<{ request: { title: string; amount: number | null; useKind: string | null; budgetId: number | null; no: string }; departmentId: number | null; projectId: number | null }>(`/requests/${requestId}`, !!requestId).data;
   const [supplierId, setSupplier] = useState<number | null>(Number(params.get('tedarikci')) || null);
   const [no, setNo] = useState('');
   const [date, setDate] = useState(today());
@@ -58,15 +68,20 @@ export function NewPurchase() {
   const [note, setNote] = useState('');
   const [lines, setLines] = useState<Line[]>(() => [line()]);
   const send = useSend<PurchaseDetail>('Alış kaydedildi');
+  useEffect(() => {
+    if (request) setLines([{ ...line(), free: true, text: request.request.title, price: request.request.amount != null ? String(request.request.amount).replace('.', ',') : '', use: request.request.useKind && request.request.useKind !== 'STOCK' ? request.request.useKind : 'CONSUME',
+      departmentId: request.departmentId, projectId: request.projectId, budgetId: request.request.budgetId }]);
+  }, [request]);
   const rates = useVatRates();
   const patch = (key: number, p: Partial<Line>) => setLines((x) => x.map((l) => (l.key === key ? { ...l, ...p } : l)));
-  const parsed = lines.map((l) => ({ productId: l.productId, expenseTypeId: l.expenseTypeId, description: l.text || null, qty: parseNumber(l.qty), unitPrice: parseNumber(l.price), vatRate: parseNumber(l.vat) }));
-  const valid = !!supplierId && !!no.trim() && !!date && parsed.every((l) => (l.productId || l.expenseTypeId) && l.qty && l.unitPrice != null && l.vatRate != null);
+  const parsed = lines.map((l) => ({ productId: l.productId, expenseTypeId: l.expenseTypeId, description: l.text.trim() || null, qty: parseNumber(l.qty), unitPrice: parseNumber(l.price), vatRate: parseNumber(l.vat),
+    useKind: useOf(l, stok), departmentId: l.departmentId, projectId: useOf(l, stok) === 'JOB' ? l.projectId : null, budgetId: l.budgetId }));
+  const valid = !!supplierId && !!no.trim() && !!date && parsed.every((l) => (l.productId || l.expenseTypeId || l.description) && l.qty && l.unitPrice != null && l.vatRate != null && (l.useKind !== 'JOB' || l.projectId) && (l.useKind !== 'STOCK' || l.productId));
   const net = parsed.reduce((s, l) => s + (l.qty ?? 0) * (l.unitPrice ?? 0), 0);
   const total = parsed.reduce((s, l) => s + (l.qty ?? 0) * (l.unitPrice ?? 0) * (1 + (l.vatRate ?? 0) / 100), 0);
   const days = suppliers.data?.find((s) => s.id === supplierId)?.paymentDays;
   return (
-    <Page title="Alış gir" back="/alislar" narrow>
+    <Page title="Alış gir" sub={request ? `${request.request.no} talebi için` : undefined} back="/alislar" narrow>
       <div className="card form">
         <div className="cell"><Picker label="Tedarikçi" required options={(suppliers.data ?? []).filter((s) => s.active).map((s) => ({ id: s.id, label: s.title }))} value={supplierId} onChange={setSupplier} /><p className="muted">Listede yoksa önce <Link to="/tedarikciler/yeni"><u>tedarikçi ekleyin</u></Link>.</p></div>
         <div className="cell field"><label htmlFor="no">Fatura no *</label><input id="no" value={no} maxLength={60} onChange={(e) => setNo(e.target.value)} /></div>
@@ -76,23 +91,35 @@ export function NewPurchase() {
       <Card title="Kalemler">
         {lines.map((l) => (
           <div className="buy-line" key={l.key}>
-            {!l.productId && !l.expenseTypeId ? <>
+            {!l.productId && !l.expenseTypeId && !l.free ? <>
               <Picker label="Ürün" options={(products.data ?? []).map((x) => ({ id: x.id, label: x.label, hint: `${num(x.stockQty)} ${x.unit}` }))} value={null} onChange={(v) => patch(l.key, { productId: v, price: l.price, vat: String(products.data?.find((x) => x.id === v)?.vatRate ?? l.vat) })} />
-              <div className="field"><span className="label">ya da gider</span><div className="chips">{expenses.active.map((d) => <button type="button" key={d.id} className="chip" onClick={() => patch(l.key, { expenseTypeId: d.id })}>{d.name}</button>)}</div></div>
-            </> : <button type="button" className="picked" onClick={() => patch(l.key, { productId: null, expenseTypeId: null })}><span>{l.productId ? products.data?.find((p) => p.id === l.productId)?.label : `Gider: ${expenses.name(l.expenseTypeId)}`}</span><b>Değiştir</b></button>}
+              <div className="field"><span className="label">ya da gider</span><div className="chips">{expenses.active.map((d) => <button type="button" key={d.id} className="chip" onClick={() => patch(l.key, { expenseTypeId: d.id })}>{d.name}</button>)}
+                <button type="button" className="chip" onClick={() => patch(l.key, { free: true, use: '' })}>Listede yok, yazacağım</button></div></div>
+            </> : <button type="button" className="picked" onClick={() => patch(l.key, { productId: null, expenseTypeId: null, free: false, use: '' })}><span>{l.productId ? products.data?.find((p) => p.id === l.productId)?.label : l.free ? 'Listede olmayan bir şey' : `Gider: ${expenses.name(l.expenseTypeId)}`}</span><b>Değiştir</b></button>}
             <div className="buy-values">
               <div className="field"><label htmlFor={`q${l.key}`}>Miktar</label><input id={`q${l.key}`} inputMode="decimal" value={l.qty} onChange={(e) => patch(l.key, { qty: e.target.value })} /></div>
               <div className="field"><label htmlFor={`p${l.key}`}>Birim fiyat</label><input id={`p${l.key}`} inputMode="decimal" placeholder="KDV hariç" value={l.price} onChange={(e) => patch(l.key, { price: e.target.value })} /></div>
               <div className="field"><label htmlFor={`v${l.key}`}>KDV</label><Dropdown id={`v${l.key}`} label="KDV oranı" value={l.vat} onChange={(v) => patch(l.key, { vat: String(v) })} options={(rates.some((r) => r.value === l.vat) ? rates : [...rates, { value: l.vat, label: `%${l.vat}` }]).map((r) => ({ id: r.value, label: r.label }))} /></div>
               <button className="btn small quiet" disabled={lines.length === 1} onClick={() => setLines((x) => x.filter((y) => y.key !== l.key))}>Sil</button>
             </div>
-            {l.expenseTypeId && <div className="field"><label htmlFor={`t${l.key}`}>Açıklama</label><input id={`t${l.key}`} value={l.text} maxLength={200} onChange={(e) => patch(l.key, { text: e.target.value })} /></div>}
+            {(l.expenseTypeId || l.free) && <div className="field"><label htmlFor={`t${l.key}`}>{l.free ? 'Ne alındı? *' : 'Açıklama'}</label><input id={`t${l.key}`} value={l.text} maxLength={200} onChange={(e) => patch(l.key, { text: e.target.value })} /></div>}
+            {(l.productId || l.expenseTypeId || l.free) && <>
+              <div className="field"><label htmlFor={`n${l.key}`}>Nereye gidiyor?</label>
+                <Dropdown id={`n${l.key}`} label="Nereye gidiyor" value={useOf(l, stok)} onChange={(v) => patch(l.key, { use: String(v) })}
+                  options={['STOCK', 'CONSUME', 'ASSET', 'JOB'].filter((k) => (k !== 'STOCK' || (l.productId && stok)) && (k !== 'JOB' || options.projects.length > 0 || l.projectId)).map((k) => ({ id: k, label: USE[k] }))} />
+                <small>{USE_HINT[useOf(l, stok)]}</small></div>
+              {useOf(l, stok) === 'JOB' && <div className="field"><label htmlFor={`j${l.key}`}>Hangi iş için? *</label><Dropdown id={`j${l.key}`} label="Proje" value={l.projectId} onChange={(v) => patch(l.key, { projectId: Number(v) })} options={options.projects.map((x) => ({ id: x.id, label: x.name }))} /></div>}
+              {(options.departments.length > 0 || options.budgets.length > 0) && <div className="buy-values">
+                {options.departments.length > 0 && <div className="field"><label htmlFor={`d${l.key}`}>Birim</label><Dropdown id={`d${l.key}`} label="Birim" value={l.departmentId ?? ''} onChange={(v) => patch(l.key, { departmentId: v === '' ? null : Number(v) })} options={[{ id: '', label: 'Belirtilmedi' }, ...options.departments.map((x) => ({ id: x.id, label: x.name }))]} /></div>}
+                {options.budgets.length > 0 && <div className="field"><label htmlFor={`b${l.key}`}>Bütçe</label><Dropdown id={`b${l.key}`} label="Bütçe" value={l.budgetId ?? ''} onChange={(v) => patch(l.key, { budgetId: v === '' ? null : Number(v) })} options={[{ id: '', label: 'Bütçeden düşmez' }, ...options.budgets.map((x) => ({ id: x.id, label: x.name }))]} /></div>}
+              </div>}
+            </>}
           </div>
         ))}
         <div className="actions"><button className="btn" onClick={() => setLines((x) => [...x, line()])}>Kalem ekle</button></div>
       </Card>
       <Card><Facts items={[['Ara toplam', money(net)], ['Genel toplam (KDV dahil)', <b key="t">{money(total)}</b>]]} /><div className="pad field"><label htmlFor="note">Not</label><input id="note" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} /></div></Card>
-      <div className="dock"><button className="btn primary" disabled={!valid || send.isPending} onClick={() => send.mutate({ path: '/purchases', body: { supplierId, no, docDate: date, dueDate: due || null, note: note || null, lines: parsed } }, { onSuccess: (r) => navigate(`/alislar/${r.purchase.id}`, { replace: true }) })}>{send.isPending ? 'Kaydediliyor…' : 'Kaydet'}</button></div>
+      <div className="dock"><button className="btn primary" disabled={!valid || send.isPending} onClick={() => send.mutate({ path: '/purchases', body: { supplierId, no, docDate: date, dueDate: due || null, note: note || null, lines: parsed, requestId } }, { onSuccess: (r) => navigate(`/alislar/${r.purchase.id}`, { replace: true }) })}>{send.isPending ? 'Kaydediliyor…' : 'Kaydet'}</button></div>
     </Page>
   );
 }
@@ -102,15 +129,17 @@ export function PurchasePage() {
   const q = useGet<PurchaseDetail>(`/purchases/${id}`);
   const send = useSend('Alış iptal edildi');
   if (!q.data) return <Page title="Alış faturası" back="/alislar"><Loaded q={q}>{() => null}</Loaded></Page>;
-  const { purchase: p, lines } = q.data;
+  const { purchase: p, lines, assets, requestId, requestNo } = q.data;
+  const where = (l: (typeof lines)[number]) => [USE[l.useKind], l.departmentName, l.projectName, l.ticketNo, l.budgetName && `${l.budgetName} bütçesi`].filter(Boolean).join(', ');
   return (
     <Page title={p.no} sub={p.supplierTitle} back="/alislar" action={<><StateBadge p={p} />{p.openAmount > 0 && <Link className="btn small primary" to={`/tedarikciler/${p.supplierId}?s=odeme`}>Ödeme gir</Link>}</>}>
       <div className="grid main">
-        <div className="stack"><Table rows={lines} rowKey={(l) => l.id} empty="" columns={[{ head: 'Kalem', cell: (l) => <>{l.description} {!l.productId && <span className="badge gray">Gider</span>}</> }, { head: 'Miktar', num: true, cell: (l) => `${num(l.qty)} ${l.unit}` }, { head: 'Birim fiyat', num: true, cell: (l) => `${num(l.unitPrice)} ₺` }, { head: 'KDV', num: true, cell: (l) => `%${l.vatRate}` }, { head: 'Tutar', num: true, cell: (l) => money(l.net) }]}
+        <div className="stack"><Table rows={lines} rowKey={(l) => l.id} empty="" columns={[{ head: 'Kalem', cell: (l) => <>{l.description} {l.expenseTypeId && <span className="badge gray">Gider</span>}</> }, { head: 'Nereye', cell: (l) => where(l) }, { head: 'Miktar', num: true, cell: (l) => `${num(l.qty)} ${l.unit}` }, { head: 'Birim fiyat', num: true, cell: (l) => `${num(l.unitPrice)} ₺` }, { head: 'KDV', num: true, cell: (l) => `%${l.vatRate}` }, { head: 'Tutar', num: true, cell: (l) => money(l.net) }]}
           phone={(l) => ({ title: l.description, sub: `${num(l.qty)} ${l.unit} × ${num(l.unitPrice)} ₺, KDV %${l.vatRate}`, right: money(l.net) })} />
           <div className="grid two"><Card title="Toplam"><dl className="facts total"><div><dt>Ara toplam</dt><dd>{money(p.net)}</dd></div><div><dt>KDV</dt><dd>{money(p.vat)}</dd></div><div><dt>Toplam</dt><dd>{money(p.total)}</dd></div></dl></Card>
-          <Card title="Bilgiler"><Row to={`/tedarikciler/${p.supplierId}`} title={p.supplierTitle} sub="Tedarikçi kartını aç" right="›" /><Facts items={[['Tarih', day(p.docDate)], ['Vade', day(p.dueDate)], ['Kalan', money(p.openAmount)], ['Giren', p.createdBy], ['Not', p.note]]} /></Card></div>
-          {p.status === 'POSTED' && <ConfirmButton className="btn danger" label="Alışı iptal et" confirm="İptal et" question="Gelen ürünler stoktan, tutar tedarikçi borcundan düşülecek." onConfirm={() => send.mutate({ path: `/purchases/${p.id}/cancel` })} />}</div>
+          <Card title="Bilgiler"><Row to={`/tedarikciler/${p.supplierId}`} title={p.supplierTitle} sub="Tedarikçi kartını aç" right="›" /><Facts items={[['Tarih', day(p.docDate)], ['Vade', day(p.dueDate)], ['Kalan', money(p.openAmount)], ['Giren', p.createdBy], ['Talep', requestId && <Link className="link-plain" to={`/talepler/${requestId}`}>{requestNo}</Link>], ['Not', p.note]]} /></Card></div>
+          {assets.length > 0 && <Card title="Demirbaşlar" sub="Bu alıştan açılan demirbaş kayıtları">{assets.map((a) => <Row key={a.id} to={`/demirbaslar/${a.id}`} title={a.name} sub={[a.serialNo, a.personName ?? 'Kimsede değil', a.status === 'DISPOSED' && 'Kullanım dışı'].filter(Boolean).join(', ')} right="›" />)}</Card>}
+          {p.status === 'POSTED' && <ConfirmButton className="btn danger" label="Alışı iptal et" confirm="İptal et" question="Stoğa giren ürünler stoktan, tutar tedarikçi borcundan ve bütçeden düşülecek. Bu alıştan açılan demirbaşlar kullanım dışı olur." onConfirm={() => send.mutate({ path: `/purchases/${p.id}/cancel` })} />}</div>
         <RecordSide entity="PURCHASE" id={p.id} />
       </div>
     </Page>

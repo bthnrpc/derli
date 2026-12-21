@@ -19,7 +19,7 @@ import org.springframework.stereotype.Component;
 public class Statements {
     private static final Map<String, String> LABEL = Map.ofEntries(Map.entry("INVOICE", "Fatura"), Map.entry("INVOICE_CANCEL", "Fatura iptali"), Map.entry("PAYMENT", "Tahsilat"),
             Map.entry("CHEQUE", "Çek / senet"), Map.entry("CHEQUE_RETURN", "Çek / senet iadesi"), Map.entry("SALE", "Faturasız satış"), Map.entry("SALE_CANCEL", "Satış geri alındı"),
-            Map.entry("SERVICE", "Faturasız servis"), Map.entry("SERVICE_CANCEL", "Servis geri alındı"), Map.entry("PAYMENT_CANCEL", "Tahsilat iptali"), Map.entry("REFUND", "Para iadesi"));
+            Map.entry("SERVICE", "Faturasız servis"), Map.entry("SERVICE_CANCEL", "Servis geri alındı"), Map.entry("PAYMENT_CANCEL", "Tahsilat iptali"), Map.entry("REFUND", "Para iadesi"), Map.entry("CARRY", "Devir"));
     private final JdbcClient jdbc;
     private final Balances balances;
 
@@ -85,7 +85,7 @@ public class Statements {
         List<OpenDoc> out = new ArrayList<>();
         for (Doc d : jdbc.sql("""
                 select 'Fatura' as kind, id, no, issue_date as date, due_date as due, site_id from invoice where customer_id = :c and status = 'ISSUED'
-                union all select 'Satış', id, no, order_date, order_date, site_id from sale_order where customer_id = :c and status = 'DONE'
+                union all select 'Satış', id, no, order_date, order_date, site_id from sale_order where customer_id = :c and status = 'DONE' and source_kind is null
                 union all select 'Servis', id, no, unbilled_on, unbilled_on, site_id from ticket where customer_id = :c and closed_unbilled
                 order by 4, 3
                 """).param("c", customerId).query(Doc.class).list()) {

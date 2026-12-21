@@ -52,6 +52,8 @@ public class Balances {
      * Kalan borcun belgelere dağılımı. Belgeye bağlı tahsilat önce o belgeyi kapatır (satışa bağlıysa ve satış faturalandıysa faturasını,
      * servis kaydına bağlıysa ve kayıt faturalandıysa faturasını). Bağlı olmayan tahsilat en eski belgeden başlayarak düşülür.
      * Dağılımın toplamı her zaman müşterinin bakiyesine eşittir. Faturasız işte KDV olmaz: satışın ve servisin borcu KDV'siz tutardır.
+     * Faturasız kapatılan servisin borcu kaynağı servis olan satıştadır; servis kaydına bağlı tahsilat o satışı kapatır. Satışı olmayan eski
+     * faturasız servis kayıtları kendi belgesiyle sayılmaya devam eder.
      */
     /** Belgenin numarası; belge bu müşterinin değilse hata. Tahsilat ve çek bir belgeye bağlanırken kullanılır. */
     public String documentNo(long customerId, String kind, long id) {
@@ -84,18 +86,20 @@ public class Balances {
                 union all
                 select 'SALE', id, customer_id, net, order_date, order_date from sale_order where status = 'DONE'%1$s
                 union all
-                select 'TICKET', id, customer_id, unbilled_amount, unbilled_on, unbilled_on from ticket where closed_unbilled and unbilled_amount > 0%1$s
+                select 'TICKET', id, customer_id, unbilled_amount, unbilled_on, unbilled_on from ticket where closed_unbilled and unbilled_amount > 0
+                  and not exists (select 1 from sale_order ss where ss.source_kind = 'SERVICE' and ss.source_id = ticket.id and ss.status = 'DONE')%1$s
                 order by 5, 1, 2
                 """.formatted(only)).query((rs, n) -> new Doc(rs.getString(1), rs.getLong(2), rs.getLong(3), rs.getBigDecimal(4), rs.getObject(5, LocalDate.class), rs.getObject(6, LocalDate.class))).list();
         Map<String, BigDecimal> linked = new HashMap<>();
         for (Paid p : jdbc.sql("""
-                select case when l.link_kind = 'INVOICE' or i.id is not null or t.invoice_id is not null then 'INVOICE' when l.link_kind = 'SALE' then 'SALE' when l.link_kind = 'TICKET' then 'TICKET' end as kind,
-                       case when l.link_kind = 'INVOICE' then l.link_id when i.id is not null then i.id when t.invoice_id is not null then t.invoice_id else l.link_id end as id,
+                select case when l.link_kind = 'INVOICE' or i.id is not null or t.invoice_id is not null then 'INVOICE' when l.link_kind = 'SALE' or ts.id is not null then 'SALE' when l.link_kind = 'TICKET' then 'TICKET' end as kind,
+                       case when l.link_kind = 'INVOICE' then l.link_id when i.id is not null then i.id when t.invoice_id is not null then t.invoice_id when ts.id is not null then ts.id else l.link_id end as id,
                        sum(l.credit - l.debit) as amount
                 from ledger_entry l
                 left join sale_order s on l.link_kind = 'SALE' and s.id = l.link_id
                 left join invoice i on i.id = s.invoice_id and i.status = 'ISSUED'
                 left join ticket t on l.link_kind = 'TICKET' and t.id = l.link_id
+                left join sale_order ts on l.link_kind = 'TICKET' and ts.source_kind = 'SERVICE' and ts.source_id = l.link_id and ts.status = 'DONE'
                 where l.link_kind is not null and l.type in ('PAYMENT', 'PAYMENT_CANCEL', 'CHEQUE', 'CHEQUE_RETURN')%s group by 1, 2
                 """.formatted(onlyL)).query((rs, n) -> new Paid(rs.getString(1), rs.getObject(2, Long.class), rs.getBigDecimal(3))).list())
             if (p.kind() != null && p.id() != null && p.amount().signum() > 0) linked.merge(p.kind() + p.id(), p.amount(), BigDecimal::add);
@@ -125,6 +129,13 @@ public class Balances {
                 if (list.get(i).due() != null && !list.get(i).due().isBefore(today)) notDue.merge(e.getKey(), open, BigDecimal::add);
             }
         }
+        // Faturasız kapatılan servisin borcunu satışı taşır (para satıştan yürür); servis kaydına bakan yerler için aynı kalan borç kayda da yazılır.
+        // sales ve tickets birlikte toplanmaz: kaynaklı satış ile servis kaydı aynı borçtur
+        jdbc.sql("select id, source_id from sale_order where status = 'DONE' and source_kind = 'SERVICE'" + only).query((rs, n) -> {
+            BigDecimal open = sales.get(rs.getLong(1));
+            if (open != null) tickets.put(rs.getLong(2), open);
+            return 0;
+        }).list();
         return new Opens(invoices, sales, tickets, notDue);
     }
 

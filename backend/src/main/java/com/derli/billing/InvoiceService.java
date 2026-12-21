@@ -67,6 +67,37 @@ public class InvoiceService {
         return inv;
     }
 
+    /**
+     * Programdan önce kesilmiş faturayı kayda geçirir (eski kayıtların aktarımı): kendi tarihiyle ve o yılın sırasından numarayla "kesilmiş" olarak yazılır.
+     * Stoğa dokunmaz ve cariye borç yazmaz; borç zaten devir hareketi olarak vardır ve çağıran onu bu faturaya çevirir. GİB'e gönderilmez.
+     */
+    public Invoice recordIssued(Customer customer, LocalDate date, String ref, List<NewLine> lines) {
+        Invoice inv = new Invoice();
+        inv.setCustomer(customer);
+        inv.setSource(Invoice.Source.SALE);
+        inv.setSourceRef(ref);
+        for (NewLine n : lines) {
+            InvoiceLine l = new InvoiceLine();
+            l.setInvoice(inv);
+            l.setDescription(n.description());
+            l.setQty(n.qty());
+            l.setUnit(n.unit());
+            l.setUnitPrice(n.unitPrice());
+            l.setVatRate(n.vatRate());
+            l.setNet(InvoiceTotals.lineNet(n.qty(), n.unitPrice()));
+            l.setMovesStock(false);
+            inv.getLines().add(l);
+        }
+        inv.recalculate();
+        inv.setNo(numbers.next("FTR", date.getYear()));
+        inv.setIssueDate(date);
+        inv.setDueDate(date.plusDays(customer.getPaymentDays()));
+        inv.setStatus(Invoice.Status.ISSUED);
+        Invoice saved = invoices.saveAndFlush(inv);
+        activity.flow("INVOICE", saved.getId(), "Eski kayıtlardan aktarıldı: " + saved.getNo());
+        return saved;
+    }
+
     /** Kesinleştirir: numara verir, satış satırlarını stoktan düşer, cariye borç yazar. */
     public Invoice issue(Long id) {
         Invoice inv = find(id);

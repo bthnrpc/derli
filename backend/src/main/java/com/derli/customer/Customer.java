@@ -35,4 +35,6 @@ public class Customer extends BaseEntity {
     private Long referrerId;
     private String referrerName;
     private Long wonById;
+    /** Firmanın müşteriyi günlük işte tanıdığı ad; resmî unvandan farklıysa yazılır, aramada kullanılır. */
+    private String alias;
 }

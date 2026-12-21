@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { FilterBox, groupBy } from '../filter';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { type CodeOption, type Customer, type CustomerContact, type CustomerSite, type Device, type FirmGroup, type Given, type Invoice, type LedgerRow, type Me, type Option, type Settings, type TicketRow, useDebounced, useDefs, useGet, usePage, useSend } from '../api';
+import { type Age, type CodeOption, type Customer, type CustomerContact, type CustomerSite, type Device, type FirmGroup, type Given, type Invoice, type LedgerRow, type Me, type Option, type Settings, type TicketRow, useDebounced, useDefs, useGet, usePage, useSend } from '../api';
 import { Chart, monthLabel, seriesColor } from '../charts';
 import { type StatementData, PrintButton } from '../doc';
 import { day, fold, money, num, T, today } from '../format';
 import { Dropdown } from '../select';
-import { Card, Chips, ConfirmButton, Facts, type FieldSpec, FormPage, isNew, Loaded, Page, Row, Stat, Table, usePeriod, useSort, useSub, Tabs } from '../ui';
+import { Card, Chips, ConfirmButton, DateRange, Facts, type FieldSpec, FormPage, isNew, Loaded, Page, rangeText, Row, Stat, Table, usePeriod, useSort, useSub, Tabs } from '../ui';
 import { ExtraCard, useExtraFields } from './Extra';
 import { DeviceTable } from './Devices';
 import { InvoiceTable } from './Invoices';
@@ -31,15 +31,30 @@ export function Customers() {
   const extra = useExtraFields('CUSTOMER');
   const sorting = useSort();
   const f = (params.get('f') ?? 'tumu') as 'tumu' | 'borclu' | 'gecikmis' | 'pasif';
-  const page = usePage<Customer, { counts: { borclu: number; gecikmis: number }; groups?: Record<string, number> }>('/customers/page', { q: useDebounced(q), f, type: group, firm, source, group: by, ...sorting.params, ...extra.params });
+  const yas = params.get('yas') ?? '';
+  // Son hareketin serbest tarih aralığı ve en az borç: hazır dilimlere sığmayan her soru için
+  const [sonFrom, setSonFrom] = useState(params.get('sonFrom') ?? '');
+  const [sonTo, setSonTo] = useState(params.get('sonTo') ?? '');
+  const [minBorc, setMinBorc] = useState(params.get('minBorc') ?? '');
+  const custom = yas === 'tarih';
+  // Kancalar her çizimde aynı sırayla çağrılmalı: koşulun içinde çağrılırsa seçenek değişince sayfa çöker
+  const search = useDebounced(q);
+  const minDebt = useDebounced(minBorc);
+  const go = (next: Record<string, string>) => setParams(Object.fromEntries(Object.entries({ f, yas, ...next }).filter(([, v]) => v && v !== 'tumu')), { replace: true });
+  const page = usePage<Customer, { counts: { borclu: number; gecikmis: number }; ages?: Age[]; sums?: { balance: number; overdue: number }; groups?: Record<string, number> }>('/customers/page', { q: search, f, yas: custom ? '' : yas, sonFrom: custom ? sonFrom : '', sonTo: custom ? sonTo : '', minBorc: custom ? minDebt : '', type: group, firm, source, group: by, ...sorting.params, ...extra.params });
   const counts = page.facets?.counts;
   const groupOf = (c: Customer) => ({ sehir: c.city ?? 'Şehir girilmemiş', tur: groups.name(c.groupId) || 'Türü yok', firma: c.firmGroupName ?? 'Gruba bağlı değil', edinme: sources.name(c.sourceId) || 'Belirtilmemiş',
     referans: c.referrerName ?? 'Referansı yok', personel: c.wonByName ?? 'Personel yazılmamış' })[by] ?? extra.groupOf(by, c.id, page.extras) ?? '';
   const raw = (c: Customer) => extra.rawOf(by, c.id, page.extras) ?? ({ sehir: c.city ?? '', tur: String(c.groupId ?? ''), firma: String(c.firmGroupId ?? ''), edinme: String(c.sourceId ?? ''), referans: c.referrerName ?? '', personel: String(c.wonById ?? '') })[by] ?? '';
   return (
-    <Page title="Müşteriler" action={<Link className="btn primary small" to="/musteriler/yeni">Yeni müşteri</Link>}>
-      <FilterBox q={q} onQ={setQ} placeholder="Ad, telefon, vergi no, şehir, firma grubu ara" groups={[
-        { label: 'Durum', value: f, onChange: (v: string) => setParams({ f: v }, { replace: true }), options: [['tumu', 'Tümü'], ['borclu', 'Borçlu', counts?.borclu], ['gecikmis', 'Vadesi geçen', counts?.gecikmis], ['pasif', 'Pasif']] },
+    <Page title="Müşteriler" action={<Link className="btn primary small" to="/musteriler/yeni">Yeni müşteri</Link>}
+      totals={[['Müşteri', num(page.total)], ['Bakiye', money(page.facets?.sums?.balance ?? 0)], ['Vadesi geçen', money(page.facets?.sums?.overdue ?? 0), (page.facets?.sums?.overdue ?? 0) > 0]]}>
+      <FilterBox q={q} onQ={setQ} placeholder="Ad, bilinen ad, telefon, vergi no, şehir ara" groups={[
+        { label: 'Durum', value: f, onChange: (v: string) => go({ f: v }), options: [['tumu', 'Tümü'], ['borclu', 'Borçlu', counts?.borclu], ['gecikmis', 'Vadesi geçen', counts?.gecikmis], ['pasif', 'Pasif']] },
+        { label: 'Borcun yaşı', value: yas, onChange: (v: string) => go({ yas: v }), options: [['', 'Hepsi'], ...(page.facets?.ages ?? []).map((a): [string, string, number?] => [a.key, a.label, a.count]), ['tarih', 'Tarih ve tutar seç']],
+          // Serbest aralık: son hareketin tarihi ve en az borç; panelin içinde, seçenek seçilince açılır
+          extra: custom && <><DateRange label="Son hareket" from={sonFrom} to={sonTo} onFrom={setSonFrom} onTo={setSonTo} /><label><span>En az borç (₺)</span><input inputMode="decimal" value={minBorc} onChange={(e) => setMinBorc(e.target.value.replace(',', '.'))} /></label></>,
+          tag: custom ? [sonFrom || sonTo ? rangeText(sonFrom, sonTo) : '', minBorc ? `en az ${money(Number(minBorc) || 0)}` : ''].filter(Boolean).join(', ') || 'Tarih ve tutar seç' : undefined },
         groups.all.length > 0 && { label: 'Müşteri türü', value: group, onChange: setGroup, options: [['', 'Tüm türler'], ...groups.all.map((d): [string, string] => [String(d.id), d.name])] },
         firms.length > 0 && { label: 'Firma grubu', value: firm, onChange: setFirm, options: [['', 'Tüm firma grupları'], ...firms.map((g): [string, string] => [String(g.id), g.name])] },
         sources.all.length > 0 && { label: 'Edinme şekli', value: source, onChange: setSource, options: [['', 'Hepsi'], ...sources.all.map((d): [string, string] => [String(d.id), d.name])] },
@@ -49,16 +64,17 @@ export function Customers() {
         {() => <Table rows={page.rows} rowKey={(c) => c.id} to={(c) => `/musteriler/${c.id}`} faded={(c) => !c.active} csv="musteriler" group={!by ? undefined : groupOf} empty={q ? 'Eşleşen müşteri yok.' : 'Bu listede müşteri yok.'}
           paged={{ ...page, sort: sorting.sort, onSort: sorting.setSort, groupCount: by ? (c) => page.facets?.groups?.[raw(c)] : undefined }}
           columns={[
-            { head: 'Müşteri', cell: (c) => c.title, text: (c) => c.title, sortKey: 'title' }, { head: 'Telefon', cell: (c) => c.phone, text: (c) => c.phone ?? '' },
+            { head: 'Müşteri', cell: (c) => <>{c.title}{c.alias && <small>{c.alias}</small>}</>, text: (c) => (c.alias ? `${c.title} (${c.alias})` : c.title), sortKey: 'title' }, { head: 'Telefon', cell: (c) => c.phone, text: (c) => c.phone ?? '' },
             { head: 'Şehir', cell: (c) => c.city, text: (c) => c.city ?? '', sortKey: 'city' },
             { head: 'Firma grubu', cell: (c) => c.firmGroupName && <Link className="link-plain" to={`/musteriler/grup/${c.firmGroupId}`}>{c.firmGroupName}</Link>, text: (c) => c.firmGroupName ?? '', sortKey: 'firm' },
             { head: 'Tür', cell: (c) => groups.name(c.groupId), text: (c) => groups.name(c.groupId), sortKey: 'type' },
             { head: 'Edinme', cell: (c) => sources.name(c.sourceId), text: (c) => sources.name(c.sourceId), sortKey: 'source' },
             ...extra.columns(page.extras),
+            { head: 'Son hareket', cell: (c) => (c.lastMove ? day(c.lastMove) : ''), text: (c) => c.lastMove ?? '', sortKey: 'last' },
             { head: 'Vadesi geçen', num: true, cell: (c) => (c.overdue > 0 ? <span className="neg">{money(c.overdue)}</span> : '–'), text: (c) => c.overdue, sortKey: 'overdue' },
             { head: 'Bakiye', num: true, cell: (c) => money(c.balance), text: (c) => c.balance, sortKey: 'balance' },
           ]}
-          phone={(c) => ({ title: c.title, sub: [c.phone, c.city, c.firmGroupName].filter(Boolean).join(', '), right: <>{money(c.balance)}{c.overdue > 0 && <small className="neg">{money(c.overdue)} gecikmiş</small>}</> })} />}
+          phone={(c) => ({ title: c.title, sub: [c.alias, c.phone, c.city, c.firmGroupName].filter(Boolean).join(', '), right: <>{money(c.balance)}{c.overdue > 0 && <small className="neg">{money(c.overdue)} gecikmiş</small>}</> })} />}
       </Loaded>
     </Page>
   );
@@ -84,6 +100,7 @@ function CustomerForm({ customer, onClose, onSaved }: { customer?: Customer; onC
   const asks = (v: Record<string, unknown>) => sources.get(v.sourceId as string)?.behavior;
   const fields: FieldSpec[] = [
     { name: 'title', label: 'Unvan veya ad soyad', required: true, section: 'İletişim' },
+    { name: 'alias', label: 'Bilinen ad', hint: 'Müşteriyi günlük işte hangi adla tanıyorsanız. Faturadaki unvan farklıysa yazın; aramada bu adla da bulunur.' },
     { name: 'phone', label: 'Telefon', type: 'tel', half: true }, { name: 'email', label: 'E-posta', type: 'email', half: true },
     { name: 'city', label: 'Şehir', half: true }, { name: 'district', label: 'İlçe', half: true },
     { name: 'address', label: 'Adres', type: 'area', hint: 'Firmanın başka adreste şubesi varsa kaydettikten sonra müşteri sayfasındaki Şubeler bölümünden eklersiniz.' },
@@ -118,7 +135,7 @@ export function CustomerPage({ me }: { me: Me }) {
   const main = !sub && tab === 'ozet';
   const q = useGet<Customer>(`/customers/${id}`);
   const summary = useGet<Summary>(`/customers/${id}/summary`);
-  const ledger = useGet<LedgerRow[]>(`/customers/${id}/ledger`, tab === 'alinan' || tab === 'hareket');
+  const ledger = useGet<LedgerRow[]>(`/customers/${id}/ledger`, tab === 'alinan' || tab === 'hareket' || ((sub ?? '').startsWith('devir:') && sub !== 'devir:yeni'));
   const given = useGet<Given[]>(`/customers/${id}/given`, tab === 'verilen');
   const sites = useGet<CustomerSite[]>(`/customers/${id}/sites`, main || (sub ?? '').startsWith('sube') || (sub ?? '').startsWith('kisi'));
   const contacts = useGet<CustomerContact[]>(`/customers/${id}/contacts`, main || (sub ?? '').startsWith('kisi'));
@@ -155,6 +172,25 @@ export function CustomerPage({ me }: { me: Me }) {
       extra={<p className="muted">Fatura iptalinden ya da fazla ödemeden kalan alacak müşteriye geri ödendiğinde kullanılır. Yanlış girilmiş bir tahsilatı düzeltmek için iade değil, o tahsilatın sayfasındaki "Tahsilatı iptal et" kullanılır.</p>}
       onSubmit={(v) => send.mutate({ path: `/customers/${c.id}/refunds`, body: { ...v, methodId: Number(v.methodId) } }, close)} />;
   const [kind, key] = (sub ?? '').split(':');
+  if (kind === 'devir') {
+    // Devir: programdan önceki borç ve tahsilat, kendi tarihiyle. Kasaya ve bankaya yazılmaz; yanlış girilen satır yerinde düzeltilir ya da silinir
+    const d = ledger.data?.find((x) => String(x.id) === key && x.type === 'CARRY');
+    if (key !== 'yeni' && !d) return <Page title="Devir hareketi" onBack={() => open(null)}><Loaded q={ledger}>{() => <p className="hint">Devir hareketi bulunamadı.</p>}</Loaded></Page>;
+    return <FormPage key={key} title={d ? 'Devir hareketini düzelt' : 'Devir hareketi ekle'} sub={`${c.title}, bakiye ${money(c.balance)}`} busy={send.isPending} onClose={() => open(null)}
+      initial={d ? { date: d.date, debit: d.debit || null, credit: d.credit || null, note: d.note } : { date: today() }}
+      fields={[{ name: 'date', label: 'Tarih', type: 'date', required: true, hint: 'İşlemin eski defterdeki tarihi.' },
+        { name: 'debit', label: 'Borç (₺)', type: 'number', half: true, hint: 'Müşteriye yazılan tutar.' }, { name: 'credit', label: 'Tahsilat (₺)', type: 'number', half: true, hint: 'Müşterinin ödediği tutar.' },
+        { name: 'note', label: 'Açıklama', type: 'area', hint: 'Ne verildi, ne için ödendi. Hesap hareketlerinde ve ekstrede görünür.' }]}
+      extra={<>
+        <p className="muted">Devir, programa geçmeden önceki borç ve tahsilatları müşterinin hesabına işlemek içindir: kasaya ve bankaya yazılmaz, stoktan düşmez, fatura oluşturmaz. Aynı satırda hem borç hem tahsilat girilebilir. Bugünkü tahsilat için "Tahsilat gir" kullanılır.</p>
+        {d && <div className="actions"><ConfirmButton className="btn danger" label="Devir hareketini sil" confirm="Sil" disabled={send.isPending}
+          question={`${day(d.date)} tarihli devir hareketi silinecek ve müşterinin bakiyesi buna göre değişecek. Silinen hareket müşterinin geçmişine yazılır.`} onConfirm={() => send.mutate({ path: `/customers/carry/${d.id}`, method: 'DELETE' }, close)} /></div>}
+      </>}
+      onSubmit={(v) => {
+        const row = { date: v.date, debit: v.debit || null, credit: v.credit || null, note: v.note };
+        send.mutate(d ? { path: `/customers/carry/${d.id}`, method: 'PUT', body: row } : { path: `/customers/${c.id}/carry`, body: [row] }, close);
+      }} />;
+  }
   if (kind === 'sube') {
     const s = sites.data?.find((x) => String(x.id) === key);
     return <FormPage title={s ? s.name : 'Yeni şube'} sub={c.title} busy={send.isPending} onClose={() => open(null)} initial={s ?? { active: true, city: c.city }}
@@ -182,7 +218,7 @@ export function CustomerPage({ me }: { me: Me }) {
   const referred = referredTo.data ?? [];
   const siteOpen = (sites.data ?? []).reduce((s, x) => s + x.open, 0);
   return (
-    <Page title={c.title} sub={[c.firmGroupName, groups.name(c.groupId), c.city].filter(Boolean).join(', ')} back="/musteriler" action={<>
+    <Page title={c.title} sub={[c.alias, c.firmGroupName, groups.name(c.groupId), c.city].filter(Boolean).join(', ')} back="/musteriler" action={<>
       {c.phone && <a className="btn small" href={`tel:${c.phone.replace(/[^\d+]/g, '')}`}>Ara</a>}
       {servis && <Link className="btn small" to={`/servis/yeni?musteri=${c.id}`}>Servis aç</Link>}
       {satis && <Link className="btn small" to={`/satislar/yeni?musteri=${c.id}`}>Satış yap</Link>}
@@ -199,7 +235,7 @@ export function CustomerPage({ me }: { me: Me }) {
       {tab === 'ozet' && (
         <div className="grid main">
           <div className="stack">
-            <Card title="Bilgiler"><Facts items={[['Telefon', c.phone], ['E-posta', c.email], ['Adres', c.address], ['İlçe, şehir', [c.district, c.city].filter(Boolean).join(', ')], ['Vergi no', c.taxNo], ['Vergi dairesi', c.taxOffice], ['Vade', `${c.paymentDays} gün`], ['Tevkifat kodu', c.withholdingCode], ['Cari kodu', c.accountingCode],
+            <Card title="Bilgiler"><Facts items={[['Bilinen ad', c.alias], ['Telefon', c.phone], ['E-posta', c.email], ['Adres', c.address], ['İlçe, şehir', [c.district, c.city].filter(Boolean).join(', ')], ['Vergi no', c.taxNo], ['Vergi dairesi', c.taxOffice], ['Vade', `${c.paymentDays} gün`], ['Tevkifat kodu', c.withholdingCode], ['Cari kodu', c.accountingCode],
               ['Firma grubu', c.firmGroupId && <Link className="link-plain" to={`/musteriler/grup/${c.firmGroupId}`}>{c.firmGroupName}</Link>], ['Müşteri türü', groups.name(c.groupId)], ['Edinme şekli', sources.name(c.sourceId)],
               ['Referans eden', c.referrerId ? <Link className="link-plain" to={`/musteriler/${c.referrerId}`}>{c.referrerName}</Link> : c.referrerName], ['Kazandıran personel', c.wonByName], ['Not', c.note]]} /></Card>
             <Card title="Şubeler" sub="Aynı firmanın farklı adresteki yerleri; borç firmanın tek hesabında durur" action={<button className="btn small" onClick={() => open('sube:yeni')}>Şube ekle</button>}>
@@ -224,7 +260,7 @@ export function CustomerPage({ me }: { me: Me }) {
       )}
       {tab === 'verilen' && <Loaded q={given}>{(r) => <GivenList rows={r} />}</Loaded>}
       {tab === 'alinan' && <Loaded q={ledger}>{(r) => <LedgerList rows={r.filter(received)} name="alinanlar" received />}</Loaded>}
-      {tab === 'hareket' && <Loaded q={ledger}>{(r) => <LedgerList rows={r} name="hesap-hareketleri" />}</Loaded>}
+      {tab === 'hareket' && <><div className="actions"><button className="btn" onClick={() => open('devir:yeni')}>Devir hareketi ekle</button></div><Loaded q={ledger}>{(r) => <LedgerList rows={r} name="hesap-hareketleri" onCarry={(l) => open(`devir:${l.id}`)} />}</Loaded></>}
       {tab === 'fatura' && <CustomerInvoices customerId={c.id} />}
       {tab === 'servis' && <CustomerTickets customerId={c.id} />}
       {tab === 'cihaz' && <><div className="actions"><Link className="btn" to={`/cihazlar/yeni?musteri=${c.id}`}>Cihaz ekle</Link></div><CustomerDevices customerId={c.id} /></>}
@@ -319,7 +355,7 @@ function GivenList({ rows }: { rows: Given[] }) {
   return (
     <>
       <FilterBox inline q={q} onQ={setQ} placeholder="Ürün, belge no ara" groups={[{ label: 'Kaynak', value: source, onChange: setSource, options: [['', 'Hepsi'], ...['SALE', 'SERVICE', 'CONTRACT', 'FREE'].map((v): [string, string] => [v, T[v]])] }, period]}>{periodExtra}<b>{money(shown.reduce((s, g) => s + g.amount, 0))}</b></FilterBox>
-      <Table rows={shown} rowKey={(g) => `${g.document}-${g.name}-${g.qty}-${rows.indexOf(g)}`} to={(g) => (g.invoiceId ? `/faturalar/${g.invoiceId}` : `/servis/${g.ticketId}`)} csv="verilenler" empty="Bu aralıkta verilen bir şey yok."
+      <Table rows={shown} rowKey={(g) => `${g.document}-${g.name}-${g.qty}-${rows.indexOf(g)}`} to={(g) => (g.invoiceId ? `/faturalar/${g.invoiceId}` : g.saleId ? `/satislar/${g.saleId}` : `/servis/${g.ticketId}`)} csv="verilenler" empty="Bu aralıkta verilen bir şey yok."
         columns={[
           { head: 'Ürün veya hizmet', cell: (g) => g.name, text: (g) => g.name, sort: (g) => g.name }, { head: 'Tarih', cell: (g) => day(g.date), text: (g) => day(g.date), sort: (g) => g.date },
           { head: 'Kaynak', cell: (g) => <span className={`badge ${g.source === 'FREE' ? 'green' : 'gray'}`}>{T[g.source]}</span>, text: (g) => T[g.source], sort: (g) => g.source }, { head: 'Belge', cell: (g) => g.document, text: (g) => g.document },
@@ -334,14 +370,15 @@ function GivenList({ rows }: { rows: Given[] }) {
 const LEDGER: Record<string, string> = { SALE: 'Faturasız satış', SERVICE: 'Faturasız servis' };
 const ledgerLabel = (l: LedgerRow) => (l.type === 'PAYMENT' ? l.method ?? 'Tahsilat' : `${LEDGER[l.type] ?? T[l.type] ?? l.type}${l.method ? ` (${l.method})` : ''}`);
 
-function LedgerList({ rows, name, received }: { rows: LedgerRow[]; name: string; received?: boolean }) {
+function LedgerList({ rows, name, received, onCarry }: { rows: LedgerRow[]; name: string; received?: boolean; onCarry?: (l: LedgerRow) => void }) {
   const [q, setQ] = useState('');
   const [period, inPeriod, periodExtra] = usePeriod();
   // Faturasız iş satırında not işlem adının aynısıdır, ikinci kez yazılmaz
   const note = (l: LedgerRow) => [l.note !== ledgerLabel(l) && l.note, l.senderAccount].filter(Boolean).join(', ');
   const shown = rows.filter((l) => inPeriod(l.date) && fold(`${ledgerLabel(l)} ${l.reference ?? ''} ${note(l)}`).includes(fold(q)));
   // Tahsilatın kendi sayfası vardır: açıklama, gönderen hesap, dekont ve notlar orada durur
-  const title = (l: LedgerRow) => (l.type === 'PAYMENT' ? <><Link className="link-plain" to={`/tahsilatlar/${l.id}`}>{ledgerLabel(l)}</Link>{l.cancelled && <span className="badge gray">İptal edildi</span>}</> : ledgerLabel(l));
+  // Devir hareketi düzeltilebilir: adına tıklanınca formu açılır
+  const title = (l: LedgerRow) => (l.type === 'CARRY' && onCarry ? <button type="button" className="link-btn link-plain" onClick={() => onCarry(l)}>{ledgerLabel(l)}</button> : l.type === 'PAYMENT' ? <><Link className="link-plain" to={`/tahsilatlar/${l.id}`}>{ledgerLabel(l)}</Link>{l.cancelled && <span className="badge gray">İptal edildi</span>}</> : ledgerLabel(l));
   return (
     <>
       <FilterBox inline q={q} onQ={setQ} placeholder="Belge, açıklama, yöntem ara" groups={[period]}>{periodExtra}{received && <b>{money(shown.filter((l) => !l.cancelled).reduce((s, l) => s + l.credit, 0))}</b>}</FilterBox>

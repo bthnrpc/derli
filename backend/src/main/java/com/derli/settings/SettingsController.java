@@ -24,14 +24,15 @@ public class SettingsController {
                            @NotNull @Size(max = 60) String district, @NotNull @Size(max = 60) String city, @NotNull @Size(max = 40) String phone, @NotNull @Size(max = 120) String email,
                            @NotNull @Pattern(regexp = "[A-Z0-9]{3}", message = "3 büyük harf veya rakam olmalı") String einvoicePrefix, @NotNull @Size(max = 40) String serviceAccountingCode,
                            @Min(0) @Max(365) int documentNoticeDays, @Min(0) @Max(365) int uncollectedDays, @NotNull @Size(max = 2000) String workshopTerms,
-                           @Pattern(regexp = "\\s*\\d{1,3}(\\s*,\\s*\\d{1,3})*\\s*", message = "Oranları virgülle ayırarak yazın, örn. 0, 1, 10, 20") String vatRates) {}
+                           @Pattern(regexp = "\\s*\\d{1,3}(\\s*,\\s*\\d{1,3})*\\s*", message = "Oranları virgülle ayırarak yazın, örn. 0, 1, 10, 20") String vatRates,
+                           @Pattern(regexp = "\\s*\\d{1,3}(\\s*,\\s*\\d{1,3})*\\s*", message = "Ayları virgülle ayırarak yazın, örn. 3, 12, 36") String agingMonths) {}
 
     @GetMapping
     public Settings get() {
         return jdbc.sql("""
                 select company_name, hourly_rate, labor_vat_rate, low_stock_default, maintenance_notice_days, cheque_notice_days, payment_days, tax_no, tax_office,
                   address, district, city, phone, email, einvoice_prefix, service_accounting_code,
-                  document_notice_days, uncollected_days, workshop_terms, vat_rates
+                  document_notice_days, uncollected_days, workshop_terms, vat_rates, aging_months
                 from app_settings where id = 1
                 """).query(Settings.class).single();
     }
@@ -43,12 +44,13 @@ public class SettingsController {
                 update app_settings set company_name = :n, hourly_rate = :h, labor_vat_rate = :v, low_stock_default = :l,
                   maintenance_notice_days = :m, cheque_notice_days = :c, payment_days = :p, tax_no = :tn, tax_office = :tof, address = :ad, district = :di, city = :ci,
                   phone = :ph, email = :em, einvoice_prefix = :ep, service_accounting_code = :sc,
-                  document_notice_days = :dn, uncollected_days = :ud, workshop_terms = :wt, vat_rates = coalesce(:vr, vat_rates) where id = 1
+                  document_notice_days = :dn, uncollected_days = :ud, workshop_terms = :wt, vat_rates = coalesce(:vr, vat_rates), aging_months = coalesce(:am, aging_months) where id = 1
                 """).param("n", s.companyName().trim()).param("h", s.hourlyRate()).param("v", s.laborVatRate()).param("l", s.lowStockDefault())
                 .param("m", s.maintenanceNoticeDays()).param("c", s.chequeNoticeDays()).param("p", s.paymentDays())
                 .param("tn", s.taxNo()).param("tof", s.taxOffice()).param("ad", s.address()).param("di", s.district()).param("ci", s.city()).param("ph", s.phone()).param("em", s.email())
                 .param("ep", s.einvoicePrefix()).param("sc", s.serviceAccountingCode().trim())
-                .param("dn", s.documentNoticeDays()).param("ud", s.uncollectedDays()).param("wt", s.workshopTerms()).param("vr", vatRates(s.vatRates()), java.sql.Types.VARCHAR).update();
+                .param("dn", s.documentNoticeDays()).param("ud", s.uncollectedDays()).param("wt", s.workshopTerms()).param("vr", vatRates(s.vatRates()), java.sql.Types.VARCHAR)
+                .param("am", agingMonths(s.agingMonths()), java.sql.Types.VARCHAR).update();
         return get();
     }
 
@@ -58,6 +60,15 @@ public class SettingsController {
         var rates = java.util.Arrays.stream(raw.split(",")).map(x -> Integer.parseInt(x.trim())).distinct().sorted().toList();
         if (rates.stream().anyMatch(r -> r > 100)) throw ApiException.rule("KDV oranı 100'den büyük olamaz");
         return rates.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(","));
+    }
+
+    /** "36, 3,12" gibi yazılanı sıralı ve tekrarsız "3,12,36" yapar. En az bir, en çok altı sınır; 0 ay ve 240 aydan uzunu kabul edilmez. */
+    private static String agingMonths(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        var months = java.util.Arrays.stream(raw.split(",")).map(x -> Integer.parseInt(x.trim())).distinct().sorted().toList();
+        if (months.size() > 6) throw ApiException.rule("En çok altı sınır yazılabilir");
+        if (months.get(0) < 1 || months.get(months.size() - 1) > 240) throw ApiException.rule("Sınırlar 1 ile 240 ay arasında olmalı");
+        return months.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(","));
     }
 
     // ---- KDV tevkifat kodları

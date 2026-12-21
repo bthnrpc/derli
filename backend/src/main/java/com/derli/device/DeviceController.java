@@ -88,7 +88,7 @@ public class DeviceController {
         Device d = new Device();
         if (in.rentProductId() != null) {
             // Stoktaki ürün kiraya verilir: satılabilir stoktan bir adet düşer, mülkiyet bizde kalır
-            if (!modules.has(com.derli.settings.Modules.STOK)) throw ApiException.rule("Stoktan kiraya vermek için Stok modülü açık olmalı");
+            if (!modules.has(com.derli.settings.Modules.STOK)) throw ApiException.rule("Stoktan kiraya vermek için Stok uygulaması açık olmalı");
             d.setRentCost(stock.issue(in.rentProductId(), java.math.BigDecimal.ONE, com.derli.stock.StockMove.Type.RENTAL, "Kiraya verildi: " + in.serialNo().trim().toUpperCase(Locale.ROOT)));
             d.setProductId(in.rentProductId());
             d.setOwnership("RENTED");

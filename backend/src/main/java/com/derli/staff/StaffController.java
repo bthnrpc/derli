@@ -32,6 +32,8 @@ public class StaffController {
     private final Definitions definitions;
     private final Notifier notifier;
     private final ObjectMapper json;
+    private final com.derli.request.RequestController requests;
+    private final com.derli.settings.Modules modules;
 
     public record Rules(PlanData.CalendarSpec calendar, int breakMinutes, BigDecimal overtimeRate, BigDecimal extraRate, BigDecimal restDayRate, BigDecimal holidayRate, String overtimeMode) {}
     public record RulesInput(@NotNull @Valid PlanData.CalendarSpec calendar, @Min(0) @Max(600) int breakMinutes, @NotNull @DecimalMin("1") @DecimalMax("5") BigDecimal overtimeRate,
@@ -268,7 +270,28 @@ public class StaffController {
         jdbc.sql("insert into leave_request (person_id, type_id, from_day, to_day, half_day, status, note, decided_by) values (:p, :t, :f, :to, :h, :s, :n, :by)").param("p", person)
                 .param("t", in.typeId()).param("f", in.fromDay()).param("to", in.toDay()).param("h", in.halfDay()).param("s", manager ? "APPROVED" : "REQUESTED").param("n", in.note(), Types.VARCHAR)
                 .param("by", manager ? currentUser.get().getFullName() : null, Types.VARCHAR).update();
-        if (!manager) notifier.send(jdbc.sql("select id from app_user where role in ('ADMIN','OFFICE') and active").query(Long.class).list(), "%s izin istedi: %s – %s".formatted(p.name(), in.fromDay(), in.toDay()), "/calisanlar?t=izin");
+        if (manager) return;
+        // Talep ve onay modülü açıksa izin ortak onay zincirinden geçer (amir, sonra tanımlı adımlar); değilse eskisi gibi ofise haber gider
+        Long leave = jdbc.sql("select max(id) from leave_request where person_id = :p and from_day = :f and to_day = :t").param("p", person).param("f", in.fromDay()).param("t", in.toDay()).query(Long.class).single();
+        java.time.format.DateTimeFormatter tr = java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy", new java.util.Locale("tr", "TR"));
+        String when = in.fromDay().equals(in.toDay()) ? in.fromDay().format(tr) + (in.halfDay() ? " (yarım gün)" : "") : in.fromDay().format(tr) + " - " + in.toDay().format(tr);
+        boolean sent = modules.has(com.derli.settings.Modules.TALEP)
+                && requests.openFor("LEAVE", currentUser.get().getId(), person, type.name() + ": " + when, in.note() == null || in.note().isBlank() ? null : in.note().trim(), "LEAVE", leave, null, null).isPresent();
+        if (!sent) notifier.send(jdbc.sql("select id from app_user where role in ('ADMIN','OFFICE') and active").query(Long.class).list(), "%s izin istedi: %s – %s".formatted(p.name(), in.fromDay(), in.toDay()), "/calisanlar?t=izin");
+    }
+
+    /** İzin talebi onay zincirinde karara bağlandı: izin kesinleşir, reddedilir ya da (çalışan vazgeçtiyse) silinir. */
+    @org.springframework.context.event.EventListener
+    public void on(com.derli.request.RequestController.Decided e) {
+        if (!"LEAVE".equals(e.sourceKind()) || e.sourceId() == null) return;
+        if (e.outcome().equals("CANCELLED")) {
+            jdbc.sql("delete from leave_request where id = :id and status = 'REQUESTED'").param("id", e.sourceId()).update();
+            return;
+        }
+        boolean approved = e.outcome().equals("APPROVED");
+        // Mesai izni onaylanırken kazanılmış hak yeniden denetlenir; yetmiyorsa onay geri döner
+        if (approved) jdbc.sql(LEAVE + " where l.id = :id and l.status <> 'APPROVED'").param("id", e.sourceId()).query(Leave.class).optional().ifPresent(this::requireComp);
+        jdbc.sql("update leave_request set status = :s, decided_by = :by where id = :id").param("s", approved ? "APPROVED" : "REJECTED").param("by", currentUser.get().getFullName()).param("id", e.sourceId()).update();
     }
 
     @PostMapping("/leaves/{id}/{decision}")
@@ -282,6 +305,8 @@ public class StaffController {
         if (status.equals("APPROVED")) jdbc.sql(LEAVE + " where l.id = :id and l.status <> 'APPROVED'").param("id", id).query(Leave.class).optional().ifPresent(this::requireComp);
         if (jdbc.sql("update leave_request set status = :s, decided_by = :by where id = :id and status <> :s").param("s", status).param("by", currentUser.get().getFullName()).param("id", id).update() == 0)
             throw ApiException.notFound("İzin");
+        // Ofis izni kendi ekranından karara bağladıysa onaydaki talep de kapanır
+        requests.closeLinked("LEAVE", id, status);
         Leave l = jdbc.sql(LEAVE + " where l.id = :id").param("id", id).query(Leave.class).single();
         jdbc.sql("select user_id from person where id = :p and user_id is not null").param("p", l.personId()).query(Long.class).optional().ifPresent(u ->
                 notifier.send(List.of(u), "İzniniz %s: %s – %s".formatted(status.equals("APPROVED") ? "onaylandı" : "reddedildi", l.fromDay(), l.toDay()), "/mesaim"));
@@ -292,6 +317,7 @@ public class StaffController {
         Leave l = jdbc.sql(LEAVE + " where l.id = :id").param("id", id).query(Leave.class).optional().orElseThrow(() -> ApiException.notFound("İzin"));
         access(l.personId());
         if (!manager() && !l.status().equals("REQUESTED")) throw ApiException.rule("Karara bağlanmış izin yalnızca ofis tarafından silinebilir");
+        requests.closeLinked("LEAVE", id, "CANCELLED");
         jdbc.sql("delete from leave_request where id = :id").param("id", id).update();
     }
 

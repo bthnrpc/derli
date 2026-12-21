@@ -86,7 +86,7 @@ public class CustomerStructure {
         Balances.Opens o = balances.open(customerId);
         Map<Long, BigDecimal> out = new HashMap<>();
         add(out, o.invoices(), "select id, site_id from invoice where customer_id = :c and site_id is not null and status = 'ISSUED'", customerId);
-        add(out, o.sales(), "select id, site_id from sale_order where customer_id = :c and site_id is not null and status = 'DONE'", customerId);
+        add(out, o.sales(), "select id, site_id from sale_order where customer_id = :c and site_id is not null and status = 'DONE' and source_kind is null", customerId);
         add(out, o.tickets(), "select id, site_id from ticket where customer_id = :c and site_id is not null and closed_unbilled", customerId);
         return out;
     }

@@ -69,10 +69,8 @@ public class AuthController {
         AppUser u = currentUser.get();
         var levels = access.of(u);
         var open = new java.util.LinkedHashSet<>(modules.open());
-        // Satış paketi satış, satınalma ve finansı birlikte açar; üçü de kapalıysa modül görünmez
-        open.removeIf(m -> m.equals(Modules.SATIS)
-                ? levels.get(Access.SATIS) == Access.Level.NONE && levels.get(Access.SATINALMA) == Access.Level.NONE && levels.get(Access.FINANS) == Access.Level.NONE
-                : levels.get(m.equals(Modules.PERSONEL) ? Access.IK : m) == Access.Level.NONE);
+        // Modül anahtarı yetki bölümüyle aynıdır (insan kaynakları dışında); bölümü göremeyen kullanıcıya modül de görünmez
+        open.removeIf(m -> levels.get(m.equals(Modules.PERSONEL) ? Access.IK : m) == Access.Level.NONE);
         return new Me(u.getId(), u.getUsername(), u.getFullName(), u.getRole(), open, levels);
     }
 

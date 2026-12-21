@@ -34,6 +34,14 @@ public class SaleController {
     /** quote: teklif olarak kaydet. moveStock: ürünleri stoktan düş. done: fatura kesilmeyecek, tamamlandı olarak kaydet. Üçü birbirinden bağımsızdır. */
     public record SaleInput(@NotNull Long customerId, LocalDate date, LocalDate validUntil, @Size(max = 1000) String note, boolean quote, boolean moveStock, Boolean done, Long contractId, Long siteId, @NotEmpty @Size(max = 200) List<@Valid LineInput> lines) {}
     public record ConfirmInput(boolean moveStock) {}
+    public record HistoryInput(@NotNull Long entryId, @Min(0) @Max(100) Integer vatRate, @jakarta.validation.constraints.NotEmpty @Size(max = 300) List<@Valid LineInput> lines) {}
+
+    /** Eski kayıtların aktarımı: müşterinin devir borçlarını eski defterdeki kalemleriyle satışa ve faturaya çevirir. Yalnızca yönetici. */
+    @org.springframework.web.bind.annotation.PostMapping("/history/{customerId}")
+    java.util.Map<String, Integer> history(@org.springframework.web.bind.annotation.PathVariable long customerId, @Valid @RequestBody @Size(min = 1, max = 500) List<@Valid HistoryInput> in) {
+        return java.util.Map.of("converted", sales.fromHistory(customerId, in.stream().map(h -> new SaleService.History(h.entryId(), h.vatRate(),
+                h.lines().stream().map(l -> new SaleService.LineInput(null, l.description(), l.qty(), l.unitPrice(), null)).toList())).toList()));
+    }
 
     @GetMapping
     List<SaleService.Sale> list(@RequestParam(defaultValue = "0") long customerId) {

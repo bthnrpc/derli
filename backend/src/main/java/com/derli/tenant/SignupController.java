@@ -27,21 +27,24 @@ public class SignupController {
     @Value("${derli.tenancy.signup-code}") private String code;
 
     /** open: bu adreste kayıt yapılabilir. domain: firmaların adresinin sonu. */
-    public record Info(boolean open, String domain, boolean needsCode) {}
+    public record Info(boolean open, String domain, boolean needsCode, java.util.List<com.derli.settings.Modules.Pack> packs) {}
     public record Input(@NotBlank @Size(max = 200) String company, @NotBlank @Pattern(regexp = "[a-z][a-z0-9-]{2,39}") String slug, @NotBlank @Size(max = 120) String fullName,
-                        @NotBlank @Pattern(regexp = "[a-z0-9._-]{3,60}") String username, @NotBlank @Size(min = 8, max = 72) String password, @Size(max = 100) String code) {}
+                        @NotBlank @Pattern(regexp = "[a-z0-9._-]{3,60}") String username, @NotBlank @Size(min = 8, max = 72) String password, @Size(max = 100) String code, @Size(max = 40) String pack) {}
     public record Created(String slug, String host) {}
 
     @GetMapping("/info")
     Info info() {
-        return new Info(tenants.enabled() && Tenants.current() == null, tenants.domain(), !code.isBlank());
+        return new Info(tenants.enabled() && Tenants.current() == null, tenants.domain(), !code.isBlank(), com.derli.settings.Modules.PACKS);
     }
 
     @PostMapping
     Created create(@Valid @RequestBody Input in) {
         if (!tenants.enabled() || Tenants.current() != null) throw ApiException.notFound("Sayfa");
         if (!code.isBlank() && !code.equals(in.code())) throw ApiException.rule("Kayıt kodu hatalı");
-        tenants.create(in.slug(), in.company().trim(), in.username(), in.fullName().trim(), encoder.encode(in.password()));
+        // Sektör paketi seçildiyse firma yalnızca o paketin modülleriyle açılır; sonradan Mağaza'dan değiştirir
+        String pack = in.pack() == null || in.pack().isBlank() ? null : in.pack();
+        tenants.create(in.slug(), in.company().trim(), in.username(), in.fullName().trim(), encoder.encode(in.password()), pack,
+                pack == null ? java.util.Map.of() : com.derli.settings.Modules.choiceFor(pack), pack == null ? java.util.List.of() : com.derli.settings.Modules.seedsFor(pack));
         return new Created(in.slug(), in.slug() + "." + tenants.domain());
     }
 }

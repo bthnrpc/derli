@@ -38,18 +38,19 @@ public class CustomerController {
             @Size(max = 3) String withholdingCode, @Min(0) @Max(365) int paymentDays,
             @PositiveOrZero @Digits(integer = 13, fraction = 2) BigDecimal creditLimit, Long groupId, @Size(max = 60) String district,
             @Size(max = 40) String accountingCode, boolean active,
-            Long firmGroupId, @Size(max = 120) String firmGroupName, Long sourceId, Long referrerId, @Size(max = 120) String referrerName, Long wonById) {}
+            Long firmGroupId, @Size(max = 120) String firmGroupName, Long sourceId, Long referrerId, @Size(max = 120) String referrerName, Long wonById,
+            @Size(max = 120) String alias) {}
 
     public record CustomerDto(Long id, String title, String taxNo, String taxOffice, String phone, String email,
                               String city, String address, String note, String withholdingCode, int paymentDays,
                               BigDecimal creditLimit, Long groupId, String district, String accountingCode, boolean active, BigDecimal balance, BigDecimal overdue,
-                              Long firmGroupId, String firmGroupName, Long sourceId, Long referrerId, String referrerName, Long wonById, String wonByName) {
+                              Long firmGroupId, String firmGroupName, Long sourceId, Long referrerId, String referrerName, Long wonById, String wonByName, String alias, LocalDate lastMove) {
         static CustomerDto of(Customer c, Balances.Balance b, Names n) {
             return new CustomerDto(c.getId(), c.getTitle(), c.getTaxNo(), c.getTaxOffice(), c.getPhone(), c.getEmail(),
                     c.getCity(), c.getAddress(), c.getNote(), c.getWithholdingCode(), c.getPaymentDays(), c.getCreditLimit(),
                     c.getGroupId(), c.getDistrict(), c.getAccountingCode(), c.isActive(), b.balance(), b.overdue(),
                     c.getFirmGroupId(), n.groups().get(c.getFirmGroupId()), c.getSourceId(), c.getReferrerId(),
-                    c.getReferrerId() != null ? n.referrers().get(c.getReferrerId()) : c.getReferrerName(), c.getWonById(), n.people().get(c.getWonById()));
+                    c.getReferrerId() != null ? n.referrers().get(c.getReferrerId()) : c.getReferrerName(), c.getWonById(), n.people().get(c.getWonById()), c.getAlias(), null);
         }
     }
 
@@ -103,13 +104,13 @@ public class CustomerController {
         return save(find(id), in);
     }
 
-    /** Cari ekstre; bakiye hareket hareket yürütülür, en yeni üstte döner. */
+    /** Hesap hareketleri: tarih sırasıyla (aynı gün içinde yazılış sırasıyla) yürütülen bakiye; en yeni üstte döner. */
     @GetMapping("/{id}/ledger")
     List<LedgerDto> ledger(@PathVariable Long id) {
         find(id);
         List<LedgerDto> out = new ArrayList<>();
         BigDecimal running = BigDecimal.ZERO;
-        List<LedgerEntry> all = entries.findByCustomerIdOrderById(id);
+        List<LedgerEntry> all = entries.findByCustomerIdOrderByEntryDateAscIdAsc(id);
         java.util.Set<Long> cancelled = all.stream().map(LedgerEntry::getReversalOf).filter(java.util.Objects::nonNull).collect(java.util.stream.Collectors.toSet());
         for (LedgerEntry e : all) {
             running = running.add(e.getDebit()).subtract(e.getCredit());
@@ -117,6 +118,61 @@ public class CustomerController {
                     e.getReference(), e.getNote(), e.getSenderAccount(), cancelled.contains(e.getId())));
         }
         return out.reversed();
+    }
+
+    public record CarryInput(@NotNull @PastOrPresent LocalDate date, @PositiveOrZero @Digits(integer = 13, fraction = 2) BigDecimal debit,
+                             @PositiveOrZero @Digits(integer = 13, fraction = 2) BigDecimal credit, @Size(max = 500) String note, @Size(max = 60) String method) {}
+
+    /**
+     * Devir hareketleri: eski programdan ya da defterden gelen borç ve tahsilatlar, verildiği sırayla yazılır (en eski en önce verilmelidir,
+     * hesap hareketlerindeki yürüyen bakiye kayıt sırasına göre hesaplanır). Kasa ve bankayı etkilemez.
+     */
+    @PostMapping("/{id}/carry")
+    CustomerDto carry(@PathVariable Long id, @Valid @RequestBody @Size(min = 1, max = 2000) List<@Valid CarryInput> in) {
+        Customer c = find(id);
+        for (CarryInput e : in) {
+            BigDecimal[] a = amounts(e);
+            ledger.carry(c, e.date(), a[0], a[1], blankToNull(e.note()), blankToNull(e.method()));
+        }
+        activity.log("CUSTOMER", id, in.size() == 1 ? "Devir hareketi girildi: " + carryText(in.get(0).date(), amounts(in.get(0))[0], amounts(in.get(0))[1]) : in.size() + " devir hareketi girildi");
+        return CustomerDto.of(c, balances.of(id), names());
+    }
+
+    /** Devir hareketi düzeltilir: tarih, borç, tahsilat ve açıklama. Eski ve yeni değer müşterinin geçmişine yazılır. */
+    @PutMapping("/carry/{entryId}")
+    void editCarry(@PathVariable Long entryId, @Valid @RequestBody CarryInput in) {
+        LedgerEntry e = carryEntry(entryId);
+        BigDecimal[] a = amounts(in);
+        String before = carryText(e.getEntryDate(), e.getDebit(), e.getCredit());
+        ledger.editCarry(e, in.date(), a[0], a[1], blankToNull(in.note()));
+        activity.log("CUSTOMER", e.getCustomer().getId(), "Devir hareketi düzeltildi: " + before + " → " + carryText(in.date(), a[0], a[1]));
+    }
+
+    /** Yanlış girilmiş devir hareketi silinir; ne silindiği müşterinin geçmişinde kalır. */
+    @DeleteMapping("/carry/{entryId}")
+    void removeCarry(@PathVariable Long entryId) {
+        LedgerEntry e = carryEntry(entryId);
+        Long customer = e.getCustomer().getId();
+        String what = carryText(e.getEntryDate(), e.getDebit(), e.getCredit()) + (e.getNote() == null ? "" : ", " + e.getNote());
+        ledger.removeCarry(e);
+        activity.log("CUSTOMER", customer, "Devir hareketi silindi: " + what);
+    }
+
+    private LedgerEntry carryEntry(Long entryId) {
+        return entries.findById(entryId).filter(e -> e.getType() == LedgerEntry.Type.CARRY).orElseThrow(() -> ApiException.notFound("Devir hareketi"));
+    }
+
+    private static BigDecimal[] amounts(CarryInput e) {
+        BigDecimal debit = e.debit() == null ? BigDecimal.ZERO : e.debit(), credit = e.credit() == null ? BigDecimal.ZERO : e.credit();
+        if (debit.signum() == 0 && credit.signum() == 0) throw ApiException.rule("Devir hareketinde borç ya da tahsilat tutarı olmalı");
+        return new BigDecimal[] {debit, credit};
+    }
+
+    private static String carryText(LocalDate date, BigDecimal debit, BigDecimal credit) {
+        List<String> parts = new ArrayList<>(List.of(date.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy"))));
+        if (debit.signum() != 0) parts.add("borç " + debit.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString() + " ₺");
+        if (credit.signum() != 0) parts.add("tahsilat " + credit.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString() + " ₺");
+        return String.join(", ", parts);
     }
 
     public record Referred(Long id, String title, String city) {}
@@ -136,18 +192,21 @@ public class CustomerController {
     }
 
     /** source: SALE, SERVICE, CONTRACT veya FREE (garanti/sözleşme kapsamında ücretsiz verilen parça). */
-    public record GivenDto(LocalDate date, String source, String document, Long invoiceId, Long ticketId, String name, BigDecimal qty, String unit,
+    public record GivenDto(LocalDate date, String source, String document, Long invoiceId, Long ticketId, Long saleId, String name, BigDecimal qty, String unit,
                            BigDecimal amount) {}
 
-    /** Müşteriye verilen her kalem: kesilmiş fatura satırları ve ücretsiz takılan parçalar. Tutarlar KDV hariçtir. */
+    /** Müşteriye verilen her kalem: kesilmiş fatura satırları, faturasız tamamlanan satışların kalemleri ve ücretsiz takılan parçalar. Tutarlar KDV hariçtir. */
     @GetMapping("/{id}/given")
     List<GivenDto> given(@PathVariable Long id) {
         find(id);
         return jdbc.sql("""
-                select i.issue_date as date, i.source, i.no as document, i.id as invoice_id, cast(null as bigint) as ticket_id, l.description as name, l.qty, l.unit, l.net as amount
+                select i.issue_date as date, i.source, i.no as document, i.id as invoice_id, cast(null as bigint) as ticket_id, cast(null as bigint) as sale_id, l.description as name, l.qty, l.unit, l.net as amount
                 from invoice_line l join invoice i on i.id = l.invoice_id where i.customer_id = :id and i.status = 'ISSUED'
                 union all
-                select cast(t.completed_at as date), 'FREE', t.no, null, t.id, p.name, tp.qty, p.unit, 0
+                select o.order_date, 'SALE', o.no, null, null, o.id, l.description, l.qty, l.unit, l.net
+                from sale_order_line l join sale_order o on o.id = l.order_id where o.customer_id = :id and o.status = 'DONE' and o.source_kind is null
+                union all
+                select cast(t.completed_at as date), 'FREE', t.no, null, t.id, null, p.name, tp.qty, p.unit, 0
                 from ticket_part tp join ticket t on t.id = tp.ticket_id join product p on p.id = tp.product_id
                 where t.customer_id = :id and t.status = 'COMPLETED' and t.parts_covered
                 order by 1 desc limit 3000
@@ -249,6 +308,7 @@ public class CustomerController {
         c.setDistrict(blankToNull(in.district()));
         c.setAccountingCode(blankToNull(in.accountingCode()));
         c.setActive(in.active());
+        c.setAlias(blankToNull(in.alias()));
         c.setFirmGroupId(firmGroup(in));
         var source = in.sourceId() == null ? null : definitions.require(Definitions.Kind.CUSTOMER_SOURCE, in.sourceId(), "Edinme şekli");
         c.setSourceId(in.sourceId());

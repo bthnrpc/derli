@@ -108,11 +108,13 @@ export interface Company { id: number; name: string; taxNo: string | null; taxOf
 /** allowed: kullanıcının seçebileceği şubeler. */
 export interface Org { companies: Company[]; allowed: number[] }
 export type Level = 'NONE' | 'READ' | 'WRITE' | 'FULL';
-/** access: bölüm başına yetki (musteri, servis, stok, satis, finans, proje, ik). modules yalnızca kullanıcının görebildiği modülleri içerir. */
+/** access: bölüm başına yetki (musteri, servis, stok, satis, satinalma, finans, proje, ik). modules: firmada açık olan ve kullanıcının görebildiği modüller (servis, stok, satis, satinalma, finans, proje, personel). */
+/** Borcun yaşı dilimi: borçlu müşterinin son hareketinden bugüne geçen süre. Dilimleri sunucu Ayarlar'daki sınırlardan üretir (adı ve kaçar müşteri). */
+export interface Age { key: string; label: string; count: number; amount: number }
 export interface Me { id: number; username: string; fullName: string; role: Role; modules: string[]; access: Record<string, Level> }
 export interface Option { id: number; label: string }
 export interface DeviceOption extends Option { customerId: number }
-export interface ProductOption extends Option { unit: string; stockQty: number; salePrice: number; vatRate: number }
+export interface ProductOption extends Option { unit: string; stockQty: number; salePrice: number; vatRate: number; tracked: boolean }
 export interface CodeOption { code: string; name: string; tenths: number }
 export type Place = 'ON_SITE' | 'CARRY_IN' | 'PICKUP';
 export type TicketStatus = 'OPEN' | 'IN_PROGRESS' | 'WAITING_PART' | 'COMPLETED' | 'CANCELLED';
@@ -140,7 +142,9 @@ export interface Customer {
   id: number; title: string; taxNo: string | null; taxOffice: string | null; phone: string | null; email: string | null;
   city: string | null; address: string | null; note: string | null; withholdingCode: string | null; paymentDays: number;
   creditLimit: number | null; groupId: number | null; district: string | null; accountingCode: string | null; active: boolean; balance: number; overdue: number;
-  firmGroupId: number | null; firmGroupName: string | null; sourceId: number | null; referrerId: number | null; referrerName: string | null; wonById: number | null; wonByName: string | null;
+  /** Hesabındaki en yeni borç ya da tahsilatın tarihi; yalnızca müşteri listesinde dolar. */
+  lastMove?: string | null;
+  firmGroupId: number | null; firmGroupName: string | null; sourceId: number | null; referrerId: number | null; referrerName: string | null; wonById: number | null; wonByName: string | null; alias: string | null;
 }
 export interface FirmGroup { id: number; name: string; count: number }
 /** open: şubenin belgelerinde kalan borç. */
@@ -160,6 +164,8 @@ export interface Reading { id: number; readOn: string; bw: number; color: number
 export interface Product {
   id: number; sku: string; name: string; typeId: number; unit: string; salePrice: number; vatRate: number; stockQty: number;
   avgCost: number; minStock: number | null; maxStock: number; active: boolean; warnAt: number; low: boolean; accountingCode: string | null;
+  /** Stoğu tutulur mu; hizmet türü kalemde kapalıdır. */
+  tracked: boolean;
   /** Şube seçiliyken seçili şubelerdeki miktar. */
   hereQty?: number | null;
 }
@@ -201,16 +207,16 @@ export interface Dashboard {
   };
 }
 export interface Given {
-  date: string; source: 'SALE' | 'SERVICE' | 'CONTRACT' | 'FREE'; document: string; invoiceId: number | null; ticketId: number | null;
+  date: string; source: 'SALE' | 'SERVICE' | 'CONTRACT' | 'FREE'; document: string; invoiceId: number | null; ticketId: number | null; saleId: number | null;
   name: string; qty: number; unit: string; amount: number;
 }
-export type DefinitionKind = 'PRODUCT_TYPE' | 'UNIT' | 'TICKET_TYPE' | 'PAYMENT_METHOD' | 'CUSTOMER_GROUP' | 'TASK_TYPE' | 'EXPENSE_TYPE' | 'LEAVE_TYPE' | 'DOCUMENT_TYPE' | 'EMPLOYMENT_TYPE' | 'CONTRACT_TYPE' | 'WORKSHOP_STAGE' | 'FAULT_GROUP' | 'KB_TOPIC' | 'CUSTOMER_SOURCE';
+export type DefinitionKind = 'PRODUCT_TYPE' | 'UNIT' | 'TICKET_TYPE' | 'PAYMENT_METHOD' | 'CUSTOMER_GROUP' | 'TASK_TYPE' | 'EXPENSE_TYPE' | 'LEAVE_TYPE' | 'DOCUMENT_TYPE' | 'EMPLOYMENT_TYPE' | 'CONTRACT_TYPE' | 'WORKSHOP_STAGE' | 'FAULT_GROUP' | 'KB_TOPIC' | 'CUSTOMER_SOURCE' | 'REQUEST_TYPE';
 /** cash: ödeme yöntemi bir kasaya (nakit) bağlı. */
 export interface Definition { id: number; kind: DefinitionKind; name: string; behavior: string | null; sort: number; active: boolean; used: boolean; cash: boolean | null }
 export interface Settings {
   companyName: string; hourlyRate: number; laborVatRate: number; lowStockDefault: number; maintenanceNoticeDays: number; chequeNoticeDays: number; paymentDays: number;
   taxNo: string; taxOffice: string; address: string; district: string; city: string; phone: string; email: string; einvoicePrefix: string; serviceAccountingCode: string;
-  documentNoticeDays: number; uncollectedDays: number; workshopTerms: string; vatRates: string;
+  documentNoticeDays: number; uncollectedDays: number; workshopTerms: string; vatRates: string; agingMonths: string;
 }
 /** Ayarlar'daki geçerli KDV oranları; kayıttaki eski oran listede yoksa o da seçenek olarak kalır. */
 export function useVatRates(keep?: number | null) {

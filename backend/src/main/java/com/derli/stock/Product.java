@@ -26,4 +26,6 @@ public class Product extends BaseEntity {
     /** Muhasebe programındaki stok kodu. */
     private String accountingCode;
     private boolean active = true;
+    /** Stoğu tutulur mu? Hizmet ve işçilik gibi kalemlerde kapalıdır: satılır ve alınır ama miktarı izlenmez. */
+    private boolean tracked = true;
 }

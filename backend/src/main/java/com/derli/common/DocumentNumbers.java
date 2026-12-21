@@ -15,7 +15,12 @@ public class DocumentNumbers {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public String next(String kind) {
-        int year = LocalDate.now().getYear();
+        return next(kind, LocalDate.now().getYear());
+    }
+
+    /** Geçmiş tarihli belge (eski kayıtların aktarımı) kendi yılının sırasından numara alır; bu yılın numaralarını tüketmez. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public String next(String kind, int year) {
         long no = jdbc.sql("""
                 insert into document_counter (kind, year, last_no) values (:kind, :year, 1)
                 on conflict (kind, year) do update set last_no = document_counter.last_no + 1
