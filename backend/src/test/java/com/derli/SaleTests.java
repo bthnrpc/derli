@@ -105,7 +105,7 @@ class SaleTests {
         assertThat(JsonPath.<String>read(ok(post("/api/sales/" + fourth + "/done"), null), "$.sale.status")).isEqualTo("DONE");
         assertThat(JsonPath.<List<Object>>read(ok(get("/api/sales?customerId=" + customer), null), "$[*].id")).hasSize(4);
 
-        // Faturasız tamamlanan satış müşteriye KDV'siz tutarı borç yazar: fatura 3000 + satış 2500 (faturasız işte KDV olmaz)
+        // Cari satış olarak tamamlanan satış müşteriye KDV'siz tutarı borç yazar: fatura 3000 + satış 2500 (faturasız işte KDV olmaz)
         java.util.function.Supplier<Double> balance = () -> { try { return JsonPath.<Number>read(ok(get("/api/customers/" + customer), null), "$.balance").doubleValue(); } catch (Exception e) { throw new RuntimeException(e); } };
         assertThat(balance.get()).isEqualTo(5500);
         long method = ((Number) JsonPath.<List<Object>>read(ok(get("/api/lookup/definitions"), null), "$[?(@.name=='Nakit')].id").get(0)).longValue();

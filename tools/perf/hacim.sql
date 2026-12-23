@@ -20,7 +20,7 @@ insert into ticket (no, customer_id, device_id, type, type_id, priority, status,
   from generate_series(1, 20000) g join device d on d.id = (select min(id) from device) + (g % 6000);
 insert into ticket_event (ticket_id, at, by_user, message, flow) select t.id, t.opened_at, 'Yönetici', 'Kayıt açıldı', true from ticket t;
 insert into sale_order (no, customer_id, status, order_date, net, vat, total, created_by) select 'STS-P-' || g, (select min(id) from customer) + (g % 3000), case when g % 4 = 0 then 'DONE' else 'CONFIRMED' end, current_date - (g % 600), 500, 100, 600, 'Yönetici' from generate_series(1, 3000) g;
-insert into ledger_entry (customer_id, entry_date, type, debit, credit, reference, note, created_by, link_kind, link_id) select customer_id, order_date, 'SALE', net, 0, no, 'Faturasız satış', 'admin', 'SALE', id from sale_order where status = 'DONE';
+insert into ledger_entry (customer_id, entry_date, type, debit, credit, reference, note, created_by, link_kind, link_id) select customer_id, order_date, 'SALE', net, 0, no, 'Cari satış', 'admin', 'SALE', id from sale_order where status = 'DONE';
 commit;
 analyze;
 select 'musteri', count(*) from customer union all select 'cihaz', count(*) from device union all select 'fatura', count(*) from invoice union all select 'cari hareket', count(*) from ledger_entry union all select 'servis', count(*) from ticket union all select 'satis', count(*) from sale_order;

@@ -27,7 +27,7 @@ public class EarningsController {
               select i.issue_date as day, i.source, i.customer_id, l.product_id, l.net as income, case when l.moves_stock then l.qty * coalesce(l.unit_cost, 0) else 0 end as cost
               from invoice_line l join invoice i on i.id = l.invoice_id where i.status = 'ISSUED'
               union all
-              -- Faturasız tamamlanan satış da gelirdir (KDV'siz tutarıyla); servis kaydından gelen faturasız iş "servis" kaynağında sayılır.
+              -- Cari satış olarak tamamlanan satış da gelirdir (KDV'siz tutarıyla); servis kaydından gelen faturasız iş "servis" kaynağında sayılır.
               -- Parça maliyeti servis kaydından ayrıca geldiği için kaynaklı satışta maliyet yeniden yazılmaz
               select o.order_date, coalesce(o.source_kind, 'SALE'), o.customer_id, l.product_id, l.net,
                      case when o.moved_stock and o.source_kind is null then l.qty * coalesce(l.unit_cost, 0) else 0 end

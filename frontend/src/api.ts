@@ -132,7 +132,7 @@ export interface TicketDetail {
   invoiceId: number | null; totalMinutes: number; billableNet: number;
   accessories: string | null; conditionNote: string | null; deliveredAt: string | null; deliveredTo: string | null; loaner: string | null; loanerReturned: boolean;
   quoteAmount: number | null; quoteNote: string | null; company: { name: string; phone: string; address: string; terms: string };
-  /** Faturasız kapatıldıysa müşteriye yazılan KDV'siz borç. */
+  /** Cari servis olarak kapatıldıysa müşteriye yazılan KDV'siz borç. */
   unbilledAmount: number | null; siteName: string | null;
   parts: { id: number; name: string; qty: number; unit: string; unitPrice: number; net: number }[];
   work: { id: number; userId: number; userName: string; date: string; minutes: number; note: string | null }[];

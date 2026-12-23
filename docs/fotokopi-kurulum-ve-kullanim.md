@@ -115,14 +115,14 @@ Servis kaydının sayfasından açılır: yerinde yapılan işte **Servis formu*
 
 **İmza al** düğmesiyle müşteri telefonda ya da tablette parmağıyla imza atar. Adı soyadı yazılır, imza kayda eklenir ve fişin altına basılır.
 
-### 3.4 Servisin faturası ve faturasız kapatma
+### 3.4 Servisin faturası ve cari servis olarak kapatma
 
 Tamamlanan ücretli servis **Kayıtlar** ekranında "Fatura bekliyor" süzgecinde görünür. Kaydın başlığında iki seçenek vardır:
 
 - **Fatura oluştur:** işçiliği ve parçaları taslak faturaya çevirir. Garanti ya da sözleşme kapsamındaki işlerde kapsam dışı kalan kalemler faturaya girer.
-- **Faturasız kapat:** fatura kesilmeyecekse. İşçilik ve parça tutarı müşteriye **KDV'siz** borç yazılır (faturasız işte KDV olmaz) ve kayıt fatura bekleyenlerden çıkar. Tutar yoksa (garanti, sözleşme) borç yazılmaz. Sonra başlıktaki **Tahsilat gir** ile ödeme alınır.
+- **Cari servis olarak kapat:** fatura kesilmeyecekse. İşçilik ve parça tutarı müşteriye **KDV'siz** borç yazılır (cari satışta ve cari serviste KDV olmaz) ve kayıt fatura bekleyenlerden çıkar. Tutar yoksa (garanti, sözleşme) borç yazılmaz. Sonra başlıktaki **Tahsilat gir** ile ödeme alınır.
 
-Faturasız kapatılan kayda sonradan fatura kesmek için sayfanın altındaki **Faturasız kapatmayı geri al** kullanılır: yazılan borç geri alınır, kayıt yeniden faturalanabilir.
+Cari servis olarak kapatılan kayda sonradan fatura kesmek için sayfanın altındaki **Cari servis kapatmasını geri al** kullanılır: yazılan borç geri alınır, kayıt yeniden faturalanabilir.
 
 ### 3.5 Satış: teklif, satış, fatura
 
@@ -134,7 +134,7 @@ Yazıcı, toner ya da başka ürün satarken **Satış → Satışlar**.
 4. Satışın sayfasında **Fatura oluştur**: taslak fatura açılır. Fatura ayrı bir adımdır; basmazsanız oluşmaz.
 5. Taslak faturada **Kesinleştir** denince fatura numara alır ve müşterinin borcuna yazılır.
 
-**Fatura kesilmeyecek satış:** Yeni satış ekranında "Fatura kesilmeyecek" kutusunu işaretleyin ya da satışın sayfasında **Faturasız tamamla** deyin. Satış "Tamamlandı" olur, fatura bekleyenler listesine girmez ve müşteriye **KDV'siz** tutar borç yazılır; ekranda ve çıktıda da KDV görünmez. Sonradan **Yeniden aç** ile fatura kesilebilir; o zaman KDV eklenir.
+**Fatura kesilmeyecek satış:** Yeni satış ekranında "Fatura kesilmeyecek" kutusunu işaretleyin ya da satışın sayfasında **Cari satış olarak tamamla** deyin. Satış "Tamamlandı" olur, fatura bekleyenler listesine girmez ve müşteriye **KDV'siz** tutar borç yazılır; ekranda ve çıktıda da KDV görünmez. Sonradan **Yeniden aç** ile fatura kesilebilir; o zaman KDV eklenir.
 
 **Fatura iptali:** kesilmiş fatura iptal edilince müşterinin borcu ters kayıtla silinir. Faturaya tahsilat girilmişse para iade edilmez, müşterinin alacağı olarak kalır; fatura bir satıştan ya da servis kaydından geldiyse tahsilat o işe bağlanır ve yeniden faturalanınca yeni faturaya sayılır. Parayı geri verdiyseniz müşteri sayfasının altındaki **Para iadesi yap** ile kaydedin. "Ürünleri stoktan düş" kutusu bundan bağımsızdır: ürün stoktan zaten çıkmışsa kapatırsınız.
 
@@ -151,14 +151,14 @@ Teklif, satış ve faturada **Yazdır / PDF** düğmesi bir pencere açar.
 
 ### 3.7 Tahsilat
 
-Müşterinin sayfasında, faturada, satışın ya da faturasız kapatılan servis kaydının sayfasında **Tahsilat gir**. Tutar, tarih, açıklama ve ödeme yöntemi yazılır. Para bankaya geldiyse **Gönderen hesap / IBAN** alanı çıkar: bir kez yazılır, o müşterinin sonraki tahsilatlarında listeden seçilir. "Hangi fatura ya da iş için?" alanında müşterinin açık faturası, satışı ya da servis kaydı seçilebilir; faturadan ya da satıştan açılırsa kendiliğinden seçili gelir.
+Müşterinin sayfasında, faturada, satışın ya da cari servis olarak kapatılan servis kaydının sayfasında **Tahsilat gir**. Tutar, tarih, açıklama ve ödeme yöntemi yazılır. Para bankaya geldiyse **Gönderen hesap / IBAN** alanı çıkar: bir kez yazılır, o müşterinin sonraki tahsilatlarında listeden seçilir. "Hangi fatura ya da iş için?" alanında müşterinin açık faturası, satışı ya da servis kaydı seçilebilir; faturadan ya da satıştan açılırsa kendiliğinden seçili gelir.
 
 - Seçilirse tahsilat o faturanın ya da işin borcunu kapatır.
 - Henüz faturalanmamış bir satış ya da servis işi seçilirse ön ödeme olur; fatura kesilince ona sayılır.
 - Seçilmezse en eski borçtan düşülür.
 - Çek ya da senet aldıysanız aynı ekrandaki bağlantıdan çek girişine geçin; çek de aynı faturaya ya da işe bağlanır. Çek karşılıksız çıkarsa o borç yeniden açılır.
 
-Tahsilat ödeme yöntemine bağlı kasaya ya da bankaya işlenir. Faturasız tamamlanan satış ve faturasız kapatılan servis de müşteriye borç yazar; tahsilatı girilince kapanır.
+Tahsilat ödeme yöntemine bağlı kasaya ya da bankaya işlenir. Cari satış olarak tamamlanan satış ve cari servis olarak kapatılan servis de müşteriye borç yazar; tahsilatı girilince kapanır.
 
 **Tahsilatın sayfası:** müşterinin **Hesap hareketleri** sekmesinde tahsilata tıklayınca kendi sayfası açılır. Açıklama ve gönderen hesap düzeltilebilir, dekont dosya olarak eklenir, not düşülür. Tutar ve tarih değiştirilemez: yanlış girilen tahsilat **Tahsilatı iptal et** ile iptal edilir (borç ve kasa ters kayıtla düzelir), doğrusu yeniden girilir.
 

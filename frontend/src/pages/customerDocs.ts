@@ -15,8 +15,8 @@ export function useCustomerDocs(customerId: number | null, enabled = true): { va
   const tickets = useGet<TicketRow[]>(`/tickets?customerId=${customerId}`, servis).data ?? [];
   return [{ value: '', label: 'Seçme: en eski borçtan düşülür' },
     ...invoices.filter((i) => i.status === 'ISSUED' && i.openAmount > 0).map((i) => ({ value: `INVOICE:${i.id}`, label: `Fatura ${i.no}, kalan ${money(i.openAmount)}` })),
-    ...sales.filter((x) => x.status === 'DONE' || (x.status === 'CONFIRMED' && (x.invoiceId == null || x.invoiceStatus === 'CANCELLED'))).map((x) => ({ value: `SALE:${x.id}`, label: `Satış ${x.no}, ${x.status === 'DONE' ? `${money(x.net)} (faturasız)` : `${money(x.total)} (henüz faturalanmadı)`}` })),
-    ...tickets.filter((t) => !t.invoiced && t.status !== 'CANCELLED' && (t.coverage === 'NONE' || t.closedUnbilled)).map((t) => ({ value: `TICKET:${t.id}`, label: `Servis ${t.no} (${t.closedUnbilled ? 'faturasız kapatıldı' : 'henüz faturalanmadı'})` }))];
+    ...sales.filter((x) => x.status === 'DONE' || (x.status === 'CONFIRMED' && (x.invoiceId == null || x.invoiceStatus === 'CANCELLED'))).map((x) => ({ value: `SALE:${x.id}`, label: `Satış ${x.no}, ${x.status === 'DONE' ? `${money(x.net)} (cari satış)` : `${money(x.total)} (henüz faturalanmadı)`}` })),
+    ...tickets.filter((t) => !t.invoiced && t.status !== 'CANCELLED' && (t.coverage === 'NONE' || t.closedUnbilled)).map((t) => ({ value: `TICKET:${t.id}`, label: `Servis ${t.no} (${t.closedUnbilled ? 'cari servis olarak kapatıldı' : 'henüz faturalanmadı'})` }))];
 }
 
 /** "INVOICE:12" değerini sunucunun beklediği iki alana çevirir. */

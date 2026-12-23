@@ -6,7 +6,11 @@ Derli: teknik servis + stok + ön muhasebe + proje yönetimi + puantaj. Jira ve 
 
 **Kurgu `docs/mimari.md`'dedir (KESİN KURAL, kullanıcı 22 Aralık 2026: "mantığı, kurguyu, modül mantığını, parametrik durumları, analitik hesabı md'ye yaz; bir daha bu nasıl diye sorma, değişiklik yaparsan güncelle").** Modüllerin birbirine bağlanışı, parametrik yapı, paranın akışı, alınan şeyin nereye gittiği, bütçe ve onay orada anlatılır. Bu konularda bir şey yazmadan önce o belge okunur; kurguyu değiştiren her iş aynı oturumda o belgeyi de günceller. Kullanıcıya "bu nasıl olsun" diye sorulmadan önce cevabın o belgede olup olmadığına bakılır.
 
-## Şu an neredeyiz (22 Aralık 2026)
+## Şu an neredeyiz (24 Aralık 2026)
+
+**24 Aralık 2026:** "faturasız" adı "cari satış / cari servis" oldu (V53, commit edilmedi; öncesinin yedeği `../derli-fotokopi-aktarim/yedek-2026-12-24-ad-degisikligi-oncesi.dump`). Aşağıdaki bekleyen sorular hâlâ açık.
+
+## 22 Aralık 2026 oturum sonu
 
 **Oturum sonu durumu (22 Aralık 2026 gecesi): kullanıcı aktarılan fotokopi sistemini (http://localhost:8098, `admin` / `derli-demo`) bir süre kendisi kullanıp deneyecek, sonra devam edilecek.** 22 Aralık 2026'da hepsi `main`'e commit edildi (111d51f, V44–V52), push edilmedi; push kullanıcı isteyince. Kurgunun tamamı `docs/mimari.md`'dedir. Devam ederken önce şunlar:
 - **Kullanıcıya önerilen, cevabı beklenen:** eski tahsilatları (devir alacak satırları, 3.647 satır, 7,28 milyon ₺; hiçbiri belgeye bağlı değil) aynı gün ve aynı tutardaki satışa ve faturaya bağlamak. Şu an bir faturanın "ödendi" görünmesi bağlanmamış tahsilatın en eski borçtan düşülmesiyle hesaplanıyor (`Balances.open`); bakiye doğru, belge-tahsilat bağı yok. Yapılırsa bakiye değişmemeli, tahsilat kasaya yazılmamalı (devir kalır), yalnızca `link_kind/link_id` dolar ve `Balances` bağlı devir alacağını da belgeye saymalı.
@@ -102,6 +106,7 @@ Kullanıcı kararları: entegrasyonlar popüler firmalara göre yapılır; fazla
 
 ## Müşteride tespit edilen kurallar (kullanıcı kararları, 20 Aralık 2026)
 
+- **Adı "cari satış" ve "cari servis"tir, "faturasız" kelimesi kullanıcıya gösterilmez (KESİN KURAL, kullanıcı 24 Aralık 2026; ad sabittir, ayar değildir):** fatura kesilmeden cariye yazılan satış ekranda, ekstrede (müşteriye giden PDF ve e-posta dahil), geçmişte, düğmelerde ve kılavuzda "Cari satış", servis "Cari servis"tir ("Cari satış olarak tamamla", "Cari servis olarak kapat"). V53 eski kayıtların açıklamalarını ve geçmiş satırlarını çevirdi. Satışlar ekranında durum etiketi ve kutu "Cari satış"tır. Kodda ve bu belgedeki eski kural adlarında "faturasız" teknik terim olarak kalabilir; yeni ekran yazısı, ileti ya da çıktı yazarken kullanılmaz. Firmanın eski defterinden gelen kendi notlarına dokunulmaz.
 - **Faturasız işte KDV olmaz (KESİN KURAL, kullanıcı: "faturasız da hiç KDV düşünülmesin"):** faturasız tamamlanan satış (`DONE`) ve faturasız kapatılan servis kaydı müşteriye KDV'siz tutarı borç yazar; ekranda, çıktıda, ekstrede ve açık borç dağılımında (`Balances.open`) da tutar KDV'sizdir. Seçenek ya da ayar yoktur. Sonradan fatura kesilecekse kayıt yeniden açılır, borç ters kayıtla geri alınır, fatura KDV'siyle kesilir. V39 eski faturasız satışların KDV'sini ters kayıtla düzeltti.
 - **Servis kaydı faturasız kapatılır** (`TicketService.closeUnbilled`, `ticket.closed_unbilled/unbilled_amount/unbilled_on`, cari türü `SERVICE`): tamamlanmış ve faturası olmayan kayıtta başlıkta "Fatura oluştur"un yanında "Faturasız kapat" durur. Tutar sıfırsa borç yazılmaz. Geri alma `reopenBilling` (en altta, tehlikeli işlem); kayıt yeniden açılır ya da iptal edilirse borç kendiliğinden geri alınır. Faturasız kapatılmış kayıt faturalanamaz ve ücreti değiştirilemez.
 - **Fatura iptalinde tahsilat (ERP'lerdeki gibi):** para iade edilmez, müşterinin alacağı olarak kalır. Faturaya bağlı girilmiş tahsilat ve çek, faturanın çıktığı işe taşınır (`LedgerService.relink`; servis kaydında `TicketService.on`, satışta `SaleService.on`), iş yeniden faturalanınca yeni faturaya sayılır. Geri ödeme ayrı işlemdir: müşteri sayfasının altındaki "Para iadesi yap" (`REFUND`, kasadan çıkış).

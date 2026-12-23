@@ -31,7 +31,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class TicketLists {
     private static final String FROM = " from ticket t join customer c on c.id = t.customer_id left join device d on d.id = t.device_id left join app_user u on u.id = t.technician_id";
     private static final String OPEN = "t.status not in ('COMPLETED','CANCELLED')";
-    /** Tamamlanmış, faturalanmamış, faturasız kapatılmamış ve kapsam dışı ücretli kalemi olan kayıt (TicketRepository.idsToInvoice ile aynı kural). */
+    /** Tamamlanmış, faturalanmamış, cari servis olarak kapatılmamış ve kapsam dışı ücretli kalemi olan kayıt (TicketRepository.idsToInvoice ile aynı kural). */
     private static final String TO_INVOICE = """
             (t.status = 'COMPLETED' and t.invoice_id is null and not t.closed_unbilled and (
               (not t.labor_covered and t.labor_fee > 0) or

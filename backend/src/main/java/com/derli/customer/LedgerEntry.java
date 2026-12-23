@@ -13,7 +13,7 @@ import lombok.Setter;
 public class LedgerEntry extends BaseEntity {
     public enum Type {
         INVOICE, INVOICE_CANCEL, PAYMENT, CHEQUE, CHEQUE_RETURN, SALE, SALE_CANCEL,
-        /** Faturasız kapatılan servis kaydının borcu ve geri alınması. */
+        /** Cari servis olarak kapatılan servis kaydının borcu ve geri alınması. */
         SERVICE, SERVICE_CANCEL,
         /** Yanlış girilen tahsilatın ters kaydı; müşteriye geri ödenen para. */
         PAYMENT_CANCEL, REFUND,

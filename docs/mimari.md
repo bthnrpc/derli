@@ -74,6 +74,8 @@ Firmadan firmaya değişebilecek her şey koda gömülmez, Ayarlar'dan tanımlan
 
 Tek yön: **iş → satış → fatura → cari → kasa/banka.**
 
+**Adlandırma:** fatura kesilmeden cariye yazılan satışın adı **cari satış**, servisin adı **cari servis**tir. Kullanıcının gördüğü hiçbir yerde "faturasız" yazmaz; bu belgede geçen "faturasız" aynı şeyin teknik adıdır.
+
 - **Satış (`sale_order`) ticari kayıttır:** teklif (TKL) ya da satış (STS). Fatura ayrı adımdır. Faturasız tamamlanan satış müşteriye KDV'siz borç yazar.
 - **Para isteyen her sektör modülü işini satışa bırakır** (`SaleService.fromSource`). Satışın `source_kind / source_id / source_no` alanları kaynağı taşır; kaynağın tek satışı olur. Fiyat, KDV ve fatura mantığını sektör modülü yazmaz.
 - **Teknik servis örneği:** tamamlanan kayıtta "Fatura oluştur" denince kapsam dışı işçilik ve ücretli parçalar satışa gider, faturayı satış üretir; fatura yine "servis" kaynaklıdır ve servis numarasını taşır. Parça stoktan takıldığı anda düştüğü için bu satış stoğa dokunmaz. Kaynaklı satış Satışlar listesinde görünür ama satış ekranından yönetilmez (fatura, faturasız kapatma, iptal servis kaydından yapılır).

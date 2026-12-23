@@ -252,7 +252,7 @@ public class TicketService {
         requireOffice();
         Ticket t = find(id);
         if (t.getInvoice() != null) throw ApiException.rule("Faturalanmış kayıt değiştirilemez");
-        if (t.isClosedUnbilled()) throw ApiException.rule("Faturasız kapatılmış kaydın ücreti değiştirilemez, önce kapatmayı geri alın");
+        if (t.isClosedUnbilled()) throw ApiException.rule("Cari servis olarak kapatılmış kaydın ücreti değiştirilemez, önce kapatmayı geri alın");
         t.setLaborCovered(laborCovered);
         t.setPartsCovered(partsCovered);
         t.setLaborRate(laborRate);
@@ -318,7 +318,7 @@ public class TicketService {
     private void apply(Ticket t, Ticket.Status next, String resolution) {
         if (!t.getStatus().canMoveTo(next)) throw ApiException.rule("Bu durum değişikliği yapılamaz");
         if (t.getInvoice() != null) throw ApiException.rule("Faturalanmış kayıt yeniden açılamaz, önce faturayı iptal edin");
-        // Faturasız kapatılmış kayıt yeniden açılır ya da iptal edilirse yazılan borç geri alınır
+        // Cari servis olarak kapatılmış kayıt yeniden açılır ya da iptal edilirse yazılan borç geri alınır
         if (t.isClosedUnbilled()) undoUnbilled(t);
         if (next == Ticket.Status.CANCELLED && parts.existsByTicketId(t.getId()))
             throw ApiException.rule("İptal etmeden önce kullanılan parçaları çıkarın");
@@ -394,7 +394,7 @@ public class TicketService {
         Ticket t = find(id);
         if (t.getStatus() != Ticket.Status.COMPLETED) throw ApiException.rule("Yalnızca tamamlanan kayıt faturalanabilir");
         if (t.getInvoice() != null) throw ApiException.rule("Bu kayıt zaten faturalandı");
-        if (t.isClosedUnbilled()) throw ApiException.rule("Bu kayıt faturasız kapatıldı. Fatura kesmek için önce faturasız kapatmayı geri alın");
+        if (t.isClosedUnbilled()) throw ApiException.rule("Bu kayıt cari servis olarak kapatıldı. Fatura kesmek için önce cari servis kapatmasını geri alın");
         List<com.derli.sale.SaleService.SourceLine> lines = billLines(t);
         if (lines.isEmpty()) throw ApiException.rule("Faturalanacak kalem yok (garanti/sözleşme kapsamında olabilir)");
         // Servisin parası satıştan yürür: kayıt kalemlerini satışa bırakır, faturayı satış üretir. Servis fiyat, KDV ve fatura mantığını kendisi yazmaz
@@ -455,34 +455,34 @@ public class TicketService {
     public Ticket closeUnbilled(Long id) {
         requireOffice();
         Ticket t = find(id);
-        if (t.getStatus() != Ticket.Status.COMPLETED) throw ApiException.rule("Yalnızca tamamlanan kayıt faturasız kapatılabilir");
+        if (t.getStatus() != Ticket.Status.COMPLETED) throw ApiException.rule("Yalnızca tamamlanan kayıt cari servis olarak kapatılabilir");
         if (t.getInvoice() != null) throw ApiException.rule("Bu kayıt zaten faturalandı");
-        if (t.isClosedUnbilled()) throw ApiException.rule("Kayıt zaten faturasız kapatılmış");
+        if (t.isClosedUnbilled()) throw ApiException.rule("Kayıt zaten cari servis olarak kapatılmış");
         BigDecimal amount = billable(t);
         t.setClosedUnbilled(true);
         t.setUnbilledAmount(amount);
         t.setUnbilledOn(LocalDate.now());
-        // Para satıştan yürür: borcu servis kaydı değil, bu kayıttan doğan satış yazar. Hareket yine "Faturasız servis, SRV-..." olarak görünür
-        if (amount.signum() > 0) sales.fromSource(SOURCE, t.getId(), t.getNo(), t.getCustomer().getId(), t.getSiteId(), billLines(t), "Faturasız servis");
-        flow(t, amount.signum() > 0 ? "Faturasız kapatıldı, müşteriye %s ₺ borç yazıldı".formatted(new java.text.DecimalFormat("#,##0.00", new java.text.DecimalFormatSymbols(new java.util.Locale("tr", "TR"))).format(amount)) : "Faturasız kapatıldı");
+        // Para satıştan yürür: borcu servis kaydı değil, bu kayıttan doğan satış yazar. Hareket yine "Cari servis, SRV-..." olarak görünür
+        if (amount.signum() > 0) sales.fromSource(SOURCE, t.getId(), t.getNo(), t.getCustomer().getId(), t.getSiteId(), billLines(t), "Cari servis");
+        flow(t, amount.signum() > 0 ? "Cari servis olarak kapatıldı, müşteriye %s ₺ borç yazıldı".formatted(new java.text.DecimalFormat("#,##0.00", new java.text.DecimalFormatSymbols(new java.util.Locale("tr", "TR"))).format(amount)) : "Cari servis olarak kapatıldı");
         return t;
     }
 
-    /** Faturasız kapatmayı geri alır; sonradan fatura kesilecekse kullanılır. */
+    /** Cari servis kapatmasını geri alır; sonradan fatura kesilecekse kullanılır. */
     public Ticket reopenBilling(Long id) {
         requireOffice();
         Ticket t = find(id);
-        if (!t.isClosedUnbilled()) throw ApiException.rule("Bu kayıt faturasız kapatılmamış");
+        if (!t.isClosedUnbilled()) throw ApiException.rule("Bu kayıt cari servis olarak kapatılmamış");
         undoUnbilled(t);
-        flow(t, "Faturasız kapatma geri alındı");
+        flow(t, "Cari servis kapatması geri alındı");
         return t;
     }
 
     private void undoUnbilled(Ticket t) {
         // Borcu satış yazdıysa satış geri alır; satışı olmayan eski kayıtlarda borcu servis kaydı yazmıştı, o da burada geri alınır
-        boolean bySale = sales.dropSource(SOURCE, t.getId(), "Faturasız servis geri alındı");
+        boolean bySale = sales.dropSource(SOURCE, t.getId(), "Cari servis geri alındı");
         if (!bySale && t.getUnbilledAmount() != null && t.getUnbilledAmount().signum() > 0)
-            ledger.credit(t.getCustomer(), com.derli.customer.LedgerEntry.Type.SERVICE_CANCEL, LocalDate.now(), t.getUnbilledAmount(), t.getNo(), "Faturasız servis geri alındı");
+            ledger.credit(t.getCustomer(), com.derli.customer.LedgerEntry.Type.SERVICE_CANCEL, LocalDate.now(), t.getUnbilledAmount(), t.getNo(), "Cari servis geri alındı");
         t.setClosedUnbilled(false);
         t.setUnbilledAmount(null);
         t.setUnbilledOn(null);

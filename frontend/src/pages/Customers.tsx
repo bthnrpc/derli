@@ -367,7 +367,7 @@ function GivenList({ rows }: { rows: Given[] }) {
 }
 
 /** Carideki hareketin adı: faturasız iş ve tahsilat iptali gibi türler açık yazılır, tahsilatta ödeme yöntemi görünür. */
-const LEDGER: Record<string, string> = { SALE: 'Faturasız satış', SERVICE: 'Faturasız servis' };
+const LEDGER: Record<string, string> = { SALE: 'Cari satış', SERVICE: 'Cari servis' };
 const ledgerLabel = (l: LedgerRow) => (l.type === 'PAYMENT' ? l.method ?? 'Tahsilat' : `${LEDGER[l.type] ?? T[l.type] ?? l.type}${l.method ? ` (${l.method})` : ''}`);
 
 function LedgerList({ rows, name, received, onCarry }: { rows: LedgerRow[]; name: string; received?: boolean; onCarry?: (l: LedgerRow) => void }) {

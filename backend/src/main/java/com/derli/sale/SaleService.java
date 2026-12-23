@@ -121,7 +121,7 @@ public class SaleService {
         if (!s.status().equals("CONFIRMED")) throw ApiException.rule("Yalnızca onaylı satış tamamlandı olarak kapatılabilir");
         if (s.invoiceId() != null && !"CANCELLED".equals(s.invoiceStatus())) throw ApiException.rule("Bu satışın faturası var, zaten faturalandı");
         jdbc.sql("update sale_order set status = 'DONE' where id = :id").param("id", id).update();
-        activity.flow("SALE", id, "Faturasız tamamlandı, müşteriye borç yazıldı");
+        activity.flow("SALE", id, "Cari satış olarak tamamlandı, müşteriye borç yazıldı");
         debt(id, false);
         return get(id);
     }
@@ -135,13 +135,13 @@ public class SaleService {
         return get(id);
     }
 
-    /** Faturasız tamamlanan satış müşteriye KDV'siz tutarı borç yazar (kullanıcı kararı); yeniden açılır ya da iptal edilirse borç ters kayıtla geri alınır. */
+    /** Cari satış olarak tamamlanan satış müşteriye KDV'siz tutarı borç yazar (kullanıcı kararı); yeniden açılır ya da iptal edilirse borç ters kayıtla geri alınır. */
     private void debt(long id, boolean reverse) {
         Sale s = jdbc.sql(SELECT + " where o.id = :id").param("id", id).query(Sale.class).single();
         Customer c = customers.findById(s.customerId()).orElseThrow(() -> ApiException.notFound("Müşteri"));
         // Faturasız işte KDV olmaz: borç KDV'siz tutardır
-        if (reverse) ledger.credit(c, com.derli.customer.LedgerEntry.Type.SALE_CANCEL, LocalDate.now(), s.net(), s.no(), "Faturasız satış geri alındı");
-        else ledger.debit(c, com.derli.customer.LedgerEntry.Type.SALE, s.orderDate(), s.net(), s.no(), "Faturasız satış", "SALE", s.id());
+        if (reverse) ledger.credit(c, com.derli.customer.LedgerEntry.Type.SALE_CANCEL, LocalDate.now(), s.net(), s.no(), "Cari satış geri alındı");
+        else ledger.debit(c, com.derli.customer.LedgerEntry.Type.SALE, s.orderDate(), s.net(), s.no(), "Cari satış", "SALE", s.id());
     }
 
     /** Teklif satışa döner. */
@@ -181,9 +181,9 @@ public class SaleService {
     /**
      * Bir sektör modülünün işini satışa bırakır (kullanıcı kararı, 21 Aralık 2026: servisin parası satıştan yürür; Odoo'daki satış siparişi mantığı).
      * Kaynağın tek satışı olur: yoksa açılır, varsa kalemleri yenilenip canlandırılır. Stok kaynakta zaten düştüğü için satış stoğa dokunmaz.
-     * unbilledNote: boş değilse iş faturasız kapatılmıştır; satış "tamamlandı" olur ve KDV'siz borcu satış yazar (faturasız işte KDV olmaz).
+     * unbilledNote: boş değilse iş cari servis olarak kapatılmıştır; satış "tamamlandı" olur ve KDV'siz borcu satış yazar (faturasız işte KDV olmaz).
      * Borç hareketi kaynağın adını ve numarasını taşır (tür kaynağın adıdır: SERVICE; belge kaynağın numarası; açıklama unbilledNote), böylece
-     * müşteri hesap hareketlerinde ve ekstrede "Faturasız servis, SRV-..." görür; hareket satışa bağlıdır.
+     * müşteri hesap hareketlerinde ve ekstrede "Cari servis, SRV-..." görür; hareket satışa bağlıdır.
      */
     public long fromSource(String kind, long sourceId, String sourceNo, long customerId, Long siteId, List<SourceLine> lines, String unbilledNote) {
         boolean done = unbilledNote != null;
@@ -210,7 +210,7 @@ public class SaleService {
             jdbc.sql("insert into sale_order_line (order_id, product_id, description, qty, unit, unit_price, vat_rate, net, unit_cost) values (:o, :p, :d, :q, :u, :pr, :v, :n, :c)").param("o", id).param("p", l.productId(), Types.BIGINT)
                     .param("d", l.description().length() > 300 ? l.description().substring(0, 300) : l.description()).param("q", l.qty()).param("u", l.unit()).param("pr", l.unitPrice()).param("v", l.vatRate())
                     .param("n", InvoiceTotals.lineNet(l.qty(), l.unitPrice())).param("c", l.unitCost(), Types.NUMERIC).update();
-        activity.flow("SALE", id, sourceNo + (done ? " faturasız kapatıldı, müşteriye borç yazıldı" : " faturalanmak üzere satışa geldi"));
+        activity.flow("SALE", id, sourceNo + (done ? " cari servis olarak kapatıldı, müşteriye borç yazıldı" : " faturalanmak üzere satışa geldi"));
         if (done && net.signum() > 0)
             ledger.debit(customers.findById(customerId).orElseThrow(() -> ApiException.notFound("Müşteri")), com.derli.customer.LedgerEntry.Type.valueOf(kind), LocalDate.now(), net, sourceNo, unbilledNote, "SALE", id);
         return id;
@@ -222,7 +222,7 @@ public class SaleService {
     }
 
     /**
-     * Kaynak işi geri aldı (fatura iptal edildi, iş yeniden açıldı, faturasız kapatma geri alındı): satış iptal olur, yeniden gelirse canlanır.
+     * Kaynak işi geri aldı (fatura iptal edildi, iş yeniden açıldı, cari servis olarak kapatma geri alındı): satış iptal olur, yeniden gelirse canlanır.
      * Satış faturasız borç yazmışsa borç ters kayıtla geri alınır. Döner: borcu bu satış mı geri aldı (eski kayıtlarda borcu kaynak kendisi yazmıştı).
      */
     public boolean dropSource(String kind, long sourceId, String undoNote) {
@@ -240,7 +240,7 @@ public class SaleService {
 
     private Invoice draft(long id) {
         Detail d = get(id);
-        if (!d.sale().status().equals("CONFIRMED")) throw ApiException.rule(d.sale().status().equals("QUOTE") ? "Önce teklifi onaylayın" : d.sale().status().equals("DONE") ? "Bu satış faturasız tamamlandı. Fatura kesmek için önce yeniden açın" : "İptal edilmiş satış faturalanamaz");
+        if (!d.sale().status().equals("CONFIRMED")) throw ApiException.rule(d.sale().status().equals("QUOTE") ? "Önce teklifi onaylayın" : d.sale().status().equals("DONE") ? "Bu satış cari satış olarak tamamlandı. Fatura kesmek için önce yeniden açın" : "İptal edilmiş satış faturalanamaz");
         if (d.sale().invoiceId() != null && !"CANCELLED".equals(d.sale().invoiceStatus())) throw ApiException.rule("Bu satışın faturası zaten var");
         Customer c = customers.findById(d.sale().customerId()).orElseThrow(() -> ApiException.notFound("Müşteri"));
         // Kaynaklı satışın faturası kaynağın adını ve numarasını taşır (servis faturası yine "servis" kaynaklıdır)
@@ -316,8 +316,8 @@ public class SaleService {
             if (inv != null) {
                 inv.setSourceRef(no);
                 ledger.convertCarry(e, com.derli.customer.LedgerEntry.Type.INVOICE, inv.getNo(), null, null, null);
-            } else ledger.convertCarry(e, com.derli.customer.LedgerEntry.Type.SALE, no, "Faturasız satış", "SALE", id);
-            activity.flow("SALE", id, "Eski kayıtlardan aktarıldı" + (inv == null ? ", faturasız" : ", fatura " + inv.getNo()));
+            } else ledger.convertCarry(e, com.derli.customer.LedgerEntry.Type.SALE, no, "Cari satış", "SALE", id);
+            activity.flow("SALE", id, "Eski kayıtlardan aktarıldı" + (inv == null ? ", cari satış" : ", fatura " + inv.getNo()));
         }
         activity.log("CUSTOMER", customerId, items.size() + " devir hareketi eski kayıtlardaki kalemleriyle satışa çevrildi");
         return items.size();

@@ -12,7 +12,7 @@ export interface DocData {
   net: number; vat: number; total: number; note?: string | null; totals?: [string, number][];
   /** Verilirse belge sunucuda PDF'e çevrilip e-postayla gönderilebilir. query: PDF adresine, body: gönderim isteğine eklenecekler (ekstrenin tarih aralığı). */
   ref?: { kind: 'INVOICE' | 'SALE' | 'CUSTOMER' | 'GROUP'; id: number; query?: string; body?: Record<string, unknown> }; email?: string | null;
-  /** Faturasız tamamlanan işte KDV olmaz: KDV sütunu ve satırı gösterilmez. */
+  /** Cari satış olarak tamamlanan işte KDV olmaz: KDV sütunu ve satırı gösterilmez. */
   noVat?: boolean;
   /** Verilirse belge kalem tablosu yerine cari hesap ekstresi olarak basılır. */
   statement?: StatementData;

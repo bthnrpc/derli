@@ -52,7 +52,7 @@ public class Balances {
      * Kalan borcun belgelere dağılımı. Belgeye bağlı tahsilat önce o belgeyi kapatır (satışa bağlıysa ve satış faturalandıysa faturasını,
      * servis kaydına bağlıysa ve kayıt faturalandıysa faturasını). Bağlı olmayan tahsilat en eski belgeden başlayarak düşülür.
      * Dağılımın toplamı her zaman müşterinin bakiyesine eşittir. Faturasız işte KDV olmaz: satışın ve servisin borcu KDV'siz tutardır.
-     * Faturasız kapatılan servisin borcu kaynağı servis olan satıştadır; servis kaydına bağlı tahsilat o satışı kapatır. Satışı olmayan eski
+     * Cari servis olarak kapatılan servisin borcu kaynağı servis olan satıştadır; servis kaydına bağlı tahsilat o satışı kapatır. Satışı olmayan eski
      * faturasız servis kayıtları kendi belgesiyle sayılmaya devam eder.
      */
     /** Belgenin numarası; belge bu müşterinin değilse hata. Tahsilat ve çek bir belgeye bağlanırken kullanılır. */
@@ -129,7 +129,7 @@ public class Balances {
                 if (list.get(i).due() != null && !list.get(i).due().isBefore(today)) notDue.merge(e.getKey(), open, BigDecimal::add);
             }
         }
-        // Faturasız kapatılan servisin borcunu satışı taşır (para satıştan yürür); servis kaydına bakan yerler için aynı kalan borç kayda da yazılır.
+        // Cari servis olarak kapatılan servisin borcunu satışı taşır (para satıştan yürür); servis kaydına bakan yerler için aynı kalan borç kayda da yazılır.
         // sales ve tickets birlikte toplanmaz: kaynaklı satış ile servis kaydı aynı borçtur
         jdbc.sql("select id, source_id from sale_order where status = 'DONE' and source_kind = 'SERVICE'" + only).query((rs, n) -> {
             BigDecimal open = sales.get(rs.getLong(1));

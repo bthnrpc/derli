@@ -195,7 +195,7 @@ public class MailController {
             Customer c = customers.findById(s.customerId()).orElseThrow(() -> ApiException.notFound("Müşteri"));
             return new Doc(s.status().equals("QUOTE") ? "Teklif" : "Satış", s.no(), s.orderDate(), s.validUntil() == null ? List.of() : List.<String[]>of(new String[] {"Geçerlilik", s.validUntil().format(DAY)}),
                     c.getTitle(), c.getAddress(), tax(c), c.getEmail(), d.lines().stream().map(l -> new Line(l.description(), l.qty(), l.unit(), l.unitPrice(), l.vatRate(), l.net())).toList(),
-                    // Faturasız tamamlanan satışta KDV olmaz: belge KDV'siz tutarla çıkar
+                    // Cari satış olarak tamamlanan satışta KDV olmaz: belge KDV'siz tutarla çıkar
                     s.net(), s.status().equals("DONE") ? BigDecimal.ZERO : s.vat(), List.of(), s.status().equals("DONE") ? s.net() : s.total(), s.note(), s.status().equals("DONE"), List.of());
         }
         throw ApiException.rule("Bu belge türü gönderilemez");

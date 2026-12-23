@@ -22,7 +22,7 @@ public class SaleLists {
     private static final String FROM = " from sale_order o join customer c on c.id = o.customer_id left join invoice i on i.id = o.invoice_id left join customer_site cs on cs.id = o.site_id";
     /** Aşama: teklif, fatura bekliyor (satis), faturalandı, tamamlandı (fatura kesilmeyecek), iptal. */
     private static final String STAGE = "case when o.status = 'CANCELLED' then 'iptal' when o.status = 'DONE' then 'tamam' when o.status = 'QUOTE' then 'teklif' when o.invoice_id is not null and i.status <> 'CANCELLED' then 'faturali' else 'satis' end";
-    /** Faturasız tamamlanan satışta KDV olmaz: tutarı KDV'siz toplamdır. */
+    /** Cari satış olarak tamamlanan satışta KDV olmaz: tutarı KDV'siz toplamdır. */
     private static final String AMOUNT = "case when o.status = 'DONE' then o.net else o.total end";
     private static final Map<String, String> SORT = Map.of("no", "o.no", "customer", "tr_norm(c.title)", "date", "o.order_date", "status", STAGE, "total", AMOUNT);
 

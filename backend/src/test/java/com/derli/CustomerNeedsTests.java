@@ -184,7 +184,7 @@ class CustomerNeedsTests {
         complete(ticket);
         assertThat(JsonPath.<List<Boolean>>read(ok(get("/api/tickets?customerId=" + customer), null), "$[*].toInvoice")).containsExactly(true);
 
-        // Faturasız kapatma: KDV'siz 1700 borç yazılır, kayıt fatura bekleyenlerden çıkar
+        // Cari servis olarak kapatma: KDV'siz 1700 borç yazılır, kayıt fatura bekleyenlerden çıkar
         ok(post("/api/tickets/" + ticket + "/close-unbilled"), null);
         assertThat(balance(customer)).isEqualTo(1700);
         String row = ok(get("/api/tickets?customerId=" + customer), null);
@@ -208,7 +208,7 @@ class CustomerNeedsTests {
         ok(post("/api/invoices/" + invoice + "/issue"), null);
         assertThat(balance(customer)).as("1700 + %20 KDV - 700").isEqualTo(1340);
         assertThat(JsonPath.<Number>read(ok(get("/api/invoices/" + invoice), null), "$.openAmount").doubleValue()).isEqualTo(1340);
-        assertThat(JsonPath.<List<String>>read(ok(get("/api/activity/TICKET/" + ticket), null), "$[?(@.flow==true)].message")).contains("Faturasız kapatma geri alındı", "Faturasız kapatıldı, müşteriye 1.700,00 ₺ borç yazıldı");
+        assertThat(JsonPath.<List<String>>read(ok(get("/api/activity/TICKET/" + ticket), null), "$[?(@.flow==true)].message")).contains("Cari servis kapatması geri alındı", "Cari servis olarak kapatıldı, müşteriye 1.700,00 ₺ borç yazıldı");
     }
 
     @Test
@@ -249,18 +249,18 @@ class CustomerNeedsTests {
         assertThat(JsonPath.<Number>read(ok(get("/api/invoices/" + again), null), "$.openAmount").doubleValue()).as("iptal edilen faturaya girilen tahsilat yeni faturaya sayılır").isEqualTo(900);
         ok(post("/api/invoices/" + again + "/cancel"), null);
 
-        // Faturasız kapatınca da Satışlar listesinde görünür; borç bir kez yazılır (KDV'siz) ve kalan borç satışta da doğru görünür
+        // Cari servis olarak kapatınca da Satışlar listesinde görünür; borç bir kez yazılır (KDV'siz) ve kalan borç satışta da doğru görünür
         ok(post("/api/tickets/" + ticket + "/close-unbilled"), null);
         assertThat(balance(customer)).as("1000 borç - 300 tahsilat").isEqualTo(700);
         String done = ok(get("/api/sales/" + sale), null);
         assertThat(JsonPath.<String>read(done, "$.sale.status")).isEqualTo("DONE");
         assertThat(JsonPath.<Number>read(done, "$.openAmount").doubleValue()).isEqualTo(700);
         assertThat(JsonPath.<List<String>>read(ok(get("/api/customers/" + customer + "/statement?open=true"), null), "$.open[*].kind")).as("açık belge tek satırdır").containsExactly("Servis");
-        // Borcu satış yazar ve hareket satışa bağlıdır; müşteri yine "Faturasız servis, SRV-..." görür
+        // Borcu satış yazar ve hareket satışa bağlıdır; müşteri yine "Cari servis, SRV-..." görür
         var debt = jdbc.sql("select type, reference, note, link_kind, link_id from ledger_entry where customer_id = :c and debit = 1000 order by id desc limit 1").param("c", customer)
                 .query((rs, i) -> List.of(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), String.valueOf(rs.getLong(5)))).single();
-        assertThat(debt).containsExactly("SERVICE", ticketNo, "Faturasız servis", "SALE", String.valueOf(sale));
-        assertThat(JsonPath.<List<String>>read(ok(get("/api/customers/" + customer + "/statement"), null), "$.rows[*].label")).contains("Faturasız servis");
+        assertThat(debt).containsExactly("SERVICE", ticketNo, "Cari servis", "SALE", String.valueOf(sale));
+        assertThat(JsonPath.<List<String>>read(ok(get("/api/customers/" + customer + "/statement"), null), "$.rows[*].label")).contains("Cari servis");
         ok(post("/api/tickets/" + ticket + "/reopen-billing"), null);
         assertThat(JsonPath.<String>read(ok(get("/api/sales/" + sale), null), "$.sale.status")).isEqualTo("CANCELLED");
         assertThat(balance(customer)).isEqualTo(-300);
@@ -314,7 +314,7 @@ class CustomerNeedsTests {
         ok(post("/api/invoices/" + again + "/issue"), null);
         assertThat(JsonPath.<Number>read(ok(get("/api/invoices/" + again), null), "$.openAmount").doubleValue()).isEqualTo(700);
 
-        // Faturasız kapatılırsa da aynı tahsilat satışın KDV'siz borcundan düşer
+        // Cari servis olarak kapatılırsa da aynı tahsilat satışın KDV'siz borcundan düşer
         ok(post("/api/invoices/" + again + "/cancel"), null);
         String done = ok(post("/api/sales/" + sale + "/done"), null);
         assertThat(JsonPath.<Number>read(done, "$.openAmount").doubleValue()).as("1000 KDV'siz borç - 500 tahsilat").isEqualTo(500);
