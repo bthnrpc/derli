@@ -45,7 +45,7 @@ public class SecurityConfig implements WebMvcConfigurer {
         return http
                 .csrf(csrf -> csrf.spa())
                 .authorizeHttpRequests(a -> a
-                        .requestMatchers("/api/auth/login", "/api/auth/csrf", "/api/signup", "/api/signup/info", "/api/public/**").permitAll()
+                        .requestMatchers("/api/auth/login", "/api/auth/csrf", "/api/auth/forgot", "/api/auth/reset", "/api/signup", "/api/signup/**", "/api/public/**").permitAll()
                         // Onay zincirini yalnız yönetici değiştirir
                         .requestMatchers(HttpMethod.PUT, "/api/requests/rules/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/org").authenticated()
@@ -57,7 +57,7 @@ public class SecurityConfig implements WebMvcConfigurer {
                         .requestMatchers("/api/definitions/**", "/api/sales/history/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/modules/**", "/api/features/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/modules/**").hasRole("ADMIN")
-                        .requestMatchers("/api/modules/firms/**").hasRole("ADMIN")
+                        .requestMatchers("/api/modules/firms/**", "/api/firms/**", "/api/firms").hasRole("ADMIN")
                         .requestMatchers("/api/**").authenticated()
                         .anyRequest().permitAll())
                 .exceptionHandling(e -> e.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
@@ -95,9 +95,9 @@ public class SecurityConfig implements WebMvcConfigurer {
                 currentUser.get();
                 return true;
             }
-        }).addPathPatterns("/api/**").excludePathPatterns("/api/auth/login", "/api/auth/csrf", "/api/auth/logout", "/api/signup", "/api/signup/info", "/api/public/**");
+        }).addPathPatterns("/api/**").excludePathPatterns("/api/auth/login", "/api/auth/csrf", "/api/auth/logout", "/api/auth/forgot", "/api/auth/reset", "/api/signup", "/api/signup/**", "/api/public/**");
         registry.addInterceptor(modules).addPathPatterns("/api/**");
         registry.addInterceptor(access).addPathPatterns("/api/**");
-        registry.addInterceptor(branches).addPathPatterns("/api/**").excludePathPatterns("/api/auth/login", "/api/auth/csrf", "/api/auth/logout", "/api/signup", "/api/signup/info", "/api/public/**");
+        registry.addInterceptor(branches).addPathPatterns("/api/**").excludePathPatterns("/api/auth/login", "/api/auth/csrf", "/api/auth/logout", "/api/auth/forgot", "/api/auth/reset", "/api/signup", "/api/signup/**", "/api/public/**");
     }
 }

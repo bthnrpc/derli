@@ -22,4 +22,6 @@ public class AppUser extends BaseEntity {
     private boolean active = true;
     /** Kullanıcının rolü. Yönetici dışında rolü olmayanın hiçbir yetkisi yoktur. */
     private Long accessRoleId;
+    /** Şifre sıfırlama bağlantısının gideceği adres; boşsa kullanıcı şifresini kendisi sıfırlayamaz, yönetici değiştirir. */
+    private String email;
 }

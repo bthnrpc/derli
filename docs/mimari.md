@@ -285,6 +285,16 @@ Düzeyler: okuma (GET) "görür", değişiklik "düzenler", kaydı silme ve ipta
 
 **Yeni uygulama yazarken:** (1) uçları `Access.PATHS`'e kendi bölümüyle yazılır (bölüm katalogdan kendiliğinden doğar); (2) içinde herkese verilmeyecek iş varsa `PERMS`'e eklenir: uçla ayrılabiliyorsa kuralı yazılır, kayıt düzeyindeyse kodda `access.has("bolum.izin")` sorulur, SQL'de alıcı seçerken `Access.sqlCan / sqlHas / sqlOffice`; (3) "yalnız kendi kaydı" ayrımı varsa izin `bolum.hepsi` adını alır ve `OWN_SCOPE`'a yazılır; (4) uygun bir şablon varsa `TEMPLATES`'e eklenir; (5) arayüzde menü `modules.tsx`'te `area` ile, içerideki düğme `useMay('bolum.izin')` ile gizlenir (asıl denetim sunucudadır). Kodda `AppUser.Role` yalnızca yönetici mi diye sorulur; "ofis mi, teknisyen mi" diye tür sorulmaz.
 
+### Ortak bulut: kayıt, deneme ve firma yönetimi (`tenant/`)
+
+Ortak bulutta her firmanın kendi veritabanı, kendi dosya klasörü ve kendi şifre anahtarı vardır; ana veritabanı yalnızca firma listesini (`tenant`), bekleyen kayıtları (`signup_request`) ve platformun kendi kullanımını tutar.
+
+- **Kayıt onay beklemez, e-postayla doğrulanır.** Form bekleyen kayıt açar; adrese giden bağlantıya tıklanınca firma kurulur. Kötüye kullanıma karşı adres ve e-posta başına hız sınırı, istenirse kayıt kodu vardır. Denetim sonradandır: her kayıtta platform yöneticisine bildirim gider, Firmalar ekranından firma kapatılır.
+- **Firma durumu üç değerdir:** deneme (`TRIAL`, bitiş günüyle), ücretli (`PAID`), kapalı (`CLOSED`). Denemenin günü geçince firma yalnız okunur olur: veri durur ve görüntülenir, hiçbir değişiklik yapılamaz, giriş ve şifre işlemleri açık kalır. Bu denetim tek yerdedir (firma süzgeci), modüller bilmez. Ücretliye alma elle yapılır; ödeme programın dışındadır.
+- **Platformun iletileri** (kayıt doğrulama, şifre sıfırlama) ana kurulumun e-posta hesabından gider, çünkü yeni firmanın henüz hesabı yoktur; firma kendi hesabını girdiyse şifre sıfırlama oradan gider.
+- **Silme iki adımdır:** önce kapatılır (adres çalışmaz, veri durur, geri açılabilir), sonra adı yazılarak kalıcı silinir (veritabanı ve dosya klasörü). Kendiliğinden silme yoktur.
+- **Yedek firma firmadır** (`tools/bulut/yedek.sh`): her firmanın veritabanı ve dosya klasörü ayrı dosyaya alınır, tek firma tek başına geri yüklenir.
+
 ## 11. Baştan sona bir örnek: fuar
 
 1. Satınalma > Bütçeler'de "2027 Fuarı" açılır: 200.000 ₺, bütçe sahibi pazarlama müdürü.

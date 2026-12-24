@@ -52,6 +52,9 @@ public class Tenants {
 
     @Value("${derli.tenancy.enabled}") private boolean enabled;
     @Value("${derli.tenancy.domain}") private String domain;
+    @Value("${derli.tenancy.trial-days}") private int trialDays;
+    /** Firma durumu her istekte sorulmasın diye kısa süre saklanır; yönetim ekranı değiştirince silinir. Veri değil, yalnızca "açık mı, süresi doldu mu". */
+    private final Map<String, State> states = new ConcurrentHashMap<>();
 
     private HikariDataSource base;
     private String url, username, password;
@@ -132,7 +135,151 @@ public class Tenants {
         return ds;
     }
 
-    public record Firm(String slug, String name, boolean active, String pack, List<String> paidModules) {}
+    /** status: TRIAL, PAID, CLOSED. Denemenin günü geçtiyse firma yalnız okunur olur (expired). */
+    public record Firm(String slug, String name, boolean active, String pack, List<String> paidModules, String status, java.time.LocalDate trialUntil, boolean expired,
+                       String contactName, String email, String phone, java.time.Instant createdAt, java.time.Instant lastSeenAt, String note) {}
+    /** İstekteki firmanın durumu. daysLeft: denemede kalan gün (bugün dahil); deneme değilse null. */
+    public record State(String status, java.time.LocalDate trialUntil, long fetchedAt) {
+        public boolean expired() {
+            return "TRIAL".equals(status) && trialUntil != null && trialUntil.isBefore(java.time.LocalDate.now());
+        }
+
+        public Long daysLeft() {
+            return "TRIAL".equals(status) && trialUntil != null ? Math.max(0, java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.now(), trialUntil) + 1) : null;
+        }
+    }
+
+    public int trialDays() {
+        return trialDays;
+    }
+
+    /** Ana veritabanı: firma listesi, bekleyen kayıtlar ve platformun kendi e-posta ayarı buradadır. İşlem içinde bile firmanınkine değil buna gider. */
+    public DataSource base() {
+        return base;
+    }
+
+    /** Firmanın dosya klasörü: ana kurulum kökte, her firma kendi alt klasöründe durur (yedek ve silme firma firma yapılabilsin diye). */
+    public static java.nio.file.Path files(java.nio.file.Path root) {
+        String slug = CURRENT.get();
+        return slug == null ? root : root.resolve("firmalar").resolve(slug);
+    }
+
+    /** İşi ana kurulumun bağlamında çalıştırır (dosya klasörü ve şifre anahtarı ana kurulumunki olur), sonra isteğin firmasına döner. */
+    public static <T> T onBase(java.util.function.Supplier<T> work) {
+        String slug = CURRENT.get();
+        CURRENT.remove();
+        try {
+            return work.get();
+        } finally {
+            if (slug != null) CURRENT.set(slug);
+        }
+    }
+
+    /** İstekteki firmanın durumu; ana adreste ya da çok firmalı kullanım kapalıyken null. */
+    public State state() {
+        String slug = current();
+        return slug == null ? null : state(slug);
+    }
+
+    private State state(String slug) {
+        State known = states.get(slug);
+        if (known != null && System.currentTimeMillis() - known.fetchedAt() < 30_000) return known;
+        try (Connection c = base.getConnection(); PreparedStatement q = c.prepareStatement("select status, trial_until from tenant where slug = ?")) {
+            q.setString(1, slug);
+            try (ResultSet rs = q.executeQuery()) {
+                State st = rs.next() ? new State(rs.getString(1), rs.getObject(2, java.time.LocalDate.class), System.currentTimeMillis()) : new State("CLOSED", null, System.currentTimeMillis());
+                states.put(slug, st);
+                return st;
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Firma listesi okunamadı", e);
+        }
+    }
+
+    /** Firmaya girildiğini işaretler (yönetim ekranındaki "son giriş"). */
+    public void seen() {
+        String slug = current();
+        if (slug == null) return;
+        try (Connection c = base.getConnection(); PreparedStatement q = c.prepareStatement("update tenant set last_seen_at = now() where slug = ?")) {
+            q.setString(1, slug);
+            q.executeUpdate();
+        } catch (SQLException e) {
+            log.warn("Son giriş yazılamadı: {}", e.getMessage());
+        }
+    }
+
+    /** Yönetim: durum, deneme bitişi ve not. CLOSED firmanın adresi çalışmaz; verisi durur, yeniden açılabilir. */
+    public void manage(String slug, String status, java.time.LocalDate trialUntil, String note) {
+        try (Connection c = base.getConnection(); PreparedStatement q = c.prepareStatement("update tenant set status = ?, active = ?, trial_until = ?, note = ? where slug = ?")) {
+            q.setString(1, status);
+            q.setBoolean(2, !status.equals("CLOSED"));
+            q.setObject(3, status.equals("TRIAL") ? trialUntil : null);
+            q.setString(4, note == null || note.isBlank() ? null : note.trim());
+            q.setString(5, slug);
+            if (q.executeUpdate() == 0) throw ApiException.notFound("Firma");
+        } catch (SQLException e) {
+            throw new IllegalStateException("Firma güncellenemedi", e);
+        }
+        forget(slug);
+    }
+
+    private void forget(String slug) {
+        states.remove(slug);
+        dbNames.remove(slug);
+        HikariDataSource pool = pools.remove(slug);
+        if (pool != null) pool.close();
+    }
+
+    /**
+     * Firmayı kalıcı olarak siler: veritabanı düşürülür, firma listeden çıkar. Yalnızca kapatılmış firma silinir. Geri alınamaz;
+     * dosya klasörünü çağıran siler. Döner: silinen veritabanının adı.
+     */
+    public String destroy(String slug) {
+        String db;
+        try (Connection c = base.getConnection(); PreparedStatement q = c.prepareStatement("select db_name, status from tenant where slug = ?")) {
+            q.setString(1, slug);
+            try (ResultSet rs = q.executeQuery()) {
+                if (!rs.next()) throw ApiException.notFound("Firma");
+                if (!"CLOSED".equals(rs.getString(2))) throw ApiException.rule("Önce firmayı kapatın; yalnızca kapalı firma silinir");
+                db = rs.getString(1);
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Firma listesi okunamadı", e);
+        }
+        forget(slug);
+        if (!db.matches("derli_t_[a-z0-9_]{3,40}")) throw new IllegalStateException("Beklenmeyen veritabanı adı");
+        try (Connection c = base.getConnection(); Statement q = c.createStatement()) {
+            q.execute("drop database if exists \"" + db + "\" with (force)");
+            try (PreparedStatement d = c.prepareStatement("delete from tenant where slug = ?")) {
+                d.setString(1, slug);
+                d.executeUpdate();
+            }
+        } catch (SQLException e) {
+            log.error("Firma silinemedi: {}", e.getMessage());
+            throw ApiException.rule("Firma silinemedi: veritabanı kullanımda olabilir, biraz sonra yeniden deneyin");
+        }
+        log.info("Firma silindi: {}", slug);
+        return db;
+    }
+
+    /** Firmanın veritabanında tek sorgu çalıştırır (yönetim ekranındaki sayılar için); firma kapalıysa da çalışır. */
+    public <T> T inFirm(String slug, java.util.function.Function<org.springframework.jdbc.core.simple.JdbcClient, T> work) {
+        String db;
+        try (Connection c = base.getConnection(); PreparedStatement q = c.prepareStatement("select db_name from tenant where slug = ?")) {
+            q.setString(1, slug);
+            try (ResultSet rs = q.executeQuery()) {
+                if (!rs.next()) throw ApiException.notFound("Firma");
+                db = rs.getString(1);
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Firma listesi okunamadı", e);
+        }
+        HikariDataSource live = pools.get(slug);
+        if (live != null) return work.apply(org.springframework.jdbc.core.simple.JdbcClient.create(live));
+        try (HikariDataSource once = open(db, "derli-bakis-" + slug)) {
+            return work.apply(org.springframework.jdbc.core.simple.JdbcClient.create(once));
+        }
+    }
 
     private static List<String> split(String s) {
         return s == null || s.isBlank() ? List.of() : List.of(s.split(","));
@@ -154,8 +301,13 @@ public class Tenants {
 
     public List<Firm> firms() {
         List<Firm> out = new ArrayList<>();
-        try (Connection c = base.getConnection(); Statement q = c.createStatement(); ResultSet rs = q.executeQuery("select slug, name, active, pack, paid_modules from tenant order by name")) {
-            while (rs.next()) out.add(new Firm(rs.getString(1), rs.getString(2), rs.getBoolean(3), rs.getString(4), split(rs.getString(5))));
+        try (Connection c = base.getConnection(); Statement q = c.createStatement(); ResultSet rs = q.executeQuery("select slug, name, active, pack, paid_modules, status, trial_until, contact_name, email, phone, created_at, last_seen_at, note from tenant order by created_at desc")) {
+            while (rs.next()) {
+                java.time.LocalDate until = rs.getObject(7, java.time.LocalDate.class);
+                out.add(new Firm(rs.getString(1), rs.getString(2), rs.getBoolean(3), rs.getString(4), split(rs.getString(5)), rs.getString(6), until,
+                        "TRIAL".equals(rs.getString(6)) && until != null && until.isBefore(java.time.LocalDate.now()), rs.getString(8), rs.getString(9), rs.getString(10),
+                        rs.getTimestamp(11) == null ? null : rs.getTimestamp(11).toInstant(), rs.getTimestamp(12) == null ? null : rs.getTimestamp(12).toInstant(), rs.getString(13)));
+            }
         } catch (SQLException e) {
             throw new IllegalStateException("Firma listesi okunamadı", e);
         }
@@ -227,6 +379,12 @@ public class Tenants {
 
     /** pack: kayıtta seçilen sektör paketi. moduleChoice: firmanın veritabanına yazılacak modül seçimi (boşsa izinli her modül açıktır). seeds: paketin hazır tanımları. */
     public void create(String slug, String name, String adminUser, String adminName, String passwordHash, String pack, Map<String, Boolean> moduleChoice, List<String[]> seeds) {
+        create(slug, name, adminUser, adminName, passwordHash, pack, moduleChoice, seeds, null, null, false);
+    }
+
+    /** email, phone: kaydı yapanın iletişimi (yönetim ekranı ve şifre sıfırlama için). trial: deneme olarak açılır, süre derli.tenancy.trial-days kadardır. */
+    public void create(String slug, String name, String adminUser, String adminName, String passwordHash, String pack, Map<String, Boolean> moduleChoice, List<String[]> seeds,
+                       String email, String phone, boolean trial) {
         if (!enabled) throw ApiException.notFound("Sayfa");
         if (!slug.matches("[a-z][a-z0-9-]{2,39}") || RESERVED.contains(slug)) throw ApiException.rule("Adres 3-40 harf olmalı; küçük harf, rakam ve tire kullanın, harfle başlayın");
         if (dbName(slug) != null) throw ApiException.rule("Bu adres alınmış, başka bir ad seçin");
@@ -248,10 +406,11 @@ public class Tenants {
         try {
             Flyway.configure().dataSource(ds).locations("classpath:db/migration").load().migrate();
             try (Connection c = ds.getConnection()) {
-                try (PreparedStatement u = c.prepareStatement("insert into app_user (username, password_hash, full_name, role, active, access_role_id) values (?, ?, ?, 'ADMIN', true, (select id from access_role where built_in and kind = 'ADMIN'))")) {
+                try (PreparedStatement u = c.prepareStatement("insert into app_user (username, password_hash, full_name, role, active, access_role_id, email) values (?, ?, ?, 'ADMIN', true, (select id from access_role where built_in and kind = 'ADMIN'), ?)")) {
                     u.setString(1, adminUser);
                     u.setString(2, passwordHash);
                     u.setString(3, adminName);
+                    u.setString(4, email);
                     u.executeUpdate();
                 }
                 try (PreparedStatement s = c.prepareStatement("insert into app_settings (id, company_name) values (1, ?) on conflict (id) do update set company_name = excluded.company_name")) {
@@ -277,11 +436,17 @@ public class Tenants {
                     }
                 }
             }
-            try (Connection c = base.getConnection(); PreparedStatement t = c.prepareStatement("insert into tenant (slug, name, db_name, pack) values (?, ?, ?, ?)")) {
+            try (Connection c = base.getConnection(); PreparedStatement t = c.prepareStatement("insert into tenant (slug, name, db_name, pack, status, trial_until, contact_name, email, phone) values (?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
                 t.setString(1, slug);
                 t.setString(2, name);
                 t.setString(3, db);
                 t.setString(4, pack);
+                t.setString(5, trial ? "TRIAL" : "PAID");
+                // Kayıt günü denemenin ilk günüdür: 10 günlük deneme kayıttan sonraki 9. günün sonunda biter
+                t.setObject(6, trial ? java.time.LocalDate.now().plusDays(Math.max(0, trialDays - 1)) : null);
+                t.setString(7, adminName);
+                t.setString(8, email);
+                t.setString(9, phone);
                 t.executeUpdate();
             }
             pools.put(slug, ds);
@@ -316,6 +481,13 @@ public class Tenants {
                     res.setStatus(404);
                     res.setContentType("text/plain; charset=utf-8");
                     res.getWriter().write("Bu adreste kayıtlı bir firma yok.");
+                    return;
+                }
+                // Denemesi biten firma yalnız okunur: veri durur, bakılır ama değiştirilemez. Giriş, çıkış ve şifre işlemleri açık kalır
+                if (slug != null && state(slug).expired() && !List.of("GET", "HEAD", "OPTIONS").contains(req.getMethod()) && req.getRequestURI().startsWith("/api/") && !req.getRequestURI().startsWith("/api/auth/")) {
+                    res.setStatus(403);
+                    res.setContentType("application/json; charset=utf-8");
+                    res.getWriter().write("{\"message\":\"Deneme süreniz doldu. Kayıtlarınız duruyor; kullanmaya devam etmek için bizimle iletişime geçin.\"}");
                     return;
                 }
                 CURRENT.set(slug);

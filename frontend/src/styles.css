@@ -938,3 +938,7 @@ button.bar-search { cursor: pointer; font: inherit; }
 [data-readonly] .page a.btn:is([href$='/iade'], [href$='/mahsup'], [href$='/irsaliye'], [href*='?s='], [href*='/yeni?'], [href$='/duzenle']) { display: none !important; }
 /* Yetkisi olmayan kullanıcı işi kimin yapacağını bilsin: düğme yerine tek satır */
 .who-note { margin: 0 0 12px; padding: 8px 12px; border-left: 3px solid var(--line); background: var(--surface); color: var(--muted); font-size: 0.92rem; }
+
+/* Deneme şeridi: üst çubuğun altında tek satır; süre dolunca kırmızı */
+.trial-bar { padding: 7px 16px; background: var(--amber-bg); color: var(--amber); font-size: 0.9rem; font-weight: 600; text-align: center; }
+.trial-bar.over { background: var(--red-bg); color: var(--red); }

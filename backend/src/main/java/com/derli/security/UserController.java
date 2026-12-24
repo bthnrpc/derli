@@ -18,7 +18,7 @@ public class UserController {
     private final PasswordEncoder encoder;
     private final org.springframework.jdbc.core.simple.JdbcClient jdbc;
 
-    public record UserDto(Long id, String username, String fullName, AppUser.Role role, boolean active, Long roleId, String roleName, List<Long> branchIds) {}
+    public record UserDto(Long id, String username, String fullName, AppUser.Role role, boolean active, Long roleId, String roleName, List<Long> branchIds, String email) {}
 
     private record RoleRow(Long id, String name, String kind, boolean builtIn) {
         AppUser.Role role() { return kind.equals("ADMIN") ? AppUser.Role.ADMIN : AppUser.Role.USER; }
@@ -32,11 +32,11 @@ public class UserController {
         // Yalnızca ilk yöneticinin rolü boş olabilir; rolü olmayan başka kullanıcının yetkisi yoktur
         RoleRow r = roles.stream().filter(x -> u.getAccessRoleId() == null ? u.getRole() == AppUser.Role.ADMIN && x.role() == AppUser.Role.ADMIN : x.id().equals(u.getAccessRoleId())).findFirst().orElse(null);
         return new UserDto(u.getId(), u.getUsername(), u.getFullName(), u.getRole(), u.isActive(), r == null ? null : r.id(), r == null ? "Rol verilmemiş" : r.name(),
-                jdbc.sql("select branch_id from app_user_branch where user_id = :u order by branch_id").param("u", u.getId()).query(Long.class).list());
+                jdbc.sql("select branch_id from app_user_branch where user_id = :u order by branch_id").param("u", u.getId()).query(Long.class).list(), u.getEmail());
     }
     /** branchIds: görebildiği şubeler, boşsa hepsi; null gelirse dokunulmaz. password düzenlemede boş bırakılırsa değişmez. Rol zorunludur: hazır yetki yoktur. */
     public record UserInput(@NotBlank @Size(max = 60) String username, @NotBlank @Size(max = 120) String fullName,
-                            Long roleId, boolean active, @Size(max = 72) String password, List<Long> branchIds) {}
+                            Long roleId, boolean active, @Size(max = 72) String password, List<Long> branchIds, @jakarta.validation.constraints.Email @Size(max = 160) String email) {}
 
     @GetMapping
     List<UserDto> list() {
@@ -70,6 +70,7 @@ public class UserController {
         u.setRole(r.role());
         u.setAccessRoleId(r.id());
         u.setActive(in.active());
+        u.setEmail(in.email() == null || in.email().isBlank() ? null : in.email().trim().toLowerCase(java.util.Locale.ROOT));
         AppUser saved = users.save(u);
         if (in.branchIds() != null) {
             jdbc.sql("delete from app_user_branch where user_id = :u").param("u", saved.getId()).update();

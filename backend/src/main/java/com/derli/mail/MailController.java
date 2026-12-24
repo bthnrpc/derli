@@ -71,6 +71,7 @@ public class MailController {
     private final CustomerRepository customers;
     private final com.derli.collab.Activity activity;
     private final com.derli.customer.Statements statements;
+    private final com.derli.tenant.Tenants tenants;
 
     public record Settings(boolean ready, String host, Integer port, String security, String username, boolean hasPassword, String fromAddress, String fromName) {}
     public record SettingsInput(@NotBlank @Size(max = 200) String host, @NotNull @Min(1) @Max(65535) Integer port, @NotNull @Pattern(regexp = "STARTTLS|SSL|NONE") String security,
@@ -328,8 +329,34 @@ public class MailController {
         }
     }
 
+    /**
+     * Platformun kendi iletisi (kayıt doğrulama, şifre sıfırlama): firmanın değil ana kurulumun e-posta hesabından gider, çünkü yeni firmanın
+     * henüz hesabı yoktur. Tek firmalı kurulumda ana kurulum o firmanın kendisidir. Gönderilemezse false döner.
+     */
+    public boolean sendFromPlatform(String to, String subject, String text) {
+        if (to == null || to.isBlank()) return false;
+        return com.derli.tenant.Tenants.onBase(() -> {
+            java.util.Optional<Saved> s = saved(JdbcClient.create(tenants.base()));
+            if (s.isEmpty()) return false;
+            try {
+                deliver(s.get(), to.trim(), subject, text, null, null);
+                return true;
+            } catch (ApiException e) {
+                return false;
+            }
+        });
+    }
+
+    /** Platformun e-posta hesabı girilmiş mi (kayıt doğrulama ve şifre sıfırlama buna bağlıdır). */
+    public boolean platformReady() {
+        return saved(JdbcClient.create(tenants.base())).isPresent();
+    }
+
     private void deliver(String to, String subject, String text, String fileName, byte[] pdf) {
-        Saved s = saved().orElseThrow(() -> ApiException.rule("E-posta ayarı yapılmamış. Ayarlar, E-posta bölümünden giden sunucuyu girin"));
+        deliver(saved().orElseThrow(() -> ApiException.rule("E-posta ayarı yapılmamış. Ayarlar, E-posta bölümünden giden sunucuyu girin")), to, subject, text, fileName, pdf);
+    }
+
+    private void deliver(Saved s, String to, String subject, String text, String fileName, byte[] pdf) {
         JavaMailSenderImpl sender = new JavaMailSenderImpl();
         sender.setHost(s.host());
         sender.setPort(s.port());
@@ -361,6 +388,10 @@ public class MailController {
     }
 
     private java.util.Optional<Saved> saved() {
+        return saved(jdbc);
+    }
+
+    private java.util.Optional<Saved> saved(JdbcClient jdbc) {
         return jdbc.sql("select host, port, security, username, password_enc, from_address, from_name from mail_settings where id = 1")
                 .query((rs, n) -> new Saved(rs.getString(1), rs.getInt(2), rs.getString(3), rs.getString(4), rs.getBytes(5), rs.getString(6), rs.getString(7))).optional();
     }

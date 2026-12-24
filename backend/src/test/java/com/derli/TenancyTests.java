@@ -20,11 +20,14 @@ import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.web.servlet.MockMvc;
 
 /** Firma başına ayrı veritabanı: kayıt, yönlendirme ve firmalar arası yalıtım. */
-@SpringBootTest(properties = {"derli.admin-password=test-sifre-1", "derli.tenancy.enabled=true", "derli.tenancy.domain=derli.test", "derli.tenancy.signup-code=davet", "derli.paid-modules=servis"})
+@SpringBootTest(properties = {"derli.admin-password=test-sifre-1", "derli.tenancy.enabled=true", "derli.tenancy.domain=derli.test", "derli.tenancy.signup-code=davet", "derli.paid-modules=servis", "derli.tenancy.verify-email=false", "derli.tenancy.trial-days=10"})
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 class TenancyTests {
     @Autowired MockMvc mvc;
+    @Autowired org.springframework.jdbc.core.simple.JdbcClient jdbc;
+    @Autowired org.springframework.security.crypto.password.PasswordEncoder encoder;
+    @Autowired com.derli.tenant.Tenants tenants;
 
     private MockHttpServletResponse call(String host, MockHttpSession session, String method, String path, String json) throws Exception {
         var req = (method.equals("GET") ? get(path) : method.equals("PUT") ? put(path) : post(path)).with(r -> { r.setServerName(host); return r; });
@@ -122,5 +125,92 @@ class TenancyTests {
 
     private List<String> open(String host, MockHttpSession session) throws Exception {
         return JsonPath.read(call(host, session, "GET", "/api/modules", null).getContentAsString(), "$.modules[?(@.open == true)].key");
+    }
+
+    /** Deneme: yeni firma 10 günlük açılır; süre dolunca yalnız okunur olur, yönetici uzatınca ya da ücretliye alınca açılır. Kapalı firma silinir. */
+    @Test
+    void denemeSuresiVeFirmaYonetimi() throws Exception {
+        String signup = "{\"company\":\"Deneme Ltd\",\"slug\":\"deneme\",\"fullName\":\"Deneyen\",\"username\":\"deneyen\",\"password\":\"deneme-1234\",\"code\":\"davet\",\"email\":\"deneyen@ornek.test\",\"phone\":\"0555\"}";
+        assertThat(call("derli.test", null, "POST", "/api/signup", signup).getStatus()).isEqualTo(200);
+        MockHttpSession firma = login("deneme.derli.test", "deneyen", "deneme-1234");
+        String me = call("deneme.derli.test", firma, "GET", "/api/auth/me", null).getContentAsString(StandardCharsets.UTF_8);
+        assertThat(JsonPath.<Integer>read(me, "$.trial.daysLeft")).isEqualTo(10);
+        assertThat(JsonPath.<Boolean>read(me, "$.trial.expired")).isFalse();
+        assertThat(JsonPath.<Boolean>read(me, "$.platform")).isFalse();
+        assertThat(JsonPath.<String>read(me, "$.email")).isEqualTo("deneyen@ornek.test");
+        String customer = "{\"title\":\"İlk müşteri\",\"paymentDays\":30,\"active\":true}";
+        assertThat(call("deneme.derli.test", firma, "POST", "/api/customers", customer).getStatus()).isEqualTo(200);
+
+        // Yönetim yalnızca ana adreste ve yöneticide
+        MockHttpSession ana = login("derli.test", "admin", "test-sifre-1");
+        assertThat(JsonPath.<Boolean>read(call("derli.test", ana, "GET", "/api/auth/me", null).getContentAsString(), "$.platform")).isTrue();
+        assertThat(call("deneme.derli.test", firma, "GET", "/api/firms", null).getStatus()).as("firma kendi adresinden firmaları göremez").isEqualTo(404);
+        String list = call("derli.test", ana, "GET", "/api/firms", null).getContentAsString(StandardCharsets.UTF_8);
+        assertThat(JsonPath.<java.util.List<String>>read(list, "$.firms[?(@.slug=='deneme')].status")).containsExactly("TRIAL");
+        assertThat(JsonPath.<java.util.List<String>>read(list, "$.firms[?(@.slug=='deneme')].email")).containsExactly("deneyen@ornek.test");
+        String detail = call("derli.test", ana, "GET", "/api/firms/deneme", null).getContentAsString(StandardCharsets.UTF_8);
+        assertThat(JsonPath.<Integer>read(detail, "$.usage.customers")).isEqualTo(1);
+        assertThat(JsonPath.<Integer>read(detail, "$.usage.users")).isEqualTo(1);
+
+        // Süre doldu: bakılır ama değiştirilemez
+        String past = java.time.LocalDate.now().minusDays(1).toString();
+        assertThat(call("derli.test", ana, "PUT", "/api/firms/deneme", "{\"status\":\"TRIAL\",\"trialUntil\":\"" + past + "\",\"note\":\"aranacak\"}").getStatus()).isEqualTo(200);
+        assertThat(JsonPath.<Boolean>read(call("deneme.derli.test", firma, "GET", "/api/auth/me", null).getContentAsString(), "$.trial.expired")).isTrue();
+        assertThat(call("deneme.derli.test", firma, "GET", "/api/customers/page", null).getStatus()).isEqualTo(200);
+        var blocked = call("deneme.derli.test", firma, "POST", "/api/customers", customer);
+        assertThat(blocked.getStatus()).isEqualTo(403);
+        assertThat(blocked.getContentAsString(StandardCharsets.UTF_8)).contains("Deneme süreniz doldu");
+        // Ücretliye alınınca açılır, deneme bilgisi kalkar
+        assertThat(call("derli.test", ana, "PUT", "/api/firms/deneme", "{\"status\":\"PAID\"}").getStatus()).isEqualTo(200);
+        assertThat(call("deneme.derli.test", firma, "POST", "/api/customers", customer).getStatus()).isEqualTo(200);
+        assertThat(JsonPath.<Object>read(call("deneme.derli.test", firma, "GET", "/api/auth/me", null).getContentAsString(), "$.trial")).isNull();
+
+        // Açık firma silinmez; kapatılınca adresi çalışmaz, adı yazılarak silinir
+        assertThat(mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/firms/deneme?confirm=deneme").with(r -> { r.setServerName("derli.test"); return r; }).session(ana).with(csrf())).andReturn().getResponse().getStatus()).isEqualTo(422);
+        assertThat(call("derli.test", ana, "PUT", "/api/firms/deneme", "{\"status\":\"CLOSED\"}").getStatus()).isEqualTo(200);
+        assertThat(call("deneme.derli.test", null, "GET", "/api/auth/csrf", null).getStatus()).as("kapalı firmanın adresi çalışmaz").isEqualTo(404);
+        assertThat(mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/firms/deneme?confirm=yanlis").with(r -> { r.setServerName("derli.test"); return r; }).session(ana).with(csrf())).andReturn().getResponse().getStatus()).isEqualTo(422);
+        assertThat(mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/firms/deneme?confirm=deneme").with(r -> { r.setServerName("derli.test"); return r; }).session(ana).with(csrf())).andReturn().getResponse().getStatus()).isEqualTo(200);
+        assertThat(jdbc.sql("select count(*) from pg_database where datname = 'derli_t_deneme'").query(Long.class).single()).isZero();
+        assertThat(JsonPath.<java.util.List<String>>read(call("derli.test", ana, "GET", "/api/firms", null).getContentAsString(), "$.firms[*].slug")).doesNotContain("deneme");
+    }
+
+    /** E-postadaki bağlantı bekleyen kaydı firmaya çevirir; bağlantı bir kez çalışır, eskiyince çalışmaz. */
+    @Test
+    void kayitBaglantiylaTamamlanir() throws Exception {
+        jdbc.sql("insert into signup_request (token, slug, company, full_name, username, password_hash, email) values ('tok-gecerli', 'onayli', 'Onaylı AŞ', 'Onay Bey', 'onay', :p, 'onay@ornek.test')").param("p", encoder.encode("deneme-1234")).update();
+        jdbc.sql("insert into signup_request (token, slug, company, full_name, username, password_hash, email, created_at) values ('tok-eski', 'eskimis', 'Eski AŞ', 'Eski Bey', 'eski', 'x', 'eski@ornek.test', now() - interval '3 days')").update();
+        assertThat(call("derli.test", null, "POST", "/api/signup/confirm/yok", null).getStatus()).isEqualTo(422);
+        assertThat(call("derli.test", null, "POST", "/api/signup/confirm/tok-eski", null).getStatus()).as("süresi dolmuş").isEqualTo(422);
+        var done = call("derli.test", null, "POST", "/api/signup/confirm/tok-gecerli", null);
+        assertThat(done.getStatus()).as(done.getContentAsString(StandardCharsets.UTF_8)).isEqualTo(200);
+        assertThat(JsonPath.<String>read(done.getContentAsString(), "$.host")).isEqualTo("onayli.derli.test");
+        assertThat(call("derli.test", null, "POST", "/api/signup/confirm/tok-gecerli", null).getStatus()).as("ikinci tık zarar vermez").isEqualTo(200);
+        MockHttpSession firma = login("onayli.derli.test", "onay", "deneme-1234");
+        assertThat(JsonPath.<Integer>read(call("onayli.derli.test", firma, "GET", "/api/auth/me", null).getContentAsString(), "$.trial.daysLeft")).isEqualTo(10);
+        // Yöneticiye haber gider
+        MockHttpSession ana = login("derli.test", "admin", "test-sifre-1");
+        assertThat(call("derli.test", ana, "GET", "/api/notifications", null).getContentAsString(StandardCharsets.UTF_8)).contains("Yeni firma kaydı: Onaylı AŞ");
+    }
+
+    /** Şifremi unuttum: bağlantı tek kullanımlıktır, firmanın kendi veritabanında durur; bilinmeyen hesapta da aynı cevap döner. */
+    @Test
+    void sifreBaglantiylaYenilenir() throws Exception {
+        String signup = "{\"company\":\"Şifre Ltd\",\"slug\":\"sifreci\",\"fullName\":\"Unutan\",\"username\":\"unutan\",\"password\":\"eski-sifre-1\",\"code\":\"davet\",\"email\":\"unutan@ornek.test\"}";
+        assertThat(call("derli.test", null, "POST", "/api/signup", signup).getStatus()).isEqualTo(200);
+        assertThat(call("sifreci.derli.test", null, "POST", "/api/auth/forgot", "{\"user\":\"kimse\"}").getStatus()).isEqualTo(200);
+        assertThat(call("sifreci.derli.test", null, "POST", "/api/auth/forgot", "{\"user\":\"unutan\"}").getStatus()).as("e-posta gönderilemese de cevap aynıdır").isEqualTo(200);
+        MockHttpSession firma = login("sifreci.derli.test", "unutan", "eski-sifre-1");
+        // Bağlantıdaki anahtar e-postayla gider; burada özeti bilinen bir anahtar firmanın veritabanına elle konur
+        String hash = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest("bilinen-anahtar".getBytes(StandardCharsets.UTF_8)));
+        assertThat(call("sifreci.derli.test", firma, "GET", "/api/auth/me", null).getStatus()).isEqualTo(200);
+        tenants.<Integer>inFirm("sifreci", db -> db.sql("insert into password_reset (user_id, token_hash, expires_at) select id, :h, now() + interval '1 hour' from app_user where username = 'unutan'").param("h", hash).update());
+        Long links = tenants.<Long>inFirm("sifreci", db -> db.sql("select count(*) from password_reset").query(Long.class).single());
+        assertThat(links).as("istek de bir bağlantı üretti").isEqualTo(2L);
+        assertThat(call("sifreci.derli.test", null, "POST", "/api/auth/reset", "{\"token\":\"yanlis\",\"password\":\"yeni-sifre-1\"}").getStatus()).isEqualTo(422);
+        assertThat(call("derli.test", null, "POST", "/api/auth/reset", "{\"token\":\"bilinen-anahtar\",\"password\":\"yeni-sifre-1\"}").getStatus()).as("başka adreste geçmez").isEqualTo(422);
+        assertThat(call("sifreci.derli.test", null, "POST", "/api/auth/reset", "{\"token\":\"bilinen-anahtar\",\"password\":\"yeni-sifre-1\"}").getStatus()).isEqualTo(200);
+        assertThat(call("sifreci.derli.test", null, "POST", "/api/auth/reset", "{\"token\":\"bilinen-anahtar\",\"password\":\"baska-sifre-1\"}").getStatus()).as("tek kullanımlık").isEqualTo(422);
+        login("sifreci.derli.test", "unutan", "yeni-sifre-1");
     }
 }

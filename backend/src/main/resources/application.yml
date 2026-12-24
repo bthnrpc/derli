@@ -51,6 +51,8 @@ derli:
     enabled: ${DERLI_TENANCY:false}
     domain: ${DERLI_DOMAIN:localhost}            # firmalar <ad>.<domain> adresinden girer; bu adresin kendisi ana sayfadır ve kayıt oradan yapılır
     signup-code: ${DERLI_SIGNUP_CODE:}           # doluysa yalnızca kodu bilen firma açabilir; internete açık kurulumda boş bırakmayın
+    trial-days: ${DERLI_TRIAL_DAYS:10}            # yeni firmanın deneme süresi (gün); bitince firma yalnız okunur olur
+    verify-email: ${DERLI_SIGNUP_VERIFY:true}    # kayıt e-postadaki bağlantıyla tamamlanır; kapalıyken firma hemen açılır (yalnızca kapalı ortamda)
   files-dir: ${DERLI_FILES_DIR:./data/files}   # yüklenen dosyalar; yedeklemeye dahil edilmeli
   admin-username: ${DERLI_ADMIN_USER:admin}    # boş veritabanında oluşturulacak ilk yöneticinin kullanıcı adı
   admin-password: ${DERLI_ADMIN_PASSWORD:}     # boşsa ilk açılışta rastgele üretilir ve loga yazılır

@@ -112,7 +112,9 @@ export type Level = 'NONE' | 'READ' | 'WRITE' | 'FULL';
 /** access: bölüm başına yetki (musteri, servis, stok, satis, satinalma, finans, proje, ik). modules: firmada açık olan ve kullanıcının görebildiği modüller (servis, stok, satis, satinalma, finans, proje, personel). */
 /** Borcun yaşı dilimi: borçlu müşterinin son hareketinden bugüne geçen süre. Dilimleri sunucu Ayarlar'daki sınırlardan üretir (adı ve kaçar müşteri). */
 export interface Age { key: string; label: string; count: number; amount: number }
-export interface Me { id: number; username: string; fullName: string; role: Role; modules: string[]; access: Record<string, Level>; features: string[]; /** Özel izinler (musteri.tahsilat, servis.hepsi gibi). */ perms: string[]; /** Paylaşılan kayıtlarla çalışır; yalnız kendi işini ve mesaisini gören değildir. */ office: boolean; roleName: string }
+export interface Me { id: number; username: string; fullName: string; role: Role; modules: string[]; access: Record<string, Level>; features: string[]; /** Özel izinler (musteri.tahsilat, servis.hepsi gibi). */ perms: string[]; /** Paylaşılan kayıtlarla çalışır; yalnız kendi işini ve mesaisini gören değildir. */ office: boolean; roleName: string;
+  /** Deneme sürümündeki firma: kalan gün; süresi dolduysa firma yalnız okunur. Deneme değilse boş. */ trial: { daysLeft: number; expired: boolean; until: string } | null;
+  /** Ortak bulutun ana adresi: firmaların yönetildiği yer. */ platform: boolean; email: string | null }
 export interface Option { id: number; label: string }
 export interface DeviceOption extends Option { customerId: number }
 export interface ProductOption extends Option { unit: string; stockQty: number; salePrice: number; vatRate: number; tracked: boolean; typeId: number | null }
@@ -195,7 +197,7 @@ export interface Cheque {
   drawer: string | null; amount: number; receivedOn: string; dueOn: string; status: string; endorsedTo: string | null;
   note: string | null; next: string[];
 }
-export interface User { id: number; username: string; fullName: string; role: Role; active: boolean; roleId: number; roleName: string; branchIds: number[] }
+export interface User { id: number; username: string; fullName: string; role: Role; active: boolean; roleId: number; roleName: string; branchIds: number[]; email: string | null }
 export interface Dashboard {
   myTasks: number; myLateTasks: number; inWorkshop: number; toDeliver: number; open: number; unassigned: number; urgent: number; waitingPart: number;
   maintenance: { deviceId: number; customerId: number; customerTitle: string; device: string; dueOn: string }[];

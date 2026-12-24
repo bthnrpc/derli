@@ -316,7 +316,7 @@ public class Access implements HandlerInterceptor {
     @Override
     public boolean preHandle(HttpServletRequest req, HttpServletResponse res, Object handler) {
         String path = req.getRequestURI();
-        if (!path.startsWith("/api/") || under(path, "/api/public") || under(path, "/api/signup") || path.equals("/api/auth/login") || path.equals("/api/auth/csrf") || path.equals("/api/auth/logout")) return true;
+        if (!path.startsWith("/api/") || under(path, "/api/public") || under(path, "/api/signup") || path.equals("/api/auth/login") || path.equals("/api/auth/csrf") || path.equals("/api/auth/logout") || path.equals("/api/auth/forgot") || path.equals("/api/auth/reset")) return true;
         Grant g = grant(currentUser.get());
         if (g.admin()) return true;
         String method = req.getMethod();

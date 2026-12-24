@@ -320,8 +320,8 @@ public class JiraImport {
             byte[] bytes = http.get().uri("/rest/api/3/attachment/content/{id}", jiraId).retrieve().body(byte[].class);
             if (bytes == null || bytes.length == 0 || bytes.length > MAX_FILE) return 0;
             String key = java.util.UUID.randomUUID().toString();
-            java.nio.file.Files.createDirectories(dir);
-            java.nio.file.Files.write(dir.resolve(key), bytes);
+            java.nio.file.Files.createDirectories(com.derli.tenant.Tenants.files(dir));
+            java.nio.file.Files.write(com.derli.tenant.Tenants.files(dir).resolve(key), bytes);
             String type = or(text(file, "mimeType"), "application/octet-stream");
             String clean = name.replace('\\', '/');
             clean = clean.substring(clean.lastIndexOf('/') + 1);

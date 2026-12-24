@@ -17,13 +17,19 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class Vault {
-    private final Path keyFile;
+    private final Path dir;
 
     Vault(@Value("${derli.files-dir}") String dir) {
-        this.keyFile = Path.of(dir).resolve(".jira-anahtar");
+        this.dir = Path.of(dir);
+    }
+
+    /** Her firmanın şifre anahtarı kendi dosya klasöründedir: bir firmanın anahtarı diğerinin sırrını açmaz. */
+    private Path keyFile() {
+        return com.derli.tenant.Tenants.files(dir).resolve(".jira-anahtar");
     }
 
     private synchronized SecretKeySpec key() {
+        Path keyFile = keyFile();
         try {
             if (!Files.exists(keyFile)) {
                 Files.createDirectories(keyFile.getParent());

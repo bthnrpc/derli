@@ -41,6 +41,8 @@ import { NewProject, Projects } from './pages/work/Projects';
 import { ProjectPage } from './pages/work/ProjectPage';
 import { JiraImport } from './pages/work/JiraImport';
 import { Signup, type SignupInfo } from './pages/Signup';
+import { Forgot, publicAuthPage } from './pages/Public';
+import { FirmPage, Firms } from './pages/Firms';
 import { JiraBoard, JiraHome, JiraSettings } from './pages/jira/Jira';
 import { MyTasks, NewTask, TaskPage } from './pages/work/Tasks';
 import { SearchBody, SearchPage } from './pages/Search';
@@ -50,7 +52,7 @@ import { NewTicket, TicketPage, Tickets, Workshop } from './pages/Tickets';
 export function App() {
   const me = useGet<Me>('/auth/me');
   // Herkese açık destek formu ve izleme sayfası oturum aramaz
-  const open = publicHelpPage();
+  const open = publicHelpPage() ?? publicAuthPage();
   if (open) return open;
   if (me.isPending) return <p className="hint">Yükleniyor…</p>;
   if (me.error instanceof ApiError && me.error.status === 401) return <Login />;
@@ -81,7 +83,7 @@ function Shell({ user }: { user: Me }) {
     window.scrollTo(0, 0);
   }, [pathname]);
   return (
-    <div className="shell" data-readonly={current?.area && user.access[current.area] === 'READ' ? '' : undefined} style={{ '--accent': current?.color ?? '#0f6a88' } as CSSProperties}>
+    <div className="shell" data-readonly={user.trial?.expired || (current?.area && user.access[current.area] === 'READ') ? '' : undefined} style={{ '--accent': current?.color ?? '#0f6a88' } as CSSProperties}>
       <header className="bar">
         <AppMenu modules={modules} />
         {current ? <Link to={current.path} className="bar-module"><ModuleIcon m={current} size={30} />{current.name}</Link> : <Link to="/" className="brand">derlip</Link>}
@@ -91,6 +93,9 @@ function Shell({ user }: { user: Me }) {
         <button className="bell" aria-expanded={panel === 'bildirim'} aria-label={unseen ? `Bildirimler, ${unseen} yeni` : 'Bildirimler'} onClick={() => setPanel(panel === 'bildirim' ? null : 'bildirim')}><Icon d={BELL} />{unseen > 0 && <b>{unseen > 99 ? '99+' : unseen}</b>}</button>
         <button className="avatar" aria-expanded={panel === 'hesap'} aria-label={`Hesabım: ${user.fullName}`} title={user.fullName} onClick={() => setPanel(panel === 'hesap' ? null : 'hesap')}>{user.fullName.split(' ').map((w) => w[0]).slice(0, 2).join('')}</button>
       </header>
+      {user.trial && <div className={user.trial.expired ? 'trial-bar over' : 'trial-bar'} role="status">{user.trial.expired
+        ? 'Deneme süreniz doldu. Kayıtlarınız duruyor ve görüntülenebilir; kullanmaya devam etmek için bizimle iletişime geçin.'
+        : user.trial.daysLeft <= 1 ? 'Denemenizin son günü. Kullanmaya devam etmek için bizimle iletişime geçin.' : `Deneme sürümü: ${user.trial.daysLeft} gün kaldı.`}</div>}
       {panel && (
         <div className="panel-back" onPointerDown={(e) => { if (e.target === e.currentTarget) setPanel(null); }}>
           <aside className={`panel ${panel}`} aria-label={PANELS[panel]} onClick={(e) => { if ((e.target as HTMLElement).closest('a')) setPanel(null); }}>
@@ -159,6 +164,7 @@ function Shell({ user }: { user: Me }) {
             {can(user, 'ik') && may(user, 'ik.hepsi') && <><Route path="/calisanlar" element={<Staff me={user} />} /><Route path="/organizasyon" element={<Organization />} /><Route path="/calisanlar/yeni" element={<NewStaff />} /><Route path="/calisanlar/:id" element={<StaffPage me={user} />} /></>}
             {admin && <Route path="/ayarlar/:section?" element={<SettingsPage me={user} />} />}
             {admin && <Route path="/uygulamalar" element={<Apps me={user} />} />}
+            {admin && user.platform && <><Route path="/firmalar" element={<Firms />} /><Route path="/firmalar/:slug" element={<FirmPage />} /></>}
           </>
         )}
         {has('servis') && may(user, 'servis.hepsi') && (
@@ -314,6 +320,7 @@ function Login() {
   // Çok firmalı kurulumun ana adresinde yeni firma kaydı da yapılabilir
   const signup = useGet<SignupInfo>('/signup/info').data;
   const [register, setRegister] = useState(false);
+  const [forgot, setForgot] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const submit = async (e: FormEvent<HTMLFormElement>) => {
@@ -331,6 +338,7 @@ function Login() {
     }
   };
   if (register && signup?.open) return <Signup info={signup} onBack={() => setRegister(false)} />;
+  if (forgot) return <Forgot onBack={() => setForgot(false)} />;
   return (
     <main className="login">
       <form onSubmit={submit}>
@@ -340,7 +348,8 @@ function Login() {
         <div className="field"><label htmlFor="p">Şifre</label><input id="p" name="password" type="password" autoComplete="current-password" required /></div>
         {error && <p className="form-error" role="alert">{error}</p>}
         <button className="btn primary" disabled={busy}>{busy ? 'Giriş yapılıyor…' : 'Giriş yap'}</button>
-        {signup?.open && <button type="button" className="btn quiet" onClick={() => setRegister(true)}>Yeni firma kaydı</button>}
+        <button type="button" className="btn quiet" onClick={() => setForgot(true)}>Şifremi unuttum</button>
+        {signup?.open && <button type="button" className="btn" onClick={() => setRegister(true)}>{signup.trialDays} gün ücretsiz deneyin</button>}
       </form>
     </main>
   );

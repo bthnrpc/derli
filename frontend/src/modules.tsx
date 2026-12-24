@@ -9,7 +9,7 @@ export interface Module {
 }
 
 /** perm: bu özel izin yoksa uygulama görünmez. without: bu izin varsa görünmez (kendi mesaisi kutusu, herkesi yönetene gerekmez). */
-export const MODULES: (Module & { needs?: string; office?: boolean; /** Yalnızca yönetici: ayarlar ve Mağaza. */ admin?: boolean; perm?: string; without?: string })[] = [
+export const MODULES: (Module & { needs?: string; office?: boolean; /** Yalnızca yönetici: ayarlar ve Mağaza. */ admin?: boolean; /** Yalnızca ortak bulutun ana adresinde. */ platform?: boolean; perm?: string; without?: string })[] = [
   {
     key: 'servis', area: 'servis', needs: 'servis', sector: true, name: 'Teknik servis', path: '/servis', color: '#c94f22', desc: 'Yerinde ve atölyede onarım, bakım',
     icon: 'M14.500 5.500a4 4 0 0 0 4.800 4.800L21 8.600A6 6 0 0 1 13.300 16L7 22l-5-5 6.300-6.300A6 6 0 0 1 15.800 3z',
@@ -104,6 +104,11 @@ export const MODULES: (Module & { needs?: string; office?: boolean; /** Yalnızc
     key: 'uygulamalar', admin: true, name: 'Mağaza', path: '/uygulamalar', color: '#6b5bb5', desc: 'Uygulamalar ve sektör paketleri',
     icon: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM17 14v6M14 17h6', links: [['/uygulamalar', 'Mağaza']], status: () => null,
   },
+  {
+    // Yalnızca ortak bulutun ana adresinde: kaydolan firmaların yönetimi
+    key: 'firmalar', admin: true, platform: true, name: 'Firmalar', path: '/firmalar', color: '#0b5f7a', desc: 'Kaydolan firmalar, deneme süreleri',
+    icon: 'M3 21V7l9-4 9 4v14M9 21v-6h6v6M8 10h.01M12 10h.01M16 10h.01', links: [['/firmalar', 'Firmalar']], status: () => null,
+  },
 ];
 
 /** Menü maddesini açmak için gereken özel izin; yazılmayan madde bölümü gören herkese açıktır. Ayar sayfaları ofis ister. */
@@ -114,7 +119,7 @@ const LINK_PERM: Record<string, string> = {
 const linkOk = (me: Me, p: string) => (!LINK_PERM[p] || may(me, LINK_PERM[p])) && (!p.startsWith('/ayarlar') || me.role === 'ADMIN');
 
 export const modulesFor = (me: Me): Module[] =>
-  MODULES.filter((m) => (!m.area || can(me, m.area)) && (!m.needs || me.modules.includes(m.needs)) && (!m.office || isOffice(me)) && (!m.admin || me.role === 'ADMIN') && (!m.perm || may(me, m.perm)) && (!m.without || !may(me, m.without))).map((m) => ({
+  MODULES.filter((m) => (!m.area || can(me, m.area)) && (!m.needs || me.modules.includes(m.needs)) && (!m.office || isOffice(me)) && (!m.admin || me.role === 'ADMIN') && (!m.platform || me.platform) && (!m.perm || may(me, m.perm)) && (!m.without || !may(me, m.without))).map((m) => ({
     ...m,
     links: m.links.filter(([p]) => linkOk(me, p)).map(([p, l, sub]): NavDef => [p, l, sub?.filter(([x]) => (!m.area || canWrite(me, m.area) || !/\/(yeni|jira|teklif)$/.test(x)) && linkOk(me, x))]).filter(([p]) => (p !== '/fiyat-listeleri' || me.features?.includes('fiyat-listesi')) && (p !== '/stok' || m.key === 'stok' || !me.modules.includes('stok')) && (p !== '/sozlesmeler' || me.modules.includes('satis')) && (!['/mesaim', '/ayarlar/personel'].includes(p) || me.modules.includes('personel'))),
   }));

@@ -30,6 +30,9 @@ public class AuthController {
     private final com.derli.settings.Features features;
     private final Access access;
     private final RoleController roles;
+    private final com.derli.tenant.Tenants tenants;
+    private final com.derli.mail.MailController mail;
+    private final org.springframework.jdbc.core.simple.JdbcClient jdbc;
     private final HttpSessionSecurityContextRepository contexts = new HttpSessionSecurityContextRepository();
 
     public record Login(@NotBlank String username, @NotBlank String password) {}
@@ -37,7 +40,12 @@ public class AuthController {
     /** features: açık uygulama içi özellikler (fiyat listesi, sevk irsaliyesi gibi). */
     /** perms: özel izinler. office: paylaşılan kayıtlarla çalışır (yalnız kendi işini, mesaisini gören değildir). */
     public record Me(Long id, String username, String fullName, AppUser.Role role, java.util.Set<String> modules, java.util.Map<String, Access.Level> access, java.util.Set<String> features,
-                     java.util.Set<String> perms, boolean office, String roleName) {}
+                     java.util.Set<String> perms, boolean office, String roleName, Trial trial, boolean platform, String email) {}
+    /** Deneme sürümündeki firma: kalan gün ve süre doldu mu (dolduysa firma yalnız okunur). */
+    public record Trial(long daysLeft, boolean expired, java.time.LocalDate until) {}
+    public record Forgot(@NotBlank @Size(max = 160) String user) {}
+    public record Reset(@NotBlank @Size(max = 100) String token, @NotBlank @Size(min = 8, max = 72) String password) {}
+    public record Email(@jakarta.validation.constraints.Email @Size(max = 160) String email) {}
     public record PasswordChange(@NotBlank String current, @NotBlank @Size(min = 8, max = 72) String next) {}
 
     /** SPA ilk açılışta çağırır; XSRF-TOKEN çerezi yazılır. */
@@ -56,6 +64,7 @@ public class AuthController {
             ctx.setAuthentication(auth);
             SecurityContextHolder.setContext(ctx);
             contexts.saveContext(ctx, req, res);
+            tenants.seen();
             return me();
         } catch (AuthenticationException e) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "Kullanıcı adı veya şifre hatalı");
@@ -77,7 +86,10 @@ public class AuthController {
         var open = new java.util.LinkedHashSet<>(modules.open());
         // Modül anahtarı yetki bölümüyle aynıdır (insan kaynakları dışında); bölümü göremeyen kullanıcıya modül de görünmez
         open.removeIf(m -> levels.get(Access.areaOf(m)) == Access.Level.NONE);
-        return new Me(u.getId(), u.getUsername(), u.getFullName(), u.getRole(), open, levels, features.open(), grant.perms(), Access.office(grant), roles.nameOf(u));
+        var state = tenants.state();
+        Trial trial = state == null || state.daysLeft() == null ? null : new Trial(state.daysLeft(), state.expired(), state.trialUntil());
+        return new Me(u.getId(), u.getUsername(), u.getFullName(), u.getRole(), open, levels, features.open(), grant.perms(), Access.office(grant), roles.nameOf(u), trial,
+                tenants.enabled() && com.derli.tenant.Tenants.current() == null, u.getEmail());
     }
 
     @PostMapping("/password")
@@ -86,5 +98,56 @@ public class AuthController {
         if (!encoder.matches(body.current(), u.getPasswordHash())) throw ApiException.rule("Mevcut şifre hatalı");
         u.setPasswordHash(encoder.encode(body.next()));
         users.save(u);
+    }
+
+    /** Kullanıcı kendi e-postasını yazar; şifre sıfırlama bağlantısı buraya gider. */
+    @PutMapping("/email")
+    Me email(@Valid @RequestBody Email body) {
+        AppUser u = currentUser.get();
+        u.setEmail(body.email() == null || body.email().isBlank() ? null : body.email().trim().toLowerCase(java.util.Locale.ROOT));
+        users.save(u);
+        return me();
+    }
+
+    private static String hash(String token) {
+        try {
+            return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(token.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /**
+     * Şifremi unuttum: kullanıcı adı ya da e-posta yazılır. Hesap bulunsa da bulunmasa da aynı cevap döner (kimin kayıtlı olduğu sızmasın).
+     * Bulunursa kayıtlı e-postaya bir saat geçerli, tek kullanımlık bağlantı gider. Bir hesap için saatte en çok üç bağlantı üretilir.
+     */
+    @PostMapping("/forgot")
+    void forgot(@Valid @RequestBody Forgot body) {
+        String who = body.user().trim();
+        var found = jdbc.sql("select id, email, full_name from app_user where active and email is not null and (lower(username) = lower(:w) or lower(email) = lower(:w)) order by id limit 1").param("w", who)
+                .query((rs, n) -> new Object[] {rs.getLong(1), rs.getString(2), rs.getString(3)}).optional();
+        if (found.isEmpty()) return;
+        long userId = (Long) found.get()[0];
+        if (jdbc.sql("select count(*) from password_reset where user_id = :u and created_at > now() - interval '1 hour'").param("u", userId).query(Long.class).single() >= 3) return;
+        byte[] raw = new byte[24];
+        new java.security.SecureRandom().nextBytes(raw);
+        String token = java.util.HexFormat.of().formatHex(raw);
+        jdbc.sql("insert into password_reset (user_id, token_hash, expires_at) values (:u, :h, now() + interval '1 hour')").param("u", userId).param("h", hash(token)).update();
+        String link = org.springframework.web.servlet.support.ServletUriComponentsBuilder.fromCurrentContextPath().path("/sifre-sifirla/" + token).build().toUriString();
+        // Firma kendi e-posta hesabını girdiyse oradan, girmediyse platformun hesabından gider
+        String text = "Merhaba " + found.get()[2] + ",\n\nDerlip şifrenizi yenilemek için aşağıdaki bağlantıya tıklayın. Bağlantı bir saat geçerlidir ve bir kez kullanılır.\n\n" + link
+                + "\n\nBu isteği siz yapmadıysanız bu iletiyi dikkate almayın; şifreniz değişmez.";
+        if (!mail.trySend((String) found.get()[1], "Derlip şifre yenileme", text)) mail.sendFromPlatform((String) found.get()[1], "Derlip şifre yenileme", text);
+    }
+
+    @PostMapping("/reset")
+    void reset(@Valid @RequestBody Reset body) {
+        Long userId = jdbc.sql("select user_id from password_reset where token_hash = :h and used_at is null and expires_at > now()").param("h", hash(body.token())).query(Long.class).optional()
+                .orElseThrow(() -> ApiException.rule("Bu bağlantı geçersiz ya da süresi dolmuş. Yeniden isteyin"));
+        AppUser u = users.findById(userId).filter(AppUser::isActive).orElseThrow(() -> ApiException.rule("Bu hesap kullanılamıyor"));
+        u.setPasswordHash(encoder.encode(body.password()));
+        users.save(u);
+        // Bu kullanıcının bekleyen bütün bağlantıları geçersiz olur
+        jdbc.sql("update password_reset set used_at = now() where user_id = :u and used_at is null").param("u", userId).update();
     }
 }

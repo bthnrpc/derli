@@ -50,7 +50,7 @@ public class JiraLive {
     private final JdbcClient jdbc;
     private final CurrentUser currentUser;
     private final JiraImport importer;
-    private final Path keyFile;
+    private final Path filesDir;
 
     @Value("${derli.jira.client-id}") private String clientId;
     @Value("${derli.jira.client-secret}") private String clientSecret;
@@ -62,7 +62,7 @@ public class JiraLive {
         this.jdbc = jdbc;
         this.currentUser = currentUser;
         this.importer = importer;
-        this.keyFile = Path.of(dir).resolve(".jira-anahtar");
+        this.filesDir = Path.of(dir);
     }
 
     /** token hiç geri dönmez; connected bağlantının kayıtlı olduğunu söyler. */
@@ -376,6 +376,7 @@ public class JiraLive {
 
     private synchronized SecretKeySpec key() {
         try {
+            Path keyFile = com.derli.tenant.Tenants.files(filesDir).resolve(".jira-anahtar");
             if (!Files.exists(keyFile)) {
                 Files.createDirectories(keyFile.getParent());
                 byte[] fresh = new byte[32];

@@ -124,8 +124,9 @@ public class CollabController {
         if (file.isEmpty()) throw ApiException.rule("Dosya boş");
         // Diskte rastgele ad kullanılır; kullanıcının verdiği ad yalnızca veritabanında durur
         String key = UUID.randomUUID().toString();
-        Files.createDirectories(dir);
-        Path target = dir.resolve(key);
+        // Her firmanın dosyaları kendi klasöründedir
+        Files.createDirectories(com.derli.tenant.Tenants.files(dir));
+        Path target = com.derli.tenant.Tenants.files(dir).resolve(key);
         onRollbackDelete(target);
         try (InputStream in = file.getInputStream()) {
             Files.copy(in, target);
@@ -142,7 +143,7 @@ public class CollabController {
     ResponseEntity<Resource> download(@PathVariable Long id) {
         Stored f = stored(id);
         access(f.entity(), f.entityId());
-        Path path = dir.resolve(f.storageKey());
+        Path path = com.derli.tenant.Tenants.files(dir).resolve(f.storageKey());
         if (!Files.exists(path)) throw ApiException.notFound("Dosya diskte");
         boolean inline = INLINE.contains(f.contentType());
         return ResponseEntity.ok().contentType(inline ? MediaType.parseMediaType(f.contentType()) : MediaType.APPLICATION_OCTET_STREAM)
@@ -162,7 +163,7 @@ public class CollabController {
             @Override
             public void afterCommit() {
                 try {
-                    Files.deleteIfExists(dir.resolve(f.storageKey()));
+                    Files.deleteIfExists(com.derli.tenant.Tenants.files(dir).resolve(f.storageKey()));
                 } catch (IOException ignored) {
                     // Kayıt silindi; diskte kalan dosyaya erişim yok
                 }

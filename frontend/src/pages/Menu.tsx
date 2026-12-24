@@ -44,6 +44,7 @@ export function AccountRows({ me, onInbox, inboxLink }: { me: Me; onInbox?: () =
       {!onInbox && inboxLink && <Link to="/bildirimler">Bildirimler{news && <i>{news}</i>}</Link>}
       {me.modules.includes('personel') && <Link to="/mesaim">Mesaim ve izinlerim</Link>}
       <Link to="/hesap?s=sifre">Şifre değiştir</Link>
+      <Link to="/hesap?s=eposta">{me.email ? `E-posta: ${me.email}` : 'E-posta adresi ekle'}</Link>
       {me.role === 'ADMIN' && <Link to="/ayarlar">Ayarlar</Link>}
       <div className="acct-theme" role="group" aria-label="Görünüm"><span>Görünüm</span>
         {([['light', 'Açık'], ['dark', 'Koyu'], ['system', 'Cihaz']] as [Theme, string][]).map(([v, l]) => <button key={v} type="button" aria-pressed={theme === v} onClick={() => { setTheme(v); setShown(v); }}>{l}</button>)}
@@ -56,10 +57,15 @@ export function AccountRows({ me, onInbox, inboxLink }: { me: Me; onInbox?: () =
 export function Account({ me }: { me: Me }) {
   const [sub, open] = useSub();
   const send = useSend('Şifre değiştirildi');
+  const mail = useSend('E-posta kaydedildi');
   if (sub === 'sifre')
     return <FormPage title="Şifre değiştir" busy={send.isPending} onClose={() => open(null)}
       fields={[{ name: 'current', label: 'Mevcut şifre', type: 'password', required: true }, { name: 'next', label: 'Yeni şifre', type: 'password', required: true, hint: 'En az 8 karakter.' }]}
       onSubmit={(v) => send.mutate({ path: '/auth/password', body: v }, { onSuccess: () => open(null) })} />;
+  if (sub === 'eposta')
+    return <FormPage title="E-posta adresim" busy={mail.isPending} onClose={() => open(null)} initial={{ email: me.email }}
+      fields={[{ name: 'email', label: 'E-posta', type: 'email', hint: 'Şifrenizi unutursanız yenileme bağlantısı bu adrese gönderilir.' }]}
+      onSubmit={(v) => mail.mutate({ path: '/auth/email', method: 'PUT', body: v }, { onSuccess: () => open(null) })} />;
   return (
     <Page title="Hesabım" narrow>
       <Card><AccountRows me={me} inboxLink /></Card>
