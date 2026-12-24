@@ -9,7 +9,7 @@
 set -euo pipefail
 YEDEK_DIR="${YEDEK_DIR:-./yedekler}"
 DOSYA_DIR="${DOSYA_DIR:-./data/files}"
-DB_KAP="${DB_KAP:-derli-db-1}"
+DB_KAP="${DB_KAP:-derli-db}"
 DB_KULLANICI="${DB_KULLANICI:-derli}"
 ANA_DB="${ANA_DB:-derli}"
 SAKLA_GUN="${SAKLA_GUN:-14}"

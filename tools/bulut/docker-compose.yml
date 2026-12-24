@@ -1,10 +1,11 @@
 # Derlip ortak bulut: veritabanı ve uygulama. Ters vekil (Caddy) ve Cloudflare sunucuda ayrıca durur, bu dosya onlara dokunmaz.
-# Sunucuda başka projeler de çalışır: bu yüzden proje adı sabittir (kapların ve birimlerin adı "derlip-" ile başlar),
+# Sunucuda başka projeler de çalışır: proje adı ve kap adları bellidir ("derli", "derli-app", "derli-db"; .env içinde PROJE_ADI ile değişir),
 # dışarıya hiçbir kapı açılmaz, uygulama yalnızca sunucunun kendisinden (127.0.0.1) dinler ve Caddy oraya yönlendirir.
-name: derlip
+name: ${PROJE_ADI:-derli}
 services:
   db:
     image: postgres:16
+    container_name: ${PROJE_ADI:-derli}-db
     restart: unless-stopped
     environment:
       POSTGRES_DB: derli
@@ -20,11 +21,16 @@ services:
       retries: 20
     # Firma başına bir veritabanı ve küçük bir bağlantı havuzu açılır; firma sayısı arttıkça bu sınır yükseltilir
     command: ["postgres", "-c", "max_connections=${DB_MAX_CONNECTIONS:-300}", "-c", "shared_buffers=${DB_SHARED_BUFFERS:-512MB}"]
+    deploy:
+      resources:
+        limits:
+          cpus: "${DB_CPUS:-2.0}"
+          memory: ${DB_MEMORY:-2g}
 
   app:
-    build:
-      context: ../..
-      dockerfile: tools/bulut/Dockerfile
+    # Görüntü ya depodan çekilir (deploy.sh gönderir) ya da docker-compose.kaynak.yml ile bu sunucuda kaynaktan derlenir
+    image: ${DERLI_IMAGE:-derli-app:yerel}
+    container_name: ${PROJE_ADI:-derli}-app
     restart: unless-stopped
     depends_on:
       db:
@@ -53,6 +59,7 @@ services:
     deploy:
       resources:
         limits:
+          cpus: "${APP_CPUS:-2.0}"
           memory: ${APP_MEMORY:-2g}
 volumes:
   db:

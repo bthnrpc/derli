@@ -6,8 +6,9 @@
 set -euo pipefail
 [ $# -eq 2 ] || { echo "Kullanım: $0 firma-adi yedek-klasoru" >&2; exit 1; }
 slug="$1"; kaynak="$2"
-DOSYA_DIR="${DOSYA_DIR:-./data/files}"
-DB_KAP="${DB_KAP:-derli-db-1}"
+if [ -f "$(dirname "$0")/.env" ]; then set -a; . "$(dirname "$0")/.env"; set +a; fi
+DOSYA_DIR="${DOSYA_DIR:-./dosyalar}"
+DB_KAP="${DB_KAP:-${PROJE_ADI:-derli}-db}"
 DB_KULLANICI="${DB_KULLANICI:-derli}"
 ANA_DB="${ANA_DB:-derli}"
 [ -f "$kaynak/firma-$slug.dump" ] || { echo "Yedek yok: $kaynak/firma-$slug.dump" >&2; exit 1; }

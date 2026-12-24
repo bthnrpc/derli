@@ -1,0 +1,11 @@
+# Ters vekil (Caddy) de Docker'da çalışıyorsa ek dosya: uygulama Caddy'nin ağına katılır (kabın adı "derli-app"),
+# Caddy "derli-app:8095" adresine yönlendirir. Veritabanı bu ağa girmez. Ağın adı .env içinde VEKIL_AG ile verilir.
+services:
+  app:
+    networks:
+      default:
+      vekil:
+networks:
+  vekil:
+    external: true
+    name: ${VEKIL_AG:?.env icinde VEKIL_AG verilmeli}

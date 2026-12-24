@@ -12,3 +12,4 @@ tools/bulut/yedekler
 tools/bulut/.env
 *.dump
 *.log
+tools/bulut/deploy.env

@@ -1,0 +1,7 @@
+# Görüntüyü bu sunucuda kaynaktan derlemek için ek dosya (depo sunucuya alınmışsa). Derleme belleği ve işlemciyi zorlar;
+# başka canlı projelerin durduğu sunucuda deploy.sh ile hazır görüntü göndermek daha güvenlidir.
+services:
+  app:
+    build:
+      context: ../..
+      dockerfile: tools/bulut/Dockerfile

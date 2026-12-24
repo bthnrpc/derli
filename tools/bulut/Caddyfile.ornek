@@ -36,3 +36,25 @@ ornek.com, *.ornek.com {
 # 	encode zstd gzip
 # 	reverse_proxy 127.0.0.1:8095
 # }
+
+# CADDY DE DOCKER'DA ÇALIŞIYORSA (kurulum "--ag <Caddy'nin ağı>" ile yapıldıysa) hedef 127.0.0.1 değil "derli-app:8095" olur:
+# kabın içinden sunucunun 127.0.0.1'ine ulaşılmaz, uygulama Caddy'nin ağına bu adla katılır. Sertifikayı Caddy kendisi alıyorsa
+# (Cloudflare yoksa) her firma adresinin sertifikası ilk istekte alınır. "on_demand_tls" Caddyfile'ın EN ÜSTÜNDEKİ genel bloğa
+# eklenir; dosyada zaten bir genel blok varsa yenisi açılmaz, satırlar onun içine yazılır.
+#
+# {
+# 	on_demand_tls {
+# 		ask http://derli-app:8095/api/public/tls-check
+# 	}
+# }
+# ornek.com, *.ornek.com {
+# 	tls {
+# 		on_demand
+# 	}
+# 	encode zstd gzip
+# 	request_body {
+# 		max_size 26MB
+# 	}
+# 	reverse_proxy derli-app:8095
+# }
+# Hazır ve güncel hali derli.caddy.ornek dosyasındadır (www yönlendirmesi dahil).

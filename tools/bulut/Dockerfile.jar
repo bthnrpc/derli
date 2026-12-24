@@ -1,0 +1,10 @@
+# Derlip'in sunucu görüntüsü, hazır jar'dan (deploy.sh bunu kullanır: derleme geliştirme bilgisayarında yapılır, sunucu yalnızca çalıştırır).
+# Derleme bağlamı jar'ın klasörüdür:  docker build -f tools/bulut/Dockerfile.jar backend/build/libs
+FROM eclipse-temurin:21-jre
+RUN useradd --system --uid 10001 --home /uygulama derlip && mkdir -p /uygulama/dosyalar && chown -R derlip /uygulama
+WORKDIR /uygulama
+COPY derli.jar derli.jar
+USER derlip
+ENV TZ=Europe/Istanbul
+EXPOSE 8095
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=70", "-Duser.timezone=Europe/Istanbul", "-jar", "derli.jar"]

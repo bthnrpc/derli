@@ -1,0 +1,21 @@
+# Derlip'in site dosyası: ortak Caddy'nin site klasörüne "derli.caddy" adıyla konur (ALAN yerine alan adı yazılır;
+# "deploy.sh --caddy" bunu kendisi yapar, önce doğrular, hata varsa dosyayı geri alır).
+# Firma adreslerinin sertifikası ilk istekte alınır. Bunun için Caddy'nin ANA ayarındaki genel blokta şu satırlar bulunmalıdır
+# (ortak ayardır; sunucunun sahibi ekler):
+#     on_demand_tls {
+#         ask http://derli-app:8095/api/public/tls-check
+#     }
+ALAN, *.ALAN {
+	tls {
+		on_demand
+	}
+	# www ayrı site olarak yazılmaz: joker adres varken Caddy ona ayrı sertifika almaz, sertifikası da buradan (ilk istekte) alınır
+	@www host www.ALAN
+	redir @www https://ALAN{uri} permanent
+	encode zstd gzip
+	# Dosya yükleme sınırı uygulamadaki sınırla aynıdır
+	request_body {
+		max_size 26MB
+	}
+	reverse_proxy derli-app:8095
+}
