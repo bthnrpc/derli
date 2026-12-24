@@ -24,7 +24,15 @@ public class Notifier {
     public record Inbox(long unseen, List<NotificationDto> items) {}
 
     public void send(Collection<Long> userIds, String message, String link) {
-        Long me = currentUser.get().getId();
+        deliver(userIds, currentUser.get().getId(), message, link);
+    }
+
+    /** Oturumu olmayan birinin (herkese açık formu dolduran müşteri) yol açtığı bildirim: gönderen kullanıcı yoktur, kimse hariç tutulmaz. */
+    public void sendFromOutside(Collection<Long> userIds, String message, String link) {
+        deliver(userIds, null, message, link);
+    }
+
+    private void deliver(Collection<Long> userIds, Long me, String message, String link) {
         Set<Long> to = new LinkedHashSet<>(userIds);
         to.removeIf(u -> Objects.isNull(u) || u.equals(me));
         for (Long u : to)

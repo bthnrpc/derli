@@ -7,6 +7,7 @@ import { Chart, monthLabel, seriesColor } from '../charts';
 import { day, fold, money, num, parseNumber, today } from '../format';
 import { Card, ConfirmButton, Facts, type FieldSpec, FormPage, Loaded, Page, type Paged, Picker, Row, Search, Stat, Table, usePeriod, useSort, useSub } from '../ui';
 import { RecordSide } from './Collab';
+import { PartnerCard, PurchaseReturnsCard } from './Partials';
 import { type PurchaseOptions, USE, USE_HINT } from './Budgets';
 
 interface Supplier { id: number; title: string; taxNo: string | null; taxOffice: string | null; phone: string | null; email: string | null; city: string | null; address: string | null; note: string | null; paymentDays: number; accountingCode: string | null; active: boolean; balance: number; overdue: number }
@@ -139,6 +140,7 @@ export function PurchasePage() {
           <div className="grid two"><Card title="Toplam"><dl className="facts total"><div><dt>Ara toplam</dt><dd>{money(p.net)}</dd></div><div><dt>KDV</dt><dd>{money(p.vat)}</dd></div><div><dt>Toplam</dt><dd>{money(p.total)}</dd></div></dl></Card>
           <Card title="Bilgiler"><Row to={`/tedarikciler/${p.supplierId}`} title={p.supplierTitle} sub="Tedarikçi kartını aç" right="›" /><Facts items={[['Tarih', day(p.docDate)], ['Vade', day(p.dueDate)], ['Kalan', money(p.openAmount)], ['Giren', p.createdBy], ['Talep', requestId && <Link className="link-plain" to={`/talepler/${requestId}`}>{requestNo}</Link>], ['Not', p.note]]} /></Card></div>
           {assets.length > 0 && <Card title="Demirbaşlar" sub="Bu alıştan açılan demirbaş kayıtları">{assets.map((a) => <Row key={a.id} to={`/demirbaslar/${a.id}`} title={a.name} sub={[a.serialNo, a.personName ?? 'Kimsede değil', a.status === 'DISPOSED' && 'Kullanım dışı'].filter(Boolean).join(', ')} right="›" />)}</Card>}
+          <PurchaseReturnsCard purchaseId={p.id} posted={p.status === 'POSTED'} />
           {p.status === 'POSTED' && <ConfirmButton className="btn danger" label="Alışı iptal et" confirm="İptal et" question="Stoğa giren ürünler stoktan, tutar tedarikçi borcundan ve bütçeden düşülecek. Bu alıştan açılan demirbaşlar kullanım dışı olur." onConfirm={() => send.mutate({ path: `/purchases/${p.id}/cancel` })} />}</div>
         <RecordSide entity="PURCHASE" id={p.id} />
       </div>
@@ -184,13 +186,14 @@ export function SupplierPage() {
   if (sub === 'duzenle') return <FormPage title="Tedarikçiyi düzenle" sub={s.title} fields={FIELDS} initial={s} busy={send.isPending} onClose={() => open(null)} onSubmit={(v) => send.mutate({ path: `/suppliers/${s.id}`, method: 'PUT', body: v }, done)} />;
   if (sub === 'odeme' && methods.ready) return <FormPage title="Ödeme gir" sub={`${s.title}, borcumuz ${money(s.balance)}`} busy={send.isPending} onClose={() => open(null)} initial={{ date: today(), amount: s.balance > 0 ? s.balance : null }}
     fields={[{ name: 'amount', label: 'Tutar (₺)', type: 'number', required: true, half: true }, { name: 'date', label: 'Tarih', type: 'date', required: true, half: true }, { name: 'methodId', label: 'Ödeme yöntemi', type: 'select', required: true, options: methods.options }, { name: 'note', label: 'Not' }]} onSubmit={(v) => send.mutate({ path: `/suppliers/${s.id}/payments`, body: { ...v, methodId: Number(v.methodId) } }, done)} />;
-  const type: Record<string, string> = { PURCHASE: 'Alış', PURCHASE_CANCEL: 'Alış iptali', PAYMENT: 'Ödeme' };
+  const type: Record<string, string> = { PURCHASE: 'Alış', PURCHASE_CANCEL: 'Alış iptali', PAYMENT: 'Ödeme', PURCHASE_RETURN: 'Tedarikçiye iade', PURCHASE_RETURN_CANCEL: 'İade iptali' };
   return (
     <Page title={s.title} sub={s.city} back="/tedarikciler" action={<>{s.phone && <a className="btn small" href={`tel:${s.phone.replace(/[^\d+]/g, '')}`}>Ara</a>}<button className="btn small" onClick={() => open('duzenle')}>Düzenle</button><Link className="btn small" to={`/alislar/yeni?tedarikci=${s.id}`}>Alış gir</Link><button className="btn small primary" onClick={() => open('odeme')}>Ödeme gir</button></>}>
       <div className="stats"><Stat label={s.balance < 0 ? 'Alacağımız' : 'Borcumuz'} value={money(Math.abs(s.balance))} /><Stat label="Vadesi geçen" value={money(s.overdue)} alert={s.overdue > 0} /></div>
       <div className="grid main">
         <Loaded q={purchases.q}>{() => <PurchaseTable rows={purchases.rows} hideSupplier paged={{ ...purchases, sort: purchaseSort.sort, onSort: purchaseSort.setSort }} />}</Loaded>
         <div className="stack"><Card title="Hesap hareketleri">{(ledger.data ?? []).map((e) => <Row key={e.id} title={e.method ?? type[e.type]} sub={[day(e.date), e.reference, e.note].filter(Boolean).join(', ')} right={<>{e.credit ? '+' : '−'}{money(e.credit || e.debit)}<small>Bakiye {money(e.balance)}</small></>} />)}{!ledger.data?.length && <p className="muted">Hareket yok.</p>}</Card>
+          <PartnerCard supplierId={s.id} />
           <Card title="Bilgiler"><Facts items={[['Telefon', s.phone], ['E-posta', s.email], ['Adres', s.address], ['Vergi no', s.taxNo], ['Vergi dairesi', s.taxOffice], ['Vade', `${s.paymentDays} gün`], ['Cari kodu', s.accountingCode], ['Not', s.note]]} /></Card></div>
       </div>
     </Page>

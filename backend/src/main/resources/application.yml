@@ -54,5 +54,5 @@ derli:
   files-dir: ${DERLI_FILES_DIR:./data/files}   # yüklenen dosyalar; yedeklemeye dahil edilmeli
   admin-username: ${DERLI_ADMIN_USER:admin}    # boş veritabanında oluşturulacak ilk yöneticinin kullanıcı adı
   admin-password: ${DERLI_ADMIN_PASSWORD:}     # boşsa ilk açılışta rastgele üretilir ve loga yazılır
-  modules: ${DERLI_MODULES:servis,stok,satis,proje,personel,talep}   # kurulumun sunduğu modüller ("satis" satınalma ve finansı da açar)
+  modules: ${DERLI_MODULES:servis,stok,satis,proje,personel,talep,firsat,abonelik,kiralama,pos,destek}   # kurulumun sunduğu modüller ("satis" satınalma ve finansı da açar)
   paid-modules: ${DERLI_PAID_MODULES:}   # ortak bulutta ücretli sayılan modüller; firmaya ana adresten tanımlanır

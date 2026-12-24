@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { type Settings, useGet, useSend } from './api';
 import type { MailInfo } from './pages/MailSettings';
-import { day, money, num } from './format';
+import { day, money, num, dayOf } from './format';
 
 /** Yazdırılacak belge: teklif, satış ya da fatura. */
 export interface DocData {
@@ -14,6 +14,8 @@ export interface DocData {
   ref?: { kind: 'INVOICE' | 'SALE' | 'CUSTOMER' | 'GROUP'; id: number; query?: string; body?: Record<string, unknown> }; email?: string | null;
   /** Cari satış olarak tamamlanan işte KDV olmaz: KDV sütunu ve satırı gösterilmez. */
   noVat?: boolean;
+  /** Sevk irsaliyesi gibi tutarsız belge: yalnızca ne ve kaç adet yazılır, fiyat ve toplam gösterilmez. */
+  noPrices?: boolean;
   /** Verilirse belge kalem tablosu yerine cari hesap ekstresi olarak basılır. */
   statement?: StatementData;
   /** Firma grubunun ekstresi: her firma ayrı bölümdür, sonda grup toplamı yazılır. */
@@ -68,7 +70,7 @@ function PrintDialog({ doc, onClose }: { doc: DocData; onClose: () => void }) {
           <div className="field"><label htmlFor="doc-msg">İleti</label><textarea id="doc-msg" rows={3} value={message} maxLength={4000} onChange={(e) => setMessage(e.target.value)} placeholder="Boş bırakırsanız kısa bir hazır ileti yazılır. Belge PDF olarak eklenir." /></div>
           <div className="inline"><button type="button" className="btn primary small" disabled={!to.trim() || send.isPending || mail?.ready === false}
             onClick={() => send.mutate({ path: '/mail/send', body: { kind: doc.ref!.kind, id: doc.ref!.id, to: to.trim(), message: message || null, theme, ...doc.ref!.body } }, { onSuccess: () => { setForm(false); sent.refetch(); } })}>{send.isPending ? 'Gönderiliyor…' : 'Gönder'}</button></div>
-          {(sent.data ?? []).length > 0 && <p className="muted">Daha önce gönderildi: {sent.data!.slice(0, 3).map((x) => `${x.to} (${day(x.sentAt.slice(0, 10))})`).join(', ')}</p>}
+          {(sent.data ?? []).length > 0 && <p className="muted">Daha önce gönderildi: {sent.data!.slice(0, 3).map((x) => `${x.to} (${dayOf(x.sentAt)})`).join(', ')}</p>}
         </div>
       )}
       <article className={`doc t-${theme}`}>
@@ -89,17 +91,18 @@ function PrintDialog({ doc, onClose }: { doc: DocData; onClose: () => void }) {
           <section className="doc-foot"><div className="doc-note" /><dl className="doc-totals"><div className="grand"><dt>Grup toplamı</dt><dd>{money(doc.total)}</dd></div></dl></section></>
           : doc.statement ? <StatementBody st={doc.statement} /> : <>
         <table className={doc.noVat ? 'doc-lines no-vat' : 'doc-lines'}>
-          <thead><tr><th>Açıklama</th><th className="num">Miktar</th><th className="num">Birim fiyat</th>{!doc.noVat && <th className="num">KDV</th>}<th className="num">Tutar</th></tr></thead>
-          <tbody>{doc.lines.map((l, n) => <tr key={n}><td>{l.description}</td><td className="num">{num(l.qty)} {l.unit}</td><td className="num">{money(l.unitPrice)}</td>{!doc.noVat && <td className="num">%{l.vatRate}</td>}<td className="num">{money(l.net)}</td></tr>)}</tbody>
+          <thead><tr><th>Açıklama</th><th className="num">Miktar</th>{!doc.noPrices && <><th className="num">Birim fiyat</th>{!doc.noVat && <th className="num">KDV</th>}<th className="num">Tutar</th></>}</tr></thead>
+          <tbody>{doc.lines.map((l, n) => <tr key={n}><td>{l.description}</td><td className="num">{num(l.qty)} {l.unit}</td>{!doc.noPrices && <><td className="num">{money(l.unitPrice)}</td>{!doc.noVat && <td className="num">%{l.vatRate}</td>}<td className="num">{money(l.net)}</td></>}</tr>)}</tbody>
         </table>
         <section className="doc-foot">
           <div className="doc-note">{doc.note && <><small>Not</small><p>{doc.note}</p></>}</div>
-          <dl className="doc-totals">
+          {!doc.noPrices && <dl className="doc-totals">
             {!doc.noVat && <><div><dt>Ara toplam</dt><dd>{money(doc.net)}</dd></div><div><dt>KDV</dt><dd>{money(doc.vat)}</dd></div></>}
             {(doc.totals ?? []).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{money(v)}</dd></div>)}
             <div className="grand"><dt>Genel toplam</dt><dd>{money(doc.total)}</dd></div>
-          </dl>
-        </section></>}
+          </dl>}
+        </section>
+        {doc.noPrices && <section className="doc-signs"><div>Teslim eden</div><div>Teslim alan (ad, imza, tarih)</div></section>}</>}
       </article>
     </div>, document.body);
 }

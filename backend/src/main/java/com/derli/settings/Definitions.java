@@ -17,14 +17,14 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 @Transactional
 public class Definitions {
-    public enum Kind { PRODUCT_TYPE, UNIT, TICKET_TYPE, PAYMENT_METHOD, CUSTOMER_GROUP, TASK_TYPE, EXPENSE_TYPE, LEAVE_TYPE, DOCUMENT_TYPE, EMPLOYMENT_TYPE, CONTRACT_TYPE, WORKSHOP_STAGE, FAULT_GROUP, KB_TOPIC, CUSTOMER_SOURCE, REQUEST_TYPE }
+    public enum Kind { PRODUCT_TYPE, UNIT, TICKET_TYPE, PAYMENT_METHOD, CUSTOMER_GROUP, TASK_TYPE, EXPENSE_TYPE, LEAVE_TYPE, DOCUMENT_TYPE, EMPLOYMENT_TYPE, CONTRACT_TYPE, WORKSHOP_STAGE, FAULT_GROUP, KB_TOPIC, CUSTOMER_SOURCE, REQUEST_TYPE, LEAD_STAGE, LEAD_LOST_REASON, HELP_TYPE }
 
     private final JdbcClient jdbc;
 
     /** used: en az bir kayıtta kullanılıyor; silinemez, yalnızca pasife alınır. */
     /** cash: ödeme yöntemi bir kasaya bağlı (nakit); tahsilatta gönderen hesap yalnızca bankaya gelen parada sorulur. */
     public record Definition(Long id, Kind kind, String name, String behavior, int sort, boolean active, boolean used, Boolean cash) {}
-    public record Input(@NotNull Kind kind, @NotBlank @Size(max = 80) String name, @Pattern(regexp = "REPAIR|MAINTENANCE|OTHER|ANNUAL|PAID|UNPAID|COMP|REFERRAL|STAFF|PURCHASE|LEAVE|NONE") String behavior,
+    public record Input(@NotNull Kind kind, @NotBlank @Size(max = 80) String name, @Pattern(regexp = "REPAIR|MAINTENANCE|OTHER|ANNUAL|PAID|UNPAID|COMP|REFERRAL|STAFF|PURCHASE|LEAVE|EXPENSE|WON|LOST|NONE") String behavior,
                         @Min(0) @Max(10000) int sort, boolean active) {}
 
     /** Formlardaki seçimler için; teknisyen de okuyabilir. */

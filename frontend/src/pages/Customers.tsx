@@ -13,6 +13,7 @@ import { InvoiceTable } from './Invoices';
 import { TicketTable } from './Tickets';
 import { linkOf, useCustomerDocs } from './customerDocs';
 import { RecordSide } from './Collab';
+import { PartnerCard, PriceListPicker } from './Partials';
 
 /** Picker'da yazılıp eklenen ya da listeden seçilen ad: "new:Ad" ve "n:Ad" yalnızca adı verir. */
 const plain = (v: unknown) => (v == null ? null : String(v).replace(/^(new|n):/, ''));
@@ -252,6 +253,8 @@ export function CustomerPage({ me }: { me: Me }) {
               data={x.flow.map((m) => ({ label: monthLabel(m.month), title: monthLabel(m.month, true), values: { v: m.given, a: m.paid } }))} />}</Loaded></Card>
             <Card title="En çok aldıkları">{summary.data?.top.length ? summary.data.top.map((x) => <Row key={x.name} title={x.name} sub={`Toplam ${num(x.qty)} ${x.unit}, son ${day(x.last)}`} right={money(x.amount)} />) : <p className="muted">Henüz bir şey verilmedi.</p>}</Card>
             {referred.length > 0 && <Card title="Referans olduğu müşteriler">{referred.map((x) => <Row key={x.id} to={`/musteriler/${x.id}`} title={x.title} sub={x.city} right="›" />)}</Card>}
+            <PriceListPicker customer={c} />
+            <PartnerCard customerId={c.id} />
             <ExtraCard entity="CUSTOMER" id={c.id} />
             <div className="actions"><button className="btn danger" onClick={() => open('iade')}>Para iadesi yap</button></div>
           </div>

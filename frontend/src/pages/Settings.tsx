@@ -10,6 +10,7 @@ import { MailSettings } from './MailSettings';
 import { ImportPage } from './Import';
 import { TicketWorkflow } from './ticketStates';
 import { ApprovalRules } from './Requests';
+import { HelpSettings } from './Help';
 
 const SECTIONS: { key: string; name: string; desc: string; needs?: string; admin?: boolean; lists: DefinitionKind[]; fields: (keyof Settings)[] }[] = [
   { key: 'genel', name: 'Genel', desc: 'Firma bilgileri ve adres', lists: [], fields: ['companyName', 'taxNo', 'taxOffice', 'address', 'district', 'city', 'phone', 'email'] },
@@ -21,6 +22,8 @@ const SECTIONS: { key: string; name: string; desc: string; needs?: string; admin
   { key: 'bilgi', name: 'Bilgi defteri', desc: 'Yazı türleri ve her türün alanları', lists: ['KB_TOPIC'], fields: [] },
   { key: 'personel', name: 'İnsan kaynakları', desc: 'Çalışma saatleri, mesai, izin ve belge türleri', needs: 'personel', lists: ['LEAVE_TYPE', 'DOCUMENT_TYPE', 'EMPLOYMENT_TYPE'], fields: ['documentNoticeDays'] },
   { key: 'talep', name: 'Talep ve onay', desc: 'Talep türleri ve kimin onaylayacağı', needs: 'talep', lists: ['REQUEST_TYPE'], fields: [] },
+  { key: 'firsat', name: 'Fırsat takibi', desc: 'Fırsatın aşamaları ve kaybetme nedenleri', needs: 'firsat', lists: ['LEAD_STAGE', 'LEAD_LOST_REASON'], fields: [] },
+  { key: 'destek', name: 'Yardım masası', desc: 'Konu türleri, cevap süresi hedefi, herkese açık form', needs: 'destek', lists: ['HELP_TYPE'], fields: [] },
   { key: 'kullanici', name: 'Kullanıcılar', desc: 'Kim girebilir, hangi rolde', admin: true, lists: [], fields: [] },
   { key: 'eposta', name: 'E-posta', desc: 'Fatura ve teklifin müşteriye gideceği hesap', admin: true, lists: [], fields: [] },
   { key: 'aktar', name: "Excel'den aktarım", desc: 'Müşteri, ürün ve cihaz listesini toplu ekleyin', admin: true, lists: [], fields: [] },
@@ -29,6 +32,8 @@ const SECTIONS: { key: string; name: string; desc: string; needs?: string; admin
 ];
 const LIST: Record<DefinitionKind, [string, string]> = {
   REQUEST_TYPE: ['Talep türleri', 'Örn. Satınalma talebi, Masraf talebi, Eğitim talebi'],
+  LEAD_STAGE: ['Fırsat aşamaları', 'Açık fırsatın geçtiği adımlar, sırasıyla. Örn. Yeni, Görüşülüyor, Teklif verildi'], LEAD_LOST_REASON: ['Kaybetme nedenleri', 'Örn. Fiyat yüksek bulundu, Rakip tercih edildi'],
+  HELP_TYPE: ['Destek konu türleri', 'Örn. Soru, Şikayet, İstek'],
   PRODUCT_TYPE: ['Ürün türleri', 'Örn. Toner, Drum, Yazıcı'], UNIT: ['Birimler', 'Örn. Adet, Kutu, Litre'], TICKET_TYPE: ['Servis türleri', 'Örn. Arıza, Keşif, Eğitim'],
   PAYMENT_METHOD: ['Ödeme yöntemleri', 'Örn. Nakit, Kapıda ödeme'], CUSTOMER_GROUP: ['Müşteri türleri', 'Örn. Kamu, Okul, Bayi'], CUSTOMER_SOURCE: ['Müşteri edinme şekilleri', 'Müşteriyi nasıl kazandınız? Örn. Referans, Saha satışı, İnternet'],
   TASK_TYPE: ['İş türleri', 'Örn. Görev, Hata, İyileştirme'], EXPENSE_TYPE: ['Gider türleri', 'Örn. Kira, Yakıt, Maaş'], LEAVE_TYPE: ['İzin türleri', 'Örn. Yıllık izin, Rapor, Babalık izni'],
@@ -97,6 +102,7 @@ function Section({ s, admin }: { s: (typeof SECTIONS)[number]; admin: boolean })
       {s.key === 'proje' && <Card title="Proje şablonları" sub="Durum akışı, iş türleri ve hazır işler"><Row to="/sablonlar" title="Şablonları aç" sub="Yeni projenin durumlarını varsayılan şablon belirler" right="›" /></Card>}
       {s.key === 'servis' && <TicketWorkflow admin={admin} sub={null} onOpen={open} />}
       {s.key === 'talep' && <ApprovalRules admin={admin} sub={null} onOpen={open} />}
+      {s.key === 'destek' && <HelpSettings admin={admin} />}
       {s.key === 'satis' && <WithholdingCodes admin={admin} onOpen={(code) => open(`tevkifat:${code}`)} />}
       {(FIELDS[s.key] ?? []).map(([e, title]) => <FieldList key={e} entity={e} title={title} admin={admin} />)}
       {s.key === 'proje' && <Card title="Yeni planların başlangıç hali"><p>Aşamalar, ekip, çalışma günleri ve varsayımlar plandan plana kopyalanır. Beğendiğiniz bir <Link to="/planlar"><u>planı açıp</u></Link> Varsayımlar sekmesinden "Yeni planlar böyle başlasın" deyin.</p></Card>}
@@ -122,7 +128,7 @@ function DefinitionForm({ kind, id, onClose }: { kind: DefinitionKind; id: strin
   return <FormPage title={d ? d.name : 'Yeni ekle'} sub={LIST[kind][0]} busy={send.isPending} onClose={onClose} initial={d ?? { active: true, sort: (all[all.length - 1]?.sort ?? 0) + 1, behavior: kind === 'LEAVE_TYPE' ? 'PAID' : kind === 'CUSTOMER_SOURCE' ? 'NONE' : 'OTHER' }}
     fields={[{ name: 'name', label: 'Ad', required: true }, ...(kind === 'TICKET_TYPE' ? [{ name: 'behavior', label: 'Program bunu nasıl değerlendirsin?', type: 'select' as const, options: [{ value: 'REPAIR', label: 'Arıza: cihazın arıza sıklığına sayılır' }, { value: 'MAINTENANCE', label: 'Bakım: kapanınca sonraki bakım tarihi ilerler' }, { value: 'OTHER', label: 'Diğer' }] }] : []),
       ...(kind === 'LEAVE_TYPE' ? [{ name: 'behavior', label: 'Nasıl hesaplansın?', type: 'select' as const, options: [{ value: 'ANNUAL', label: 'Yıllık izin hakkından düşer' }, { value: 'PAID', label: 'Ücretli, haktan düşmez' }, { value: 'UNPAID', label: 'Ücretsiz, SGK gününden düşer' }, { value: 'COMP', label: 'Kazanılan mesai izninden düşer' }] }] : []),
-      ...(kind === 'REQUEST_TYPE' ? [{ name: 'behavior', label: 'Onaylanınca ne olsun?', type: 'select' as const, options: [{ value: 'PURCHASE', label: 'Satınalma: tutar, bütçe ve nereye gideceği sorulur; onaylanınca alış girilir' }, { value: 'OTHER', label: 'Yalnızca onay alınır' }, { value: 'LEAVE', label: 'İzin: Mesaim ekranından istenen izin bu zincirden geçer, onaylanınca kesinleşir' }] }] : []),
+      ...(kind === 'REQUEST_TYPE' ? [{ name: 'behavior', label: 'Onaylanınca ne olsun?', type: 'select' as const, options: [{ value: 'PURCHASE', label: 'Satınalma: tutar, bütçe ve nereye gideceği sorulur; onaylanınca alış girilir' }, { value: 'OTHER', label: 'Yalnızca onay alınır' }, { value: 'EXPENSE', label: 'Masraf: çalışanın cebinden yaptığı harcama; onaylanınca kendisine ödenir' }, { value: 'LEAVE', label: 'İzin: Mesaim ekranından istenen izin bu zincirden geçer, onaylanınca kesinleşir' }] }] : []),
       ...(kind === 'CUSTOMER_SOURCE' ? [{ name: 'behavior', label: 'Bu şekilde müşteri kartında ne sorulsun?', type: 'select' as const, options: [{ value: 'NONE', label: 'Ek bilgi sorulmaz' }, { value: 'REFERRAL', label: 'Referans eden (müşteri ya da ad)' }, { value: 'STAFF', label: 'Müşteriyi kazandıran personel' }] }] : []),
       { name: 'sort', label: 'Listedeki sırası', type: 'int', required: true }, { name: 'active', label: 'Aktif', type: 'check', hint: 'Pasif olan yeni kayıtlarda seçilemez, eski kayıtlarda görünür.' }]}
     extra={d && !d.used && <div className="actions"><ConfirmButton className="btn danger" label="Sil" confirm="Sil" question={`"${d.name}" silinsin mi?`} onConfirm={() => send.mutate({ path: `/definitions/${d.id}`, method: 'DELETE' }, { onSuccess: onClose })} /></div>}

@@ -1,6 +1,6 @@
 import { type Me, useGet, useSend } from '../api';
 import { ModuleIcon, MODULES } from '../modules';
-import { Card, ConfirmButton, Loaded } from '../ui';
+import { Card, ConfirmButton, Loaded, Row } from '../ui';
 
 /** allowed: açılabilir. paid: ücretli. neededBy: açık oldukları için bunu kapattırmayan modüller. */
 interface ModuleRow { key: string; name: string; desc: string; needs: string[]; paid: boolean; allowed: boolean; open: boolean; neededBy: string[] }
@@ -9,7 +9,7 @@ interface ModuleView { modules: ModuleRow[]; packs: Pack[]; host: boolean }
 interface Firm { slug: string; name: string; active: boolean; pack: string | null; paidModules: string[] }
 
 /** Sunucudaki modül anahtarının ana ekrandaki uygulaması (simge ve renk için). */
-const ICON: Record<string, string> = { stok: 'stok', finans: 'finans', satis: 'satis', satinalma: 'satinalma', servis: 'servis', proje: 'proje', personel: 'mesai', talep: 'talep' };
+const ICON: Record<string, string> = { stok: 'stok', finans: 'finans', satis: 'satis', satinalma: 'satinalma', servis: 'servis', proje: 'proje', personel: 'mesai', talep: 'talep', firsat: 'firsat', abonelik: 'abonelik', kiralama: 'kiralama', pos: 'pos', destek: 'destek' };
 
 /**
  * Mağaza > Modüller: firmanın yöneticisi modülleri açıp kapatır ya da hazır paket seçer. Bir modül açılınca ihtiyaç duydukları da açılır;
@@ -42,6 +42,7 @@ export function ModuleManager({ me }: { me: Me }) {
               </div>
             );
           })}</div>
+          <FeatureList admin={admin} />
           {admin && <Card title="Hazır paket" sub="Paketteki uygulamalar açılır, diğerleri kapanır. Sonradan tek tek değiştirebilirsiniz; kapanan uygulamanın verisi silinmez.">
             <div className="actions">{v.packs.map((p) => <ConfirmButton key={p.key} className="btn" label={p.name} confirm="Uygula" disabled={send.isPending}
               question={`${p.name}: ${p.desc}. Bu paketin dışındaki uygulamalar kapanacak.`} onConfirm={() => send.mutate({ path: `/modules/packs/${p.key}` })} />)}</div>
@@ -51,6 +52,22 @@ export function ModuleManager({ me }: { me: Me }) {
         </div>
       );
     }}</Loaded>
+  );
+}
+
+interface Feature { key: string; module: string; name: string; desc: string; available: boolean; open: boolean }
+
+/** Uygulamaların içindeki ek özellikler: ayrı uygulama değildir, sahibi olan uygulama açıkken açılıp kapatılır. Kapalıyken ekranda hiç görünmez. */
+function FeatureList({ admin }: { admin: boolean }) {
+  const q = useGet<Feature[]>('/features');
+  const send = useSend('Özellik güncellendi');
+  const rows = (q.data ?? []).filter((f) => f.available);
+  if (!rows.length) return null;
+  return (
+    <Card title="Ek özellikler" sub="Açık uygulamalarınızın içinde, isterseniz açacağınız ekler. Kapatmak veri silmez.">
+      {rows.map((f) => <Row key={f.key} title={f.name} sub={f.desc} right={<span className="inline"><span className={`badge ${f.open ? 'green' : 'gray'}`}>{f.open ? 'Açık' : 'Kapalı'}</span>
+        {admin && <button className={`btn small${f.open ? '' : ' primary'}`} disabled={send.isPending} onClick={() => send.mutate({ path: `/features/${f.key}`, method: 'PUT', body: { open: !f.open } })}>{f.open ? 'Kapat' : 'Aç'}</button>}</span>} />)}
+    </Card>
   );
 }
 

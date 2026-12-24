@@ -852,7 +852,9 @@ button.bar-search { cursor: pointer; font: inherit; }
 /* Başlığından başka bir şeyi olmayan kartta düğme alt kenara yapışmasın */
 .card > .card-head:last-child { padding-bottom: 16px; }
 
-.btn.status { gap: 4px; font-weight: 600; } .btn.status.blue { color: var(--blue); background: var(--blue-bg); border-color: currentColor; } .btn.status.green { color: var(--green); background: var(--green-bg); border-color: currentColor; } .btn.status.gray { color: var(--gray); background: var(--gray-bg); border-color: currentColor; }
+.btn.status { gap: 4px; font-weight: 600; } .btn.status.blue { color: var(--blue); background: var(--blue-bg); border-color: currentColor; } .btn.status.green { color: var(--green); background: var(--green-bg); border-color: currentColor; } .btn.status.gray { color: var(--gray); background: var(--gray-bg); border-color: currentColor; } .btn.status.amber { color: var(--amber); background: var(--amber-bg); border-color: currentColor; } .btn.status.red { color: var(--red); background: var(--red-bg); border-color: currentColor; }
+.login form.wide { max-width: 560px; gap: 12px; padding: 28px 26px; }
+.doc-signs { display: flex; gap: 40px; margin-top: 60px; } .doc-signs div { flex: 1; border-top: 1px solid currentColor; padding-top: 6px; font-size: 12px; }
 /* Bilgi defteri yazısı */
 .card > .rich { margin: 14px 20px 20px; } .rich { display: grid; gap: 10px; line-height: 1.55; overflow-wrap: anywhere; }
 .rich h3 { font-size: 1.12rem; margin-top: 8px; scroll-margin-top: 110px; } .rich h4 { font-size: 1rem; margin-top: 4px; scroll-margin-top: 110px; } .rich ul { padding-left: 20px; display: grid; gap: 4px; }

@@ -25,7 +25,12 @@ Her kurulumda bulunan taban küçüktür: kullanıcılar ve yetkiler, ayarlar ve
 | `servis` | Teknik servis | `satis` | Servis kaydı, atölye, müşteri cihazı, sözleşme |
 | `proje` | Projeler | yok | Plan, iş takibi, şablon, Jira |
 | `personel` | İnsan kaynakları | yok | Puantaj, mesai, izin, özlük, zimmet listesi |
-| `talep` | Talep ve onay | yok | Talep açma, onay zinciri |
+| `talep` | Talep ve onay | yok | Talep açma, onay zinciri, masraf |
+| `firsat` | Fırsat takibi | yok | Satışa dönmemiş iş ihtimalleri, aşamalar, pano |
+| `abonelik` | Abonelik | `satis` | Düzenli aralıkla faturalanan işler; her dönem bir satış üretir |
+| `kiralama` | Kiralama | `abonelik`, `stok` | Stoktaki ürünü kiraya verme, geri alma; kirası abonelikle faturalanır |
+| `pos` | Satış noktası | `satis` | Tezgâhta hızlı satış ve anında tahsilat, gün sonu |
+| `destek` | Yardım masası | yok | Müşterinin sorusu ve isteği, herkese açık form, cevap süresi |
 
 Kurallar:
 
@@ -170,7 +175,62 @@ Onay ortak yapıdır; yeni modül onay mantığı yazmaz, dört adımda bağlan�
 
 Talep modülü kapalıysa ya da tür pasifse `openFor` boş döner ve modül onaysız (eski) yoluyla devam eder; yani onay her modüle dayatılmaz, firma açarsa işler. Satışın kaynağıyla aynı kalıptır: ortak yapı kaynağın türünü saklar, anlamını bilmez.
 
-## 8. Baştan sona bir örnek: fuar
+## 8. Uygulama içi ek özellikler (`settings/Features`)
+
+Her şey ayrı uygulama değildir. Bir uygulamanın içinde, her firmanın istemeyeceği parça **ek özellik** olur (Odoo'da ayarlardaki kutucuklarla açılan parçaların karşılığı): `Features.CATALOG`'a sahibi olan uygulamayla yazılır, `feature_choice` tablosunda durur, **varsayılanı kapalıdır**, Mağaza > Uygulamalarım > "Ek özellikler"den yönetici açar. Sahibi olan uygulama kapalıysa özellik de kapalı sayılır. Ekranda `me.features.includes(...)` (`useFeature`), sunucuda `features.require(...)`. Kapalıyken ekranda hiçbir izi görünmez.
+
+Ne zaman uygulama, ne zaman özellik, ne zaman hiçbiri:
+
+- **Ayrı uygulama:** kendi listesi, kendi kaydı ve kendi menüsü olan iş (fırsat, abonelik, kiralama, satış noktası, yardım masası).
+- **Ek özellik:** mevcut bir uygulamanın kaydına eklenen ve herkesin istemeyeceği parça (`fiyat-listesi` Satış'ın, `sevk` Stok'un).
+- **Hiçbiri, doğrudan içinde:** o uygulamayı kullanan herkesin ihtiyacı olan şey (iade faturası, tedarikçiye iade, masraf, müşteri ve tedarikçi kartının bağlanması).
+
+### İade ve fiyat farkı (`billing/ReturnController`, `purchase/PurchaseReturnController`)
+
+- **Müşteriye iade faturası:** kesilmiş faturanın kalemlerinden kısmi ya da tam iade (`IAD-...`). Cariye alacak yazar (`INVOICE_RETURN`, faturaya bağlı), yani faturanın kalan borcunu düşürür; `Balances` bağlı tahsilat gibi sayar. İstenirse ürün çıktığı maliyetle stoğa döner. **Fiyat farkı** aynı belgenin başka halidir: ürün geri gelmez, adet × birim fark kadar alacak yazılır, iade edilebilir adedi tüketmez, stoğa dokunmaz. İadelerin toplamı faturayı aşamaz. İptali ters kayıttır (`INVOICE_RETURN_CANCEL`). Kazanç raporunda geliri düşürür. Fatura ödenmişse müşteri alacaklı kalır; parayı geri vermek ayrı işlemdir ("Para iadesi yap").
+- **Tedarikçiye iade:** alışın satırlarından (`AIA-...`). Tedarikçiye borcu düşürür (`PURCHASE_RETURN`); stoğa girmiş satır stoktan çıkar (bu arada kullanılmışsa iade edilemez), diğer satırlarda yalnızca borç düşer.
+
+### Müşteri ve tedarikçi tek firma olabilir (`purchase/PartnerController`)
+
+Kartlar ayrı kalır (cari ayrı, kurallar ayrı), `supplier.customer_id` ile bağlanır. Müşteri sayfasından tedarikçi kartı açılır ya da tedarikçi var olan müşteriye bağlanır. **Mahsup:** karşılıklı borç, küçük olan kadar birbirinden düşülür; iki cariye de "Mahsup" yazılır, kasa ve bankaya dokunulmaz. Yalnızca Satınalma açıkken görünür.
+
+### Fiyat listesi (özellik `fiyat-listesi`, `sale/PriceListController`)
+
+Liste müşteriye bağlanır (`customer.price_list_id`). Kural bir ürüne, bir ürün türüne ya da bütün ürünlere uygulanır; en az adet ve tarih aralığı taşıyabilir; ya sabit fiyat ya ürünün fiyatından yüzde indirim verir. **Hangi kural geçerli:** önce ürüne özel, sonra türe, sonra genel; aynı düzeyde en büyük "en az adet"i tutan. Fiyat yalnızca **önerilir** (satış formu ve satış noktası): kullanıcı satırda değiştirir, kaydedilmiş satışın fiyatı liste değişse de değişmez. Hesap arayüzdedir (`listPrice`), sunucu bugün geçerli kuralları verir.
+
+### Sevk irsaliyesi (özellik `sevk`, `sale/DeliveryController`)
+
+Satışın kalemleri bir ya da birkaç irsaliyeyle teslim edilir (`IRS-...`); satır başına teslim edilen sipariş adedini aşamaz; satış "teslim edilmedi / kısmen / tamamı" olarak izlenir. **Stok kuralı değişmedi:** stok satış onaylanırken düşer; irsaliye neyin, ne zaman, kimle gittiğinin belgesidir (fiyatsız basılır, imza alanı vardır). Ürünün raf yeri (`product.shelf`) irsaliye hazırlanırken satırın yanında görünür. Çoklu depo yoktur; şube stoğu yeterlidir.
+
+### Masraf (talep türü davranışı `EXPENSE`)
+
+Çalışanın cebinden yaptığı harcama **talep ve onay** yapısından geçer, ayrı onay yazılmadı: tür, tutar, harcama tarihi ve gider türü yazılır; istenirse bütçe seçilir (o zaman bütçe sahibi de onaylar). Onaylanınca ofis "Öde" der: para seçilen yöntemin kasasından ya da bankasından çıkar (`MoneyService`, tür `EXPENSE`), talep kapanır. Ödenen masraf kazanç raporunda gider türüyle görünür ve bütçenin "harcanan"ına girer; onaylanıp ödenmemiş masraf "bekleyen"dir.
+
+## 9. Yeni uygulamalar: hepsi parasını ve stoğunu çekirdeğe bırakır
+
+Ortak kural: **yeni uygulama kendi parasını, stoğunu ve carisini tutmaz.** Kendi kaydını tutar; para satıştan (`SaleService`), stok `StockService`'ten, cari `LedgerService`'ten yürür. Böylece o uygulamadan geçen her şey Satışlar, Faturalar, müşteri carisi, kasa ve kazanç raporunda kendiliğinden görünür; raporlar ve kurallar (cari satışta KDV olmaz, tahsilat belgeye bağlanır) ikinci kez yazılmaz. Kayıtların sağ paneli (akış, geçmiş, not, bildirim) `collab/SimpleRecords` ile tek satırda bağlanır. Listelerin hepsi sayfalıdır.
+
+### Fırsat takibi (`lead/LeadController`, `/firsatlar`)
+
+Henüz satışa dönmemiş iş ihtimali. **Aşamalar tanım listesidir** (`LEAD_STAGE`, Ayarlar > Fırsat takibi; sırası listedeki sıradır), kaybetme nedenleri de (`LEAD_LOST_REASON`). Durum sabittir: açık, kazanıldı, kaybedildi; aşama yalnızca açık fırsatta değişir. Müşteri kartı olmadan açılır (firma ve kişi adı); "Müşteriye çevir" kartı açar. **Fırsat para tutmaz:** teklif Satış uygulamasında yazılır ve fırsata bağlanır (`lead.sale_id`), teklifin tutarı beklenen tutar olur; kazanıldı işaretini kullanıcı koyar. Beklenen gelir = tutar; olasılıkla gelir = tutar × olasılık. Liste ve aşamalara göre pano vardır.
+
+### Abonelik (`subscription/SubscriptionController`, `/abonelikler`)
+
+Düzenli aralıkla faturalanan iş (aylık bakım, kullanım bedeli, kira). Dönem ay cinsindendir; `next_day` sıradaki dönemin başıdır. **"Dönemi faturala" o dönem için normal bir satış açar** (stok düşmez), istenirse fatura taslağıyla; `next_day` dönem kadar ilerler; bitiş tarihi geçince abonelik kendiliğinden biter. Fatura istenmiyorsa yalnız satış açılır ve "Cari satış olarak tamamla" ile kapatılır. Dönemin satışı iptal edilirse o dönem yeniden faturalanır. "Vadesi gelenleri faturala" günü gelen hepsini bir kerede işler (kendiliğinden, zamanlanmış faturalama yoktur; düğmeyle yapılır). Aylık düzenli gelir = aktif aboneliklerin dönem tutarı / dönem ayı. Servis sözleşmesinden farkı: cihaz, sayaç ve kapsam bilmez; her firmada kullanılır.
+
+### Kiralama (`rental/RentalController`, `/kiralamalar`)
+
+Stoktaki ürün müşteriye verilir ama bizimdir: satılabilir stoktan çıkar (`RENTAL` hareketi), geri alınınca çıktığı maliyetle döner. **Kirası abonelikle faturalanır:** kiralama açılınca dönemi ve bedeliyle `RENTAL` türünde bir abonelik doğar (abonelik listesinde görünmez, kiralamanın sayfasından faturalanır); ürün dönünce abonelik biter. Dönüş tarihi geçen "gecikti" görünür. Depozito bilgidir, tahsilatı müşterinin carisinden girilir. Program öncesi kiralama "stoktan düş" kapatılarak girilir. Teknik servisteki "kiralık cihaz" (cihaz kartının `ownership` alanı) servis geçmişi içindir ve durur; kiralamadan "Servis için cihaz kartı aç" ile o karta geçilir, aynı ürün için ikisi birden stoktan düşülmez (cihaz formunda "stoğumuzdan" seçilmez).
+
+### Satış noktası (`pos/PosController`, `/satis-noktasi`)
+
+Tezgâhta tek adımda satış ve tahsilat. Ürün adıyla aranır ya da stok kodu (barkod) okutulur. **Fatura istenirse** satış onaylanır, fatura kesilir, tahsilat KDV'li tutardır ve faturaya bağlanır; **istenmezse** cari satış olur, KDV yazılmaz, tahsilat satışa bağlanır. Müşteri seçilmezse "Perakende müşteri" kartına yazılır (ilk satışta açılır, `app_settings.pos_customer_id`); o kart borçlu kalmaz, çünkü her satışın tahsilatı aynı anda girer. Müşteri seçilirse fiyat listesi uygulanır. `pos_sale` yalnızca kimin, hangi yöntemle, ne zaman sattığını saklar: gün sonu özeti oradan çıkar. İptal ve iade satışın ve faturanın kendi sayfasından yapılır. Kasa açılış kapanış sayımı (oturum) yoktur.
+
+### Yardım masası (`help/HelpController`, `/destek`)
+
+Müşterinin sorusu, şikâyeti, isteği: servis kaydından farkı cihaz, parça ve ücret olmaması, yazışma olmasıdır. Konu türü tanım listesidir (`HELP_TYPE`). **Durumlar sabittir**, süre hesabı onlara baktığı için: bizde bekliyor, müşteri bekleniyor, çözüldü, iptal. Cevap süresi hedefi ayardır (`help_sla_hours`); hedefi geçen "bizde bekleyen" talep gecikmiş sayılır; ofis cevap yazınca talep müşteriye geçer, müşteri yazınca yeniden bize döner ve süre baştan başlar. **Herkese açık form** (`/destek-formu`, Ayarlar > Yardım masası'ndan açılır, varsayılan kapalı): müşteri giriş yapmadan talep bırakır, verilen bağlantıdan (`/destek-takip/<anahtar>`) cevabı izler ve yazar; çalışanın adı müşteriye gösterilmez. Kötüye kullanıma karşı gizli alan ve saatlik sınır vardır. Uçlar `/api/public/help/**` altındadır ve oturum istemez; herkese açık yeni uç yazılırsa aynı önek kullanılır. Teknik servis açıksa talepten "Servis kaydı aç" ile servise geçilir. Cevap e-postayla gönderilmez (izleme sayfasından okunur).
+
+## 10. Baştan sona bir örnek: fuar
 
 1. Satınalma > Bütçeler'de "2027 Fuarı" açılır: 200.000 ₺, bütçe sahibi pazarlama müdürü.
 2. Pazarlamadan bir çalışan Talepler'de "Fuar için stant, 40.000 ₺" ister; bütçe olarak 2027 Fuarı'nı, "nereye gidecek" olarak birimin kullanımını seçer.
@@ -179,11 +239,12 @@ Talep modülü kapalıysa ya da tür pasifse `openFor` boş döner ve modül ona
 5. Ofis talepten "Alış gir" der; form talepten dolar. Fatura 38.000 ₺ geldiyse harcanan 38.000 ₺ olur, bekleyen sıfırlanır, kalan 162.000 ₺ olur. Talep "alındı" olarak kapanır.
 6. Aynı fuar için alınan iki dizüstü bilgisayar "demirbaş" satırıyla girilir: bütçeden düşer, iki demirbaş kaydı açılır, çalışanlara zimmetlenir. Fuarda dağıtılacak kalemler "stoğa" alınırsa stok artar.
 
-## 9. Henüz olmayanlar
+## 11. Henüz olmayanlar
 
 - Ücretli modüllerin hangileri olacağı (karar bekliyor).
 - Bir satırı birden çok bütçeye bölmek; bütçe aşımını engelleme seçeneği.
-- Masraf, avans ve fazla mesai talep türleri; talebe tanımlı alan bağlamak.
+- Avans ve fazla mesai talep türleri; talebe tanımlı alan bağlamak.
 - Aynı ziyaretteki birkaç servis kaydını tek satışta ve tek faturada toplamak.
-- Kiralama, bakım anlaşması gibi yeni sektör modülleri: aynı kalıpla (kataloğa ihtiyaçlarıyla yazılır, parasını satışa bırakır).
+- Aboneliğin zamanlanmış (kendiliğinden) faturalanması; satış noktasında kasa açılış kapanış sayımı ve parçalı ödeme; yardım masasında e-postayla cevap ve e-postadan talep açma; fırsatta takvimli hatırlatma; kiralamada aynı kayıtta birden çok ürün.
+- Yeni uygulamaların yetki bölümü yoktur: fırsat ve yardım masası Müşteriler'in, abonelik, kiralama ve satış noktası Satış'ın yetkisiyle açılır.
 - Tek firmalı (on-prem) kurulumda sektör paketiyle başlatma; EBYS yapılmayacak.

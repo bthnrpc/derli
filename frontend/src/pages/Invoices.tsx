@@ -8,6 +8,7 @@ import { day, money, num, T, today } from '../format';
 import { Card, ConfirmButton, Facts, FormPage, Loaded, Page, type Paged, Row, Stat, Table, usePeriod, useSort, useSub } from '../ui';
 import { PrintButton } from '../doc';
 import { RecordSide } from './Collab';
+import { InvoiceReturnsCard } from './Partials';
 
 /** Ödeme durumu cari bakiyeden hesaplanır: tahsilat en eski faturadan düşülür. */
 const pay = (i: Invoice): [string, string] => {
@@ -80,6 +81,7 @@ export function InvoicePage() {
           <Card title="Bilgiler"><Row to={`/musteriler/${i.customerId}`} title={i.customerTitle} sub={[i.customerTaxOffice, i.customerTaxNo].filter(Boolean).join(', ') || 'Müşteri kartını aç'} /><Facts items={[['Müşteri şubesi', i.siteName], ['Kaynak', [T[i.source], i.sourceRef].filter(Boolean).join(', ')], ['Tarih', i.issueDate && day(i.issueDate)], ['Vade', i.dueDate && day(i.dueDate)], ['Kalan borç', i.status === 'ISSUED' && money(i.openAmount)]]} /></Card>
           </div>
           <EInvoiceCard i={i} />
+          <InvoiceReturnsCard invoiceId={i.id} issued={i.status === 'ISSUED'} />
           {i.status !== 'CANCELLED' && <div className="actions"><ConfirmButton className="btn danger" label={i.status === 'DRAFT' ? 'Taslağı iptal et' : 'İptal et'} confirm="İptal et" disabled={send.isPending} onConfirm={() => act('cancel')} question={i.status === 'DRAFT' ? 'Taslak iptal edilecek. Bağlı servis veya sözleşme yeniden faturalanabilir.' : `Fatura iptal edilecek; hesap ve stok ters kayıtla düzeltilecek.${i.payable - i.openAmount > 0 ? ` Bu faturanın ${money(i.payable - i.openAmount)} tutarı ödenmiş görünüyor: para iade edilmez, müşterinin alacağı olarak kalır. Fatura bir servis kaydından ya da satıştan geldiyse tahsilat o işe bağlanır ve yeniden faturalanınca yeni faturaya sayılır.` : ''}`} /></div>}
         </div>
         <RecordSide entity="INVOICE" id={i.id} />

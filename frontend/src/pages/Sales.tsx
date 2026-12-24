@@ -7,6 +7,8 @@ import { FilterBox } from '../filter';
 import { day, editNumber, money, num, parseNumber, today } from '../format';
 import { Card, ConfirmButton, Facts, Loaded, Page, Row, Picker, Stat, Table, useSort } from '../ui';
 import { RecordSide } from './Collab';
+import { DeliveriesCard } from './Partials';
+import { type PriceItem, listPrice } from './PriceLists';
 
 export interface Sale {
   id: number; no: string; customerId: number; customerTitle: string; status: 'QUOTE' | 'CONFIRMED' | 'DONE' | 'CANCELLED'; orderDate: string; validUntil: string | null; note: string | null; movedStock: boolean;
@@ -77,6 +79,9 @@ export function NewSaleOrder({ quote }: { quote?: boolean }) {
   const customer = useGet<Customer>(`/customers/${customerId}`, !!customerId);
   const send = useSend<Detail>(quote ? 'Teklif kaydedildi' : 'Satış kaydedildi');
   const patch = (key: number, p: Partial<Line>) => setLines((x) => x.map((l) => (l.key === key ? { ...l, ...p } : l)));
+  // Müşterinin fiyat listesi varsa fiyat oradan önerilir; elle değiştirilen fiyata dokunulmaz
+  const prices = useGet<{ listName: string | null; items: PriceItem[] }>(`/price-lists/prices?customerId=${customerId}`, !!customerId).data;
+  const priceOf = (x: ProductOption, qty: string) => editNumber(listPrice(prices?.items ?? [], x, parseNumber(qty) || 1) ?? x.salePrice);
   const parsed = lines.map((l) => ({ productId: l.productId, description: l.description.trim() || null, qty: parseNumber(l.qty), unitPrice: parseNumber(l.price), vatRate: Number(l.vat) }));
   const valid = !!customerId && !!date && parsed.every((l) => (l.productId || l.description) && l.qty && l.unitPrice != null);
   const total = parsed.reduce((s, l) => s + (l.qty ?? 0) * (l.unitPrice ?? 0), 0);
@@ -91,15 +96,15 @@ export function NewSaleOrder({ quote }: { quote?: boolean }) {
         {quote && <div className="field cell half"><label htmlFor="s-valid">Geçerlilik tarihi</label><input id="s-valid" type="date" value={validUntil} onChange={(e) => setValid(e.target.value)} /></div>}
         {!quote && c?.creditLimit != null && c.balance + total > c.creditLimit && <p className="form-error cell">Bu satışla müşterinin risk limiti ({money(c.creditLimit)}) aşılıyor. Bakiye: {money(c.balance)}</p>}
       </div>
-      <Card title="Kalemler" sub="Ürün seçin ya da ürünü olmayan iş için yalnızca açıklama yazın">
+      <Card title="Kalemler" sub={prices?.listName ? `Bu müşteriye ${prices.listName} uygulanıyor: ürün seçince fiyat listeden gelir, satırda değiştirebilirsiniz` : 'Ürün seçin ya da ürünü olmayan iş için yalnızca açıklama yazın'}>
         {lines.map((l) => {
           const p = products.data?.find((x) => x.id === l.productId);
           return (
             <div className="sale-line order" key={l.key}>
-              <Picker label="Ürün" options={(products.data ?? []).map((x) => ({ id: x.id, label: x.label, hint: `${num(x.stockQty)} ${x.unit}` }))} value={l.productId} onChange={(v) => { const picked = products.data?.find((x) => x.id === v); patch(l.key, { productId: v, price: picked ? editNumber(picked.salePrice) : l.price, vat: picked ? String(picked.vatRate) : l.vat }); }} />
+              <Picker label="Ürün" options={(products.data ?? []).map((x) => ({ id: x.id, label: x.label, hint: `${num(x.stockQty)} ${x.unit}` }))} value={l.productId} onChange={(v) => { const picked = products.data?.find((x) => x.id === v); patch(l.key, { productId: v, price: picked ? priceOf(picked, l.qty) : l.price, vat: picked ? String(picked.vatRate) : l.vat }); }} />
               <div className="field"><label htmlFor={`d${l.key}`}>Açıklama</label><input id={`d${l.key}`} value={l.description} maxLength={300} placeholder={p ? 'Ürün adı kullanılır' : 'Örnek: Kurulum hizmeti'} onChange={(e) => patch(l.key, { description: e.target.value })} /></div>
-              <div className="field"><label htmlFor={`q${l.key}`}>Miktar{p && ` (stok ${num(p.stockQty)})`}</label><input id={`q${l.key}`} inputMode="decimal" value={l.qty} onChange={(e) => patch(l.key, { qty: e.target.value })} /></div>
-              <div className="field"><label htmlFor={`p${l.key}`}>Birim fiyat (₺)</label><input id={`p${l.key}`} inputMode="decimal" value={l.price} onChange={(e) => patch(l.key, { price: e.target.value })} /></div>
+              <div className="field"><label htmlFor={`q${l.key}`}>Miktar{p && ` (stok ${num(p.stockQty)})`}</label><input id={`q${l.key}`} inputMode="decimal" value={l.qty} onChange={(e) => patch(l.key, { qty: e.target.value, ...(p && l.price === priceOf(p, l.qty) ? { price: priceOf(p, e.target.value) } : {}) })} /></div>
+              <div className="field"><label htmlFor={`p${l.key}`}>{p && prices?.listName && listPrice(prices.items, p, parseNumber(l.qty) || 1) != null && l.price === priceOf(p, l.qty) ? 'Liste fiyatı (₺)' : 'Birim fiyat (₺)'}</label><input id={`p${l.key}`} inputMode="decimal" value={l.price} title={p && prices?.listName && listPrice(prices.items, p, parseNumber(l.qty) || 1) != null ? `${prices.listName}: ${priceOf(p, l.qty)} ₺` : undefined} onChange={(e) => patch(l.key, { price: e.target.value })} /></div>
               <div className="field"><label htmlFor={`v${l.key}`}>KDV</label><Dropdown id={`v${l.key}`} label="KDV oranı" value={l.vat} onChange={(v) => patch(l.key, { vat: String(v) })} options={(rates.some((r) => r.value === l.vat) ? rates : [...rates, { value: l.vat, label: `%${l.vat}` }]).map((r) => ({ id: r.value, label: r.label }))} /></div>
               <button className="icon-btn" aria-label="Satırı kaldır" disabled={lines.length === 1} onClick={() => setLines((x) => x.filter((y) => y.key !== l.key))}>×</button>
             </div>
@@ -159,6 +164,7 @@ export function SalePage() {
           {servis && s.status !== 'QUOTE' && s.status !== 'CANCELLED' && d.lines.some((l) => l.productId) && <Card title="Satılan cihazı kaydet" sub="Cihaz kartı açılınca garanti, bakım ve servis geçmişi izlenir">
             {d.lines.filter((l) => l.productId).map((l) => <Row key={l.id} to={`/cihazlar/yeni?musteri=${s.customerId}&satis=${s.id}&urun=${encodeURIComponent(l.description)}`} title={l.description} sub="Seri numarasını yazıp cihaz kartı aç" right="›" />)}
           </Card>}
+          <DeliveriesCard saleId={s.id} customer={{ title: s.customerTitle, address: customer.data?.address }} active={s.status === 'CONFIRMED' || s.status === 'DONE'} />
           {s.note && <Card title="Belgedeki not"><p className="pre">{s.note}</p></Card>}
           {s.status !== 'CANCELLED' && <div className="actions">
             {s.status === 'QUOTE' && <button className="btn quiet" disabled={send.isPending} onClick={() => confirm(false)}>Stoktan düşmeden onayla</button>}

@@ -44,7 +44,7 @@ public class DashboardController {
     public record DueCheque(Long id, String customerTitle, String serialNo, BigDecimal amount, LocalDate dueOn) {}
     public record Option(Long id, String label) {}
     public record DeviceOption(Long id, Long customerId, String label) {}
-    public record ProductOption(Long id, String label, String unit, BigDecimal stockQty, BigDecimal salePrice, int vatRate, boolean tracked) {}
+    public record ProductOption(Long id, String label, String unit, BigDecimal stockQty, BigDecimal salePrice, int vatRate, boolean tracked, Long typeId) {}
     public record MentionOption(Long id, String username, String label) {}
     public record CodeOption(String code, String name, int tenths) {}
 
@@ -141,7 +141,7 @@ public class DashboardController {
     @GetMapping("/lookup/products")
     List<ProductOption> products() {
         return jdbc.sql("""
-                select id, sku || ' · ' || name as label, unit, stock_qty, sale_price, vat_rate, tracked from product where active order by tr_norm(name)
+                select id, sku || ' · ' || name as label, unit, stock_qty, sale_price, vat_rate, tracked, type_id from product where active order by tr_norm(name)
                 """).query(ProductOption.class).list();
     }
 

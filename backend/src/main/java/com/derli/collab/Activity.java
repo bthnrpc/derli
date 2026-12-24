@@ -25,9 +25,18 @@ public class Activity {
         write(entity, id, message, true);
     }
 
+    /** Oturumu olmayan birinin (herkese açık formu dolduran müşteri) yaptığı adım; yapan olarak verilen ad yazılır. */
+    public void flowBy(String who, String entity, Long id, String message) {
+        write(entity, id, message, true, who);
+    }
+
     private void write(String entity, Long id, String message, boolean flow) {
+        write(entity, id, message, flow, currentUser.get().getFullName());
+    }
+
+    private void write(String entity, Long id, String message, boolean flow, String by) {
         if (id == null) return;
-        jdbc.sql("insert into activity (entity, entity_id, by_user, message, flow) values (:e, :i, :b, :m, :f)").param("e", entity).param("i", id).param("b", currentUser.get().getFullName())
+        jdbc.sql("insert into activity (entity, entity_id, by_user, message, flow) values (:e, :i, :b, :m, :f)").param("e", entity).param("i", id).param("b", by.length() > 120 ? by.substring(0, 120) : by)
                 .param("m", message.length() > 500 ? message.substring(0, 500) : message).param("f", flow).update();
     }
 }

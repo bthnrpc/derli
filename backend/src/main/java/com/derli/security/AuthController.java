@@ -27,12 +27,14 @@ public class AuthController {
     private final AppUserRepository users;
     private final PasswordEncoder encoder;
     private final Modules modules;
+    private final com.derli.settings.Features features;
     private final Access access;
     private final HttpSessionSecurityContextRepository contexts = new HttpSessionSecurityContextRepository();
 
     public record Login(@NotBlank String username, @NotBlank String password) {}
     /** modules: anlaşmada açık olup kullanıcının da görebildiği modüller. access: alan başına yetki düzeyi. */
-    public record Me(Long id, String username, String fullName, AppUser.Role role, java.util.Set<String> modules, java.util.Map<String, Access.Level> access) {}
+    /** features: açık uygulama içi özellikler (fiyat listesi, sevk irsaliyesi gibi). */
+    public record Me(Long id, String username, String fullName, AppUser.Role role, java.util.Set<String> modules, java.util.Map<String, Access.Level> access, java.util.Set<String> features) {}
     public record PasswordChange(@NotBlank String current, @NotBlank @Size(min = 8, max = 72) String next) {}
 
     /** SPA ilk açılışta çağırır; XSRF-TOKEN çerezi yazılır. */
@@ -71,7 +73,7 @@ public class AuthController {
         var open = new java.util.LinkedHashSet<>(modules.open());
         // Modül anahtarı yetki bölümüyle aynıdır (insan kaynakları dışında); bölümü göremeyen kullanıcıya modül de görünmez
         open.removeIf(m -> levels.get(m.equals(Modules.PERSONEL) ? Access.IK : m) == Access.Level.NONE);
-        return new Me(u.getId(), u.getUsername(), u.getFullName(), u.getRole(), open, levels);
+        return new Me(u.getId(), u.getUsername(), u.getFullName(), u.getRole(), open, levels, features.open());
     }
 
     @PostMapping("/password")

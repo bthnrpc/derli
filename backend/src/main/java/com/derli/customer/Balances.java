@@ -100,7 +100,7 @@ public class Balances {
                 left join invoice i on i.id = s.invoice_id and i.status = 'ISSUED'
                 left join ticket t on l.link_kind = 'TICKET' and t.id = l.link_id
                 left join sale_order ts on l.link_kind = 'TICKET' and ts.source_kind = 'SERVICE' and ts.source_id = l.link_id and ts.status = 'DONE'
-                where l.link_kind is not null and l.type in ('PAYMENT', 'PAYMENT_CANCEL', 'CHEQUE', 'CHEQUE_RETURN')%s group by 1, 2
+                where l.link_kind is not null and l.type in ('PAYMENT', 'PAYMENT_CANCEL', 'CHEQUE', 'CHEQUE_RETURN', 'INVOICE_RETURN', 'INVOICE_RETURN_CANCEL')%s group by 1, 2
                 """.formatted(onlyL)).query((rs, n) -> new Paid(rs.getString(1), rs.getObject(2, Long.class), rs.getBigDecimal(3))).list())
             if (p.kind() != null && p.id() != null && p.amount().signum() > 0) linked.merge(p.kind() + p.id(), p.amount(), BigDecimal::add);
         Map<Long, BigDecimal> balance = new HashMap<>();

@@ -40,7 +40,11 @@ public class BudgetController {
             select b.id, b.name, b.from_day, b.to_day, b.amount, b.department_id, d.name as department_name, b.project_id, pr.name as project_name, b.owner_id, o.name as owner_name, b.note, b.active,
                    coalesce(s.spent, 0) as spent, coalesce(r.reserved, 0) as reserved, coalesce(r.asked, 0) as asked, b.amount - coalesce(s.spent, 0) - coalesce(r.reserved, 0) as remaining
             from budget b left join department d on d.id = b.department_id left join project pr on pr.id = b.project_id left join person o on o.id = b.owner_id
-            left join (select l.budget_id, sum(l.net) as spent from purchase_line l join purchase p on p.id = l.purchase_id where p.status = 'POSTED' and l.budget_id is not null group by l.budget_id) s on s.budget_id = b.id
+            left join (select x.budget_id, sum(x.amount) as spent from (
+                         select l.budget_id, l.net as amount from purchase_line l join purchase p on p.id = l.purchase_id where p.status = 'POSTED' and l.budget_id is not null
+                         union all
+                         select q.budget_id, q.amount from request q join definition qd on qd.id = q.type_id where q.status = 'DONE' and qd.behavior = 'EXPENSE' and q.budget_id is not null) x
+                       group by x.budget_id) s on s.budget_id = b.id
             left join (select budget_id, sum(amount) filter (where status = 'APPROVED') as reserved, sum(amount) filter (where status = 'PENDING') as asked
                        from request where budget_id is not null and status in ('APPROVED','PENDING') group by budget_id) r on r.budget_id = b.id
             """;

@@ -45,7 +45,7 @@ public class SecurityConfig implements WebMvcConfigurer {
         return http
                 .csrf(csrf -> csrf.spa())
                 .authorizeHttpRequests(a -> a
-                        .requestMatchers("/api/auth/login", "/api/auth/csrf", "/api/signup", "/api/signup/info").permitAll()
+                        .requestMatchers("/api/auth/login", "/api/auth/csrf", "/api/signup", "/api/signup/info", "/api/public/**").permitAll()
                         .requestMatchers("/api/lookup/customers", "/api/lookup/devices", "/api/lookup/products", "/api/lookup/customer-sites").hasAnyRole("ADMIN", "OFFICE", "TECHNICIAN")
                         .requestMatchers("/api/auth/**", "/api/lookup/**", "/api/dashboard", "/api/notifications/**", "/api/comments/**", "/api/files/**", "/api/extra/**").authenticated()
                         // Proje ve iş erişimini ProjectService üyeliğe göre denetler
@@ -65,7 +65,7 @@ public class SecurityConfig implements WebMvcConfigurer {
                         .requestMatchers(HttpMethod.PUT, "/api/settings/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/api/settings/**").hasRole("ADMIN")
                         .requestMatchers("/api/definitions/**", "/api/sales/history/**").hasRole("ADMIN")
-                        .requestMatchers(HttpMethod.PUT, "/api/modules/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/api/modules/**", "/api/features/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/modules/**").hasRole("ADMIN")
                         .requestMatchers("/api/modules/firms/**").hasRole("ADMIN")
                         .requestMatchers("/api/**").hasAnyRole("ADMIN", "OFFICE")
@@ -105,9 +105,9 @@ public class SecurityConfig implements WebMvcConfigurer {
                 currentUser.get();
                 return true;
             }
-        }).addPathPatterns("/api/**").excludePathPatterns("/api/auth/login", "/api/auth/csrf", "/api/auth/logout", "/api/signup", "/api/signup/info");
+        }).addPathPatterns("/api/**").excludePathPatterns("/api/auth/login", "/api/auth/csrf", "/api/auth/logout", "/api/signup", "/api/signup/info", "/api/public/**");
         registry.addInterceptor(modules).addPathPatterns("/api/**");
         registry.addInterceptor(access).addPathPatterns("/api/**");
-        registry.addInterceptor(branches).addPathPatterns("/api/**").excludePathPatterns("/api/auth/login", "/api/auth/csrf", "/api/auth/logout", "/api/signup", "/api/signup/info");
+        registry.addInterceptor(branches).addPathPatterns("/api/**").excludePathPatterns("/api/auth/login", "/api/auth/csrf", "/api/auth/logout", "/api/signup", "/api/signup/info", "/api/public/**");
     }
 }

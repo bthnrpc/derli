@@ -80,16 +80,16 @@ class TenancyTests {
         assertThat(call("derli.test", null, "POST", "/api/signup", signup.formatted("proje-ofisi")).getStatus()).isEqualTo(200);
         String host = "gama.derli.test";
         MockHttpSession gama = login(host, "kurucu", "deneme-1234");
-        assertThat(open(host, gama)).containsExactlyInAnyOrder("proje", "personel", "talep");
+        assertThat(open(host, gama)).containsExactlyInAnyOrder("proje", "personel", "talep", "firsat");
         // Paket o sektörün hazır tanımlarını da getirir; firma sonradan Ayarlar'dan değiştirir
         assertThat(JsonPath.<List<String>>read(call(host, gama, "GET", "/api/lookup/definitions", null).getContentAsString(StandardCharsets.UTF_8), "$[*].name")).contains("Masraf talebi", "Yazılım ve lisans", "İhale");
         assertThat(call(host, gama, "GET", "/api/plans", null).getStatus()).isEqualTo(200);
         for (String closed : new String[] {"/api/invoices", "/api/products", "/api/finance/accounts", "/api/tickets", "/api/purchases"}) assertThat(call(host, gama, "GET", closed, null).getStatus()).as(closed).isEqualTo(403);
-        assertThat(JsonPath.<List<String>>read(call(host, gama, "GET", "/api/auth/me", null).getContentAsString(), "$.modules")).containsExactlyInAnyOrder("proje", "personel", "talep");
+        assertThat(JsonPath.<List<String>>read(call(host, gama, "GET", "/api/auth/me", null).getContentAsString(), "$.modules")).containsExactlyInAnyOrder("proje", "personel", "talep", "firsat");
 
         // Satışı açınca ihtiyaç duyduğu finans da açılır; satış açıkken finans kapatılamaz. Stok takibi ayrı modüldür: kapalıyken ürün listesi yine vardır
         assertThat(call(host, gama, "PUT", "/api/modules/satis", "{\"open\":true}").getStatus()).isEqualTo(200);
-        assertThat(open(host, gama)).containsExactlyInAnyOrder("proje", "personel", "talep", "satis", "finans");
+        assertThat(open(host, gama)).containsExactlyInAnyOrder("proje", "personel", "talep", "firsat", "satis", "finans");
         assertThat(call(host, gama, "GET", "/api/products", null).getStatus()).as("ürün ve hizmet listesi stok modülü olmadan da açık").isEqualTo(200);
         assertThat(call(host, gama, "GET", "/api/invoices", null).getStatus()).isEqualTo(200);
         assertThat(call(host, gama, "GET", "/api/purchases", null).getStatus()).as("satınalma ayrı modüldür").isEqualTo(403);
@@ -116,7 +116,7 @@ class TenancyTests {
 
         // Sektör paketi sonradan da uygulanır; izinli olmayan modül atlanır
         assertThat(call(host, gama, "POST", "/api/modules/packs/teknik-servis", null).getStatus()).isEqualTo(200);
-        assertThat(open(host, gama)).containsExactlyInAnyOrder("satis", "satinalma", "stok", "finans", "talep");
+        assertThat(open(host, gama)).containsExactlyInAnyOrder("satis", "satinalma", "stok", "finans", "talep", "destek");
         assertThat(JsonPath.<List<String>>read(call(host, gama, "GET", "/api/lookup/definitions", null).getContentAsString(StandardCharsets.UTF_8), "$[*].name")).contains("Dış servis ücreti");
     }
 

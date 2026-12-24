@@ -39,7 +39,7 @@ java -jar build/libs/derli.jar
 | `DERLI_ADMIN_USER`, `DERLI_ADMIN_PASSWORD` | `admin`, boş | Boş veritabanında oluşan ilk yönetici. Şifre boşsa rastgele üretilip loga yazılır |
 | `DERLI_BASE_URL` | `http://localhost:8095` | Tarayıcının gördüğü adres (Jira OAuth dönüşü) |
 | `DERLI_TENANCY`, `DERLI_DOMAIN`, `DERLI_SIGNUP_CODE` | `false`, `localhost`, boş | Online kullanım: firma başına ayrı veritabanı. Firmalar `<ad>.<DERLI_DOMAIN>` adresinden girer; kayıt kodu doluysa yalnızca kodu bilen firma açabilir. Veritabanı kullanıcısının veritabanı açma yetkisi olmalı |
-| `DERLI_MODULES` | `servis,stok,satis,proje,personel` | Müşteride açık olan modüller |
+| `DERLI_MODULES` | `servis,stok,satis,proje,personel,talep,firsat,abonelik,kiralama,pos,destek` | Kurulumun sunduğu uygulamalar (firma Mağaza'dan açıp kapatır) |
 | `DERLI_FILES_DIR` | `./data/files` | Yüklenen dosya ve fotoğraflar. **Veritabanıyla birlikte yedeklenmeli** |
 | `DERLI_EINVOICE_PROVIDER` | boş | Boşsa XML indirilir; `nilvera` veya `uyumsoft` ise doğrudan gönderilir |
 | `DERLI_MIKRO_URL`, `_KEY`, `_COMPANY`, `_USER`, `_PASSWORD` | boş | Mikro API bağlantısı; URL boşsa kapalı |

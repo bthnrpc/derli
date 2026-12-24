@@ -41,6 +41,7 @@ public class RequestController {
     private final DocumentNumbers numbers;
     private final Modules modules;
     private final org.springframework.context.ApplicationEventPublisher events;
+    private final com.derli.finance.MoneyService money;
 
     /**
      * Talep karara bağlandı (outcome: APPROVED, REJECTED, CANCELLED). Talebi başka bir modül açtıysa sonucu bu olayla öğrenir ve kendi kaydını
@@ -50,19 +51,22 @@ public class RequestController {
     public record Decided(Long requestId, String behavior, String outcome, String sourceKind, Long sourceId) {}
 
     public record Input(@NotNull Long typeId, @NotBlank @Size(max = 200) String title, @Size(max = 2000) String description, @PositiveOrZero @Digits(integer = 13, fraction = 2) BigDecimal amount,
-                        LocalDate neededOn, @Pattern(regexp = "STOCK|CONSUME|ASSET|JOB") String useKind, Long departmentId, Long projectId, Long ticketId, Long budgetId) {}
+                        LocalDate neededOn, @Pattern(regexp = "STOCK|CONSUME|ASSET|JOB") String useKind, Long departmentId, Long projectId, Long ticketId, Long budgetId,
+                        Long expenseTypeId, @PastOrPresent LocalDate spentOn) {}
     public record Row(Long id, String no, Long typeId, String typeName, String behavior, Long userId, String requester, String title, BigDecimal amount, LocalDate neededOn, String status,
                       String useKind, Long budgetId, String budgetName, Instant createdAt, String waitingFor, boolean mine, boolean canDecide) {}
     public record Step(int stepNo, String who, Long approverUserId, String approver, String status, Instant decidedAt, String decidedBy, String note) {}
     /** budgetRemaining: bütçede bu talep dışında kalan tutar (bu talep onaylıysa onun ayırdığı düşülmeden). */
     public record Detail(Row request, String description, Long departmentId, String departmentName, Long projectId, String projectName, Long ticketId, String ticketNo,
-                         Long purchaseId, String purchaseNo, BigDecimal budgetRemaining, List<Step> steps, boolean canCancel, boolean canPurchase) {}
+                         Long purchaseId, String purchaseNo, BigDecimal budgetRemaining, List<Step> steps, boolean canCancel, boolean canPurchase,
+                         String expenseTypeName, LocalDate spentOn, LocalDate paidOn, String paidMethod, boolean canPay) {}
+    public record Pay(@NotNull Long methodId, @NotNull @PastOrPresent LocalDate date) {}
     public record Decision(@Size(max = 500) String note) {}
     public record Option(Long id, String name) {}
     public record TypeOption(Long id, String name, String behavior) {}
     public record BudgetOption(Long id, String name, BigDecimal remaining) {}
     /** purchase: satınalma modülü açık (bütçe ve "nereye gidecek" sorulur). projects: proje modülü açıksa seçilebilir projeler. */
-    public record Options(List<TypeOption> types, List<Option> departments, List<BudgetOption> budgets, List<Option> projects, Long myDepartmentId, boolean purchase) {}
+    public record Options(List<TypeOption> types, List<Option> departments, List<BudgetOption> budgets, List<Option> projects, Long myDepartmentId, boolean purchase, List<Option> expenseTypes) {}
     public record Summary(long mine, long toDecide, long toPurchase) {}
     public record Rule(@Min(1) @Max(20) int stepNo, @NotNull @Pattern(regexp = "MANAGER|DEPT_HEAD|BUDGET_OWNER|USER") String who, Long userId,
                        @NotNull @PositiveOrZero @Digits(integer = 13, fraction = 2) BigDecimal minAmount) {}
@@ -124,7 +128,8 @@ public class RequestController {
                         from budget b where b.active and current_date <= b.to_day order by b.name
                         """).query(BudgetOption.class).list(),
                 !modules.has(Modules.PROJE) ? List.of() : jdbc.sql("select id, name from project order by name limit 500").query(Option.class).list(),
-                jdbc.sql("select department_id from person where user_id = :u").param("u", currentUser.get().getId()).query(Long.class).optional().orElse(null), purchase);
+                jdbc.sql("select department_id from person where user_id = :u").param("u", currentUser.get().getId()).query(Long.class).optional().orElse(null), purchase,
+                jdbc.sql("select id, name from definition where kind = 'EXPENSE_TYPE' and active order by sort, name").query(Option.class).list());
     }
 
     @GetMapping("/{id}")
@@ -144,8 +149,27 @@ public class RequestController {
                 """).param("id", id).query((rs, i) -> new Step(rs.getInt(1), rs.getString(2), (Long) rs.getObject(3), rs.getString(4), rs.getString(5),
                 rs.getTimestamp(6) == null ? null : rs.getTimestamp(6).toInstant(), rs.getString(7), rs.getString(8))).list();
         boolean open = r.status().equals("PENDING") || r.status().equals("APPROVED");
+        Object[] e = jdbc.sql("select d.name, r.spent_on, r.paid_on, r.paid_method from request r left join definition d on d.id = r.expense_type_id where r.id = :id").param("id", id)
+                .query((rs, i) -> new Object[] {rs.getString(1), rs.getObject(2, LocalDate.class), rs.getObject(3, LocalDate.class), rs.getString(4)}).single();
         return new Detail(r, (String) x[0], num(x[1]), (String) x[2], num(x[3]), (String) x[4], num(x[5]), (String) x[6], num(x[7]), (String) x[8], remaining, steps,
-                open && (r.mine() || admin()), office() && r.status().equals("APPROVED") && "PURCHASE".equals(r.behavior()) && modules.has(Modules.SATINALMA));
+                open && (r.mine() || admin()), office() && r.status().equals("APPROVED") && "PURCHASE".equals(r.behavior()) && modules.has(Modules.SATINALMA),
+                (String) e[0], (LocalDate) e[1], (LocalDate) e[2], (String) e[3], office() && r.status().equals("APPROVED") && "EXPENSE".equals(r.behavior()));
+    }
+
+    /**
+     * Onaylanmış masraf çalışana ödenir: para seçilen yöntemin kasasından ya da bankasından çıkar, talep kapanır. Ödenen masraf kazanç raporunda
+     * gider olur ve yazıldığı bütçeden düşer.
+     */
+    @PostMapping("/{id}/pay")
+    Detail pay(@PathVariable Long id, @Valid @RequestBody Pay in) {
+        Detail d = get(id);
+        if (!d.canPay()) throw ApiException.rule("Yalnızca onaylanmış masraf ödenir");
+        String method = jdbc.sql("select name from definition where id = :i and kind = 'PAYMENT_METHOD'").param("i", in.methodId()).query(String.class).optional().orElseThrow(() -> ApiException.notFound("Ödeme yöntemi"));
+        money.post(money.accountOf(in.methodId()), in.date(), d.request().amount().negate(), "EXPENSE", d.request().requester() + " (masraf " + d.request().no() + ")", null);
+        jdbc.sql("update request set status = 'DONE', paid_on = :d, paid_method = :m where id = :r").param("d", in.date()).param("m", method).param("r", id).update();
+        activity.flow("REQUEST", id, "Ödendi: " + d.request().amount().toPlainString() + " ₺, " + method);
+        notifier.send(List.of(d.request().userId()), "Masrafınız ödendi: " + d.request().no() + " " + d.request().title(), "/talepler/" + id);
+        return get(id);
     }
 
     private static Long num(Object o) {
@@ -156,11 +180,18 @@ public class RequestController {
     Detail create(@Valid @RequestBody Input in) {
         AppUser me = currentUser.get();
         String behavior = jdbc.sql("select behavior from definition where id = :i and kind = 'REQUEST_TYPE' and active").param("i", in.typeId()).query(String.class).optional().orElseThrow(() -> ApiException.notFound("Talep türü"));
-        boolean purchase = "PURCHASE".equals(behavior);
+        boolean purchase = "PURCHASE".equals(behavior), expense = "EXPENSE".equals(behavior);
+        if (expense) {
+            if (in.amount() == null || in.amount().signum() <= 0) throw ApiException.rule("Masrafın tutarı yazılmalı");
+            if (in.expenseTypeId() == null || jdbc.sql("select count(*) from definition where id = :i and kind = 'EXPENSE_TYPE'").param("i", in.expenseTypeId()).query(Long.class).single() == 0)
+                throw ApiException.rule("Masrafın türü seçilmeli");
+        }
         // Nereye gideceği, bütçe ve iş yalnızca satınalma talebinde ve satınalma modülü açıkken sorulur; sorulmayan bilgi saklanmaz
+        // Masraf da bir harcamadır: bütçeye yazılabilir
         boolean detailed = purchase && modules.has(Modules.SATINALMA);
+        boolean budgeted = detailed || (expense && modules.has(Modules.SATINALMA));
         String use = detailed ? in.useKind() : null;
-        Long project = detailed && "JOB".equals(use) ? in.projectId() : null, ticket = detailed && "JOB".equals(use) ? in.ticketId() : null, budget = detailed ? in.budgetId() : null;
+        Long project = detailed && "JOB".equals(use) ? in.projectId() : null, ticket = detailed && "JOB".equals(use) ? in.ticketId() : null, budget = budgeted ? in.budgetId() : null;
         if ("LEAVE".equals(behavior)) throw ApiException.rule("İzin, Mesaim ekranındaki izin isteğinden istenir");
         if (purchase && in.amount() == null) throw ApiException.rule("Satınalma talebinde tahmini tutar yazılmalı");
         if ("JOB".equals(use) && (project == null) == (ticket == null)) throw ApiException.rule("İş için istenen şeyde bir proje ya da bir servis kaydı seçilmeli");
@@ -171,9 +202,9 @@ public class RequestController {
         Long person = jdbc.sql("select id from person where user_id = :u").param("u", me.getId()).query(Long.class).optional().orElse(null);
         String no = numbers.next("TLP");
         Long id = jdbc.sql("""
-                insert into request (no, type_id, user_id, person_id, title, description, amount, needed_on, use_kind, department_id, project_id, ticket_id, budget_id)
-                values (:no, :t, :u, :p, :title, :d, :a, :n, :use, :dep, :prj, :tk, :b) returning id
-                """).param("no", no).param("t", in.typeId()).param("u", me.getId()).param("p", person, Types.BIGINT).param("title", in.title().trim())
+                insert into request (no, type_id, user_id, person_id, title, description, amount, needed_on, use_kind, department_id, project_id, ticket_id, budget_id, expense_type_id, spent_on)
+                values (:no, :t, :u, :p, :title, :d, :a, :n, :use, :dep, :prj, :tk, :b, :et, :so) returning id
+                """).param("et", expense ? in.expenseTypeId() : null, Types.BIGINT).param("so", expense ? (in.spentOn() != null ? in.spentOn() : LocalDate.now()) : null, Types.DATE).param("no", no).param("t", in.typeId()).param("u", me.getId()).param("p", person, Types.BIGINT).param("title", in.title().trim())
                 .param("d", in.description() == null || in.description().isBlank() ? null : in.description().trim(), Types.VARCHAR).param("a", in.amount(), Types.NUMERIC).param("n", in.neededOn(), Types.DATE)
                 .param("use", use, Types.VARCHAR).param("dep", in.departmentId(), Types.BIGINT).param("prj", project, Types.BIGINT).param("tk", ticket, Types.BIGINT).param("b", budget, Types.BIGINT).query(Long.class).single();
         activity.flow("REQUEST", id, "Talep açıldı");

@@ -12,7 +12,14 @@ Derli iki katmandır. **Çekirdek** her firmada aynıdır. **Sektör modülü** 
 | Çekirdek | Projeler | Plan, iş takibi, şablonlar | `proje` |
 | Sektör | Teknik servis | Yerinde ve atölyede onarım, cihaz, sayaç, sözleşme | `servis` |
 
-`DERLI_MODULES=servis,stok,satis,proje,personel`. Kapalı modül menüde görünmez **ve** sunucu isteği reddeder. Kapatmak veri silmez.
+| Çekirdek | Talep ve onay | Talep, onay zinciri, masraf | `talep` |
+| Çekirdek | Fırsat takibi | Satışa dönmemiş işler, aşamalar, pano | `firsat` |
+| Çekirdek | Abonelik | Düzenli faturalanan işler | `abonelik` (satış ister) |
+| Çekirdek | Kiralama | Kiraya verilen ürünler, kira faturası | `kiralama` (abonelik ve stok ister) |
+| Çekirdek | Satış noktası | Tezgâhta hızlı satış ve tahsilat | `pos` (satış ister) |
+| Çekirdek | Yardım masası | Müşteri soruları, açık form | `destek` |
+
+Varsayılan: `DERLI_MODULES=servis,stok,satis,proje,personel,talep,firsat,abonelik,kiralama,pos,destek`. Kapalı modül menüde görünmez **ve** sunucu isteği reddeder. Kapatmak veri silmez. Güncel katalog, bağımlılıklar ve uygulama içi ek özellikler (`fiyat-listesi`, `sevk`) için `docs/mimari.md` 1., 8. ve 9. bölümlere bakın; bu tablo özettir.
 
 ## Kural: çekirdek, sektörü bilmez
 

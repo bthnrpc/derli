@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query';
 import { type Me, type TicketDetail, useDefs, useGet, useSend } from '../api';
 import { FilterBox, groupBy } from '../filter';
-import { day, fold, moment } from '../format';
+import { fold, moment, dayOf } from '../format';
 import { Dropdown } from '../select';
 import { ExtraCard } from './Extra';
 import { Card, ConfirmButton, Facts, FormPage, Loaded, Page, Row, Table } from '../ui';
@@ -59,7 +59,7 @@ export function Knowledge() {
       <Loaded q={list}>{() => <Table rows={rows} rowKey={(a) => a.id} to={(a) => `/bilgi/${a.id}`} csv="bilgi-defteri" empty="Henüz yazı yok. Kurulum adımı, sık sorulan bir soru ya da bir arızanın çözümü: aklınızda duran bilgiyi buraya yazın."
         group={!by ? undefined : (a) => (by === 'konu' ? name(a) : a.createdBy)}
         columns={[{ head: 'Başlık', cell: (a) => a.title, text: (a) => a.title, sort: (a) => a.title }, { head: 'Tür', cell: name, text: name, sort: name }, { head: 'Etiketler', cell: (a) => <Tags a={a} />, text: (a) => a.tags },
-          { head: 'Yazan', cell: (a) => a.createdBy, text: (a) => a.createdBy, sort: (a) => a.createdBy }, { head: 'Güncellendi', cell: (a) => day(a.updatedAt.slice(0, 10)), text: (a) => a.updatedAt, sort: (a) => a.updatedAt }]}
+          { head: 'Yazan', cell: (a) => a.createdBy, text: (a) => a.createdBy, sort: (a) => a.createdBy }, { head: 'Güncellendi', cell: (a) => dayOf(a.updatedAt), text: (a) => a.updatedAt, sort: (a) => a.updatedAt }]}
         phone={(a) => ({ title: a.title, sub: [name(a), a.tags].filter(Boolean).join(', ') })} />}</Loaded>
     </Page>
   );
@@ -140,7 +140,7 @@ export function TicketKnowledge({ ticketId, faultGroupId, closed, hasResolution 
         return <div key={a.id} className="row"><span className="row-main"><Link className="row-title" to={`/bilgi/${a.id}`}>{a.title}</Link><span className="row-sub clamp">{a.body}</span></span>
           <button className={linked ? 'btn small quiet' : 'btn small'} disabled={send.isPending} onClick={() => send.mutate({ path: `/kb/${a.id}/tickets/${ticketId}`, method: linked ? 'DELETE' : 'POST' }, done)}>{linked ? 'Bağlı, kaldır' : 'İşe yaradı'}</button></div>;
       })}
-      {(d?.tickets ?? []).map((t) => <div key={t.id} className="row"><span className="row-main"><span className="row-title">{t.complaint}</span><span className="row-sub">{[t.no, t.device, t.completedAt && day(t.completedAt.slice(0, 10))].filter(Boolean).join(', ')}</span><span className="row-sub pre">{t.resolution}</span></span></div>)}
+      {(d?.tickets ?? []).map((t) => <div key={t.id} className="row"><span className="row-main"><span className="row-title">{t.complaint}</span><span className="row-sub">{[t.no, t.device, t.completedAt && dayOf(t.completedAt)].filter(Boolean).join(', ')}</span><span className="row-sub pre">{t.resolution}</span></span></div>)}
       {d && !d.articles.length && !d.tickets.length && <p className="muted">{closed ? 'Bu arıza için kayıtlı bir çözüm yok.' : 'Benzer bir çözüm bulunamadı. Arıza grubunu seçmek önerileri iyileştirir.'}</p>}
     </Card>
   );

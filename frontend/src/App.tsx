@@ -23,6 +23,13 @@ import { NewProduct, ProductPage, Products } from './pages/Products';
 import { NewPurchase, NewSupplier, PurchasePage, Purchases, SupplierPage, Suppliers } from './pages/Purchases';
 import { AssetPage, Assets, BudgetPage, Budgets, NewAsset, NewBudget } from './pages/Budgets';
 import { NewRequest, RequestPage, Requests } from './pages/Requests';
+import { DeliveryPage, InvoiceReturnPage, OffsetPage, PurchaseReturnPage } from './pages/Partials';
+import { PriceListPage, PriceLists } from './pages/PriceLists';
+import { LeadPage, Leads, NewLead } from './pages/Leads';
+import { SubscriptionForm, SubscriptionPage, Subscriptions } from './pages/Subscriptions';
+import { NewRental, RentalPage, Rentals } from './pages/Rentals';
+import { Pos, PosDay } from './pages/Pos';
+import { HelpPage, HelpRequests, NewHelp, publicHelpPage } from './pages/Help';
 import { Finance } from './pages/Finance';
 import { Organization } from './pages/staff/Organization';
 import { Receipt } from './pages/Workshop';
@@ -42,6 +49,9 @@ import { NewTicket, TicketPage, Tickets, Workshop } from './pages/Tickets';
 
 export function App() {
   const me = useGet<Me>('/auth/me');
+  // Herkese açık destek formu ve izleme sayfası oturum aramaz
+  const open = publicHelpPage();
+  if (open) return open;
   if (me.isPending) return <p className="hint">Yükleniyor…</p>;
   if (me.error instanceof ApiError && me.error.status === 401) return <Login />;
   // Bağlantı anlık koparsa eldeki veriyle devam edilir
@@ -175,10 +185,20 @@ function Shell({ user }: { user: Me }) {
             <Route path="/satislar/yeni" element={<NewSaleOrder />} />
             <Route path="/satislar/teklif" element={<NewSaleOrder quote />} />
             <Route path="/satislar/:id" element={<SalePage />} />
+            <Route path="/satislar/:id/irsaliye" element={<DeliveryPage />} />
+            <Route path="/fiyat-listeleri" element={<PriceLists />} />
+            <Route path="/fiyat-listeleri/:id" element={<PriceListPage />} />
             <Route path="/faturalar" element={<Invoices />} />
             <Route path="/faturalar/:id" element={<InvoicePage />} />
+            <Route path="/faturalar/:id/iade" element={<InvoiceReturnPage />} />
+            <Route path="/musteriler/:id/mahsup" element={<OffsetPage />} />
           </>
         )}
+        {office && has('firsat') && can(user, 'musteri') && <><Route path="/firsatlar" element={<Leads />} /><Route path="/firsatlar/yeni" element={<NewLead />} /><Route path="/firsatlar/:id" element={<LeadPage />} /></>}
+        {office && has('destek') && can(user, 'musteri') && <><Route path="/destek" element={<HelpRequests />} /><Route path="/destek/yeni" element={<NewHelp />} /><Route path="/destek/:id" element={<HelpPage />} /></>}
+        {office && has('abonelik') && can(user, 'satis') && <><Route path="/abonelikler" element={<Subscriptions />} /><Route path="/abonelikler/yeni" element={<SubscriptionForm />} /><Route path="/abonelikler/:id" element={<SubscriptionPage />} /><Route path="/abonelikler/:id/duzenle" element={<SubscriptionForm />} /></>}
+        {office && has('kiralama') && can(user, 'satis') && <><Route path="/kiralamalar" element={<Rentals />} /><Route path="/kiralamalar/yeni" element={<NewRental />} /><Route path="/kiralamalar/:id" element={<RentalPage />} /></>}
+        {office && has('pos') && can(user, 'satis') && <><Route path="/satis-noktasi" element={<Pos />} /><Route path="/satis-noktasi/gun-sonu" element={<PosDay />} /></>}
         {has('talep') && (
           <>
             <Route path="/talepler" element={<Requests me={user} />} />
@@ -191,6 +211,7 @@ function Shell({ user }: { user: Me }) {
             <Route path="/alislar" element={<Purchases />} />
             <Route path="/alislar/yeni" element={<NewPurchase />} />
             <Route path="/alislar/:id" element={<PurchasePage />} />
+            <Route path="/alislar/:id/iade" element={<PurchaseReturnPage />} />
             <Route path="/tedarikciler" element={<Suppliers />} />
             <Route path="/tedarikciler/yeni" element={<NewSupplier />} />
             <Route path="/tedarikciler/:id" element={<SupplierPage />} />

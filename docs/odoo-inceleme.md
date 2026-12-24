@@ -19,11 +19,27 @@ Yerel `odoo:19` imajındaki Community modülleri okunarak çıkarıldı. Kod al�
 
 Odoo'da olmayıp eklenen: **sayaçlı kopya başı sözleşme** ve aylık faturalaması.
 
+## 24 Aralık 2026'da alınanlar
+
+Odoo'daki modül incelenip iş kuralı sadeleştirilerek sıfırdan yazıldı (kod alınmadı). Ayrıntı `docs/mimari.md` 8. ve 9. bölümde.
+
+| Odoo | Derlip'te | Sadeleştirme |
+|---|---|---|
+| `crm` (crm.lead, crm.stage, kaybetme nedeni) | Fırsat takibi | Aday ile fırsat ayrımı yok; ekip, puanlama, e-posta yok. Aşama tanım listesi; kazanıldı ayrı aşama değil durum |
+| `product` fiyat listesi (pricelist.item) | Fiyat listeleri (ek özellik) | Kural: ürün, tür ya da hepsi; en az adet; tarih; sabit fiyat ya da yüzde. Formül, başka listeye dayanma, para birimi yok |
+| `hr_expense` | Masraf (talep türü) | Ayrı masraf raporu yok; ortak onay zincirinden geçer, onaylanınca ödenir. Şirket kartıyla ödeme, yeniden faturalama yok |
+| `account` iade faturası (credit note) | İade ve fiyat farkı | Yalnızca kesilmiş faturanın kalemlerinden; serbest alacak dekontu yok |
+| `stock` teslimat (stock.picking) | Sevk irsaliyesi (ek özellik) | Stok satışta düşer, irsaliye belgedir; rota, paket, çoklu depo ve konum yok, yalnızca üründe raf yeri |
+| `point_of_sale` | Satış noktası | Oturum ve kasa sayımı, çevrimdışı çalışma, parçalı ödeme yok; satış ve tahsilat normal kayıtlardır |
+| `sale_subscription` (Enterprise, yerel kurulumda yok; belgelerinden) | Abonelik | Plan şablonu, otomatik ödeme, yükseltme yok; dönem düğmeyle faturalanır |
+| `sale_renting` (Enterprise, belgelerinden) | Kiralama | Saatlik ve günlük fiyat, takvim yok; kira dönemliktir ve abonelikle faturalanır |
+| `helpdesk` (Enterprise, belgelerinden) | Yardım masası | Ekip, SLA politikaları, e-postadan talep yok; tek süre hedefi, açık form ve izleme sayfası var |
+| Ortak (res.partner müşteri ve tedarikçi) | Kartların bağlanması ve mahsup | Kartlar birleştirilmedi; bağlandı |
+
 ## Sonraki sürümler için not edilenler
 
 - Mesai kuralları (hr_attendance): günlük/haftalık eşik, tolerans, çarpan. Türkiye için 45 saat kuralı ayrıca tasarlanacak.
 - İzin hak edişi (hr_holidays): kıdeme göre kademe, devir.
-- Fiyat listeleri (product): müşteriye ve adede göre fiyat.
 - e-Fatura UBL-TR ve e-İrsaliye (l10n_tr_nilvera): alan ve senaryo listesi referans olur, bağlantı özel entegratörle yapılır.
 - Vergi dairesi listesi, taksitli vade.
 

@@ -111,10 +111,10 @@ export type Level = 'NONE' | 'READ' | 'WRITE' | 'FULL';
 /** access: bölüm başına yetki (musteri, servis, stok, satis, satinalma, finans, proje, ik). modules: firmada açık olan ve kullanıcının görebildiği modüller (servis, stok, satis, satinalma, finans, proje, personel). */
 /** Borcun yaşı dilimi: borçlu müşterinin son hareketinden bugüne geçen süre. Dilimleri sunucu Ayarlar'daki sınırlardan üretir (adı ve kaçar müşteri). */
 export interface Age { key: string; label: string; count: number; amount: number }
-export interface Me { id: number; username: string; fullName: string; role: Role; modules: string[]; access: Record<string, Level> }
+export interface Me { id: number; username: string; fullName: string; role: Role; modules: string[]; access: Record<string, Level>; features: string[] }
 export interface Option { id: number; label: string }
 export interface DeviceOption extends Option { customerId: number }
-export interface ProductOption extends Option { unit: string; stockQty: number; salePrice: number; vatRate: number; tracked: boolean }
+export interface ProductOption extends Option { unit: string; stockQty: number; salePrice: number; vatRate: number; tracked: boolean; typeId: number | null }
 export interface CodeOption { code: string; name: string; tenths: number }
 export type Place = 'ON_SITE' | 'CARRY_IN' | 'PICKUP';
 export type TicketStatus = 'OPEN' | 'IN_PROGRESS' | 'WAITING_PART' | 'COMPLETED' | 'CANCELLED';
@@ -210,7 +210,7 @@ export interface Given {
   date: string; source: 'SALE' | 'SERVICE' | 'CONTRACT' | 'FREE'; document: string; invoiceId: number | null; ticketId: number | null; saleId: number | null;
   name: string; qty: number; unit: string; amount: number;
 }
-export type DefinitionKind = 'PRODUCT_TYPE' | 'UNIT' | 'TICKET_TYPE' | 'PAYMENT_METHOD' | 'CUSTOMER_GROUP' | 'TASK_TYPE' | 'EXPENSE_TYPE' | 'LEAVE_TYPE' | 'DOCUMENT_TYPE' | 'EMPLOYMENT_TYPE' | 'CONTRACT_TYPE' | 'WORKSHOP_STAGE' | 'FAULT_GROUP' | 'KB_TOPIC' | 'CUSTOMER_SOURCE' | 'REQUEST_TYPE';
+export type DefinitionKind = 'PRODUCT_TYPE' | 'UNIT' | 'TICKET_TYPE' | 'PAYMENT_METHOD' | 'CUSTOMER_GROUP' | 'TASK_TYPE' | 'EXPENSE_TYPE' | 'LEAVE_TYPE' | 'DOCUMENT_TYPE' | 'EMPLOYMENT_TYPE' | 'CONTRACT_TYPE' | 'WORKSHOP_STAGE' | 'FAULT_GROUP' | 'KB_TOPIC' | 'CUSTOMER_SOURCE' | 'REQUEST_TYPE' | 'LEAD_STAGE' | 'LEAD_LOST_REASON' | 'HELP_TYPE';
 /** cash: ödeme yöntemi bir kasaya (nakit) bağlı. */
 export interface Definition { id: number; kind: DefinitionKind; name: string; behavior: string | null; sort: number; active: boolean; used: boolean; cash: boolean | null }
 export interface Settings {

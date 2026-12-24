@@ -19,7 +19,7 @@ import org.springframework.stereotype.Component;
 public class Statements {
     private static final Map<String, String> LABEL = Map.ofEntries(Map.entry("INVOICE", "Fatura"), Map.entry("INVOICE_CANCEL", "Fatura iptali"), Map.entry("PAYMENT", "Tahsilat"),
             Map.entry("CHEQUE", "Çek / senet"), Map.entry("CHEQUE_RETURN", "Çek / senet iadesi"), Map.entry("SALE", "Cari satış"), Map.entry("SALE_CANCEL", "Satış geri alındı"),
-            Map.entry("SERVICE", "Cari servis"), Map.entry("SERVICE_CANCEL", "Servis geri alındı"), Map.entry("PAYMENT_CANCEL", "Tahsilat iptali"), Map.entry("REFUND", "Para iadesi"), Map.entry("CARRY", "Devir"));
+            Map.entry("SERVICE", "Cari servis"), Map.entry("SERVICE_CANCEL", "Servis geri alındı"), Map.entry("PAYMENT_CANCEL", "Tahsilat iptali"), Map.entry("REFUND", "Para iadesi"), Map.entry("CARRY", "Devir"), Map.entry("INVOICE_RETURN", "İade faturası"), Map.entry("INVOICE_RETURN_CANCEL", "İade faturası iptali"));
     private final JdbcClient jdbc;
     private final Balances balances;
 

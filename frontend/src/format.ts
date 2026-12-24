@@ -8,6 +8,8 @@ export const num = (v: number) => numFmt.format(v);
 /** "2026-12-17" saat dilimine kaymadan yerel gün olarak okunur. */
 export const day = (iso: string | null) => (iso ? dateFmt.format(new Date(iso + 'T00:00')) : '—');
 export const moment = (iso: string) => timeFmt.format(new Date(iso));
+/** Zaman damgasının yerel günü. Damgayı ilk on harfinden kesmek gece yarısından sonraki ilk saatlerde bir önceki günü gösterir (damga UTC'dir). */
+export const dayOf = (iso: string) => dateFmt.format(new Date(iso));
 export const duration = (min: number) => {
   const h = Math.floor(min / 60);
   const m = min % 60;
@@ -49,7 +51,7 @@ export const T: Record<string, string> = {
   FREE: 'Ücretsiz', PAYMENT: 'Tahsilat',
   PURCHASE: 'Alış', RETURN: 'İade', COUNT: 'Sayım', TRANSFER: 'Şube transferi', RENTAL: 'Kiraya verildi',
   INVOICE: 'Fatura', INVOICE_CANCEL: 'Fatura iptali', SALE_CANCEL: 'Cari satış geri alındı',
-  SERVICE_CANCEL: 'Cari servis geri alındı', PAYMENT_CANCEL: 'Tahsilat iptali', REFUND: 'Para iadesi', CARRY: 'Devir',
+  SERVICE_CANCEL: 'Cari servis geri alındı', PAYMENT_CANCEL: 'Tahsilat iptali', REFUND: 'Para iadesi', CARRY: 'Devir', INVOICE_RETURN: 'İade faturası', INVOICE_RETURN_CANCEL: 'İade faturası iptali',
   CHEQUE: 'Çek', NOTE: 'Senet', CHEQUE_RETURN: 'Çek/senet iadesi',
   ADMIN: 'Yönetici', OFFICE: 'Ofis', TECHNICIAN: 'Teknisyen', MEMBER: 'Çalışan',
 };
