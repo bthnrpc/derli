@@ -30,6 +30,7 @@ class NewAppsTests {
     private static final AtomicInteger SEQ = new AtomicInteger(2500);
     @Autowired MockMvc mvc;
     @Autowired JdbcClient jdbc;
+    @Autowired com.derli.subscription.Nightly nightly;
     private int n;
     private final String today = LocalDate.now().toString();
 
@@ -249,6 +250,64 @@ class NewAppsTests {
     }
 
     // ---- yardımcılar
+
+    /** Gece işi: ayar açıksa vadesi gelen aboneliğin dönemini kendiliğinden faturalar; kapalıyken dokunmaz. */
+    @Test
+    void abonelikKendiligindenFaturalanir() throws Exception {
+        long customer = customer("Gece abonesi");
+        String body = "{\"customerId\":" + customer + ",\"title\":\"Gece bakımı " + n + "\",\"periodMonths\":1,\"startDay\":\"" + LocalDate.now().minusDays(3)
+                + "\",\"lines\":[{\"description\":\"Bakım hizmeti\",\"qty\":1,\"unitPrice\":900,\"vatRate\":20}]}";
+        long id = num(ok(post("/api/subscriptions"), body), "$.subscription.id");
+        try {
+            assertThat(JsonPath.<Boolean>read(ok(get("/api/subscriptions/settings"), null), "$.auto")).isFalse();
+            nightly.run();
+            assertThat(jdbc.sql("select count(*) from subscription_period where subscription_id = :s").param("s", id).query(Long.class).single()).as("ayar kapalıyken faturalanmaz").isZero();
+            ok(put("/api/subscriptions/settings"), "{\"auto\":true}");
+            nightly.run();
+            assertThat(jdbc.sql("select count(*) from subscription_period where subscription_id = :s").param("s", id).query(Long.class).single()).isEqualTo(1);
+            String sub = ok(get("/api/subscriptions/" + id), null);
+            assertThat(JsonPath.<Boolean>read(sub, "$.subscription.due")).isFalse();
+            assertThat(JsonPath.<String>read(sub, "$.subscription.nextDay")).isEqualTo(LocalDate.now().minusDays(3).plusMonths(1).toString());
+            // Taslak fatura doğdu, borç henüz yazılmadı (taslağı kullanıcı keser)
+            assertThat(jdbc.sql("select count(*) from invoice i join sale_order o on o.invoice_id = i.id join subscription_period p on p.sale_id = o.id where p.subscription_id = :s and i.status = 'DRAFT'").param("s", id).query(Long.class).single()).isEqualTo(1);
+            assertThat(balance(customer)).isZero();
+            nightly.run();
+            assertThat(jdbc.sql("select count(*) from subscription_period where subscription_id = :s").param("s", id).query(Long.class).single()).as("vadesi gelmeyen yeniden faturalanmaz").isEqualTo(1);
+        } finally {
+            ok(put("/api/subscriptions/settings"), "{\"auto\":false}");
+        }
+    }
+
+    /** Parçalı ödeme her parçayı kendi kasasına yazar; kasa sayımı açılış, nakit satış ve sayılan arasındaki farkı tutar. */
+    @Test
+    void satisNoktasiParcaliOdemeVeKasaSayimi() throws Exception {
+        long product = product("PRC", 100);
+        ok(post("/api/products/" + product + "/receive"), "{\"qty\":10,\"unitCost\":60,\"note\":\"Açılış\"}");
+        long cash = definition("Nakit"), card = definition("Kredi kartı");
+        boolean cashBox = jdbc.sql("select count(*) from definition d join money_account a on a.id = d.account_id where d.id = :c and a.kind = 'CASH'").param("c", cash).query(Long.class).single() > 0;
+        String opened = ok(post("/api/pos/session/open"), "{\"openingCash\":500}");
+        assertThat(JsonPath.<Number>read(opened, "$.expectedCash").doubleValue()).isEqualTo(500);
+        assertThat(send(post("/api/pos/session/open"), "{\"openingCash\":0}").getStatus()).as("iki kasa birden açılmaz").isEqualTo(422);
+        String lines = "\"lines\":[{\"productId\":" + product + ",\"qty\":3,\"unitPrice\":100,\"vatRate\":20}]";
+        assertThat(send(post("/api/pos/sales"), "{\"invoice\":false," + lines + ",\"payments\":[{\"methodId\":" + cash + ",\"amount\":100},{\"methodId\":" + card + ",\"amount\":150}]}").getStatus()).as("toplam tutmuyor").isEqualTo(422);
+        String sale = ok(post("/api/pos/sales"), "{\"invoice\":false," + lines + ",\"payments\":[{\"methodId\":" + cash + ",\"amount\":100},{\"methodId\":" + card + ",\"amount\":200}]}");
+        assertThat(JsonPath.<String>read(sale, "$.method")).isEqualTo("Nakit + Kredi kartı");
+        assertThat(JsonPath.<Number>read(sale, "$.amount").doubleValue()).isEqualTo(300);
+        long saleId = num(sale, "$.saleId");
+        assertThat(jdbc.sql("select count(*) from ledger_entry where link_kind = 'SALE' and link_id = :s and type = 'PAYMENT'").param("s", saleId).query(Long.class).single()).as("iki ayrı tahsilat").isEqualTo(2);
+        String session = ok(get("/api/pos/session"), null);
+        if (cashBox) {
+            assertThat(JsonPath.<Number>read(session, "$.cashSales").doubleValue()).isEqualTo(100);
+            assertThat(JsonPath.<Number>read(session, "$.expectedCash").doubleValue()).isEqualTo(600);
+        }
+        double expected = JsonPath.<Number>read(session, "$.expectedCash").doubleValue();
+        String closed = ok(post("/api/pos/session/close"), "{\"countedCash\":" + (expected - 10) + ",\"note\":\"10 lira eksik\"}");
+        assertThat(JsonPath.<Number>read(closed, "$.difference").doubleValue()).isEqualTo(-10);
+        String day = ok(get("/api/pos/day"), null);
+        assertThat(JsonPath.<List<String>>read(day, "$.sessions[*].note")).contains("10 lira eksik");
+        assertThat(JsonPath.<List<String>>read(day, "$.totals[*].method")).contains("Nakit", "Kredi kartı");
+        assertThat(send(post("/api/pos/session/close"), "{\"countedCash\":0}").getStatus()).as("açık kasa yok").isEqualTo(422);
+    }
 
     private long customer(String title) throws Exception {
         return num(ok(post("/api/customers"), "{\"title\":\"" + title + " " + n + "\",\"withholdingCode\":null,\"paymentDays\":30,\"active\":true}"), "$.id");

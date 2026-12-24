@@ -43,6 +43,9 @@ public class SubscriptionController {
     private final DocumentNumbers numbers;
     private final SaleService sales;
     private final Activity activity;
+    private final com.derli.security.CurrentUser currentUser;
+    /** Gece işinde her abonelik kendi işleminde faturalansın diye (birinin hatası diğerini geri almasın). */
+    @org.springframework.context.annotation.Lazy @org.springframework.beans.factory.annotation.Autowired private SubscriptionController self;
 
     public record LineInput(Long productId, @Size(max = 300) String description, @NotNull @Positive @Digits(integer = 9, fraction = 3) BigDecimal qty, @NotNull @PositiveOrZero @Digits(integer = 11, fraction = 4) BigDecimal unitPrice,
                             @NotNull @Min(0) @Max(100) Integer vatRate) {}
@@ -189,6 +192,38 @@ public class SubscriptionController {
         if (invoice) sales.invoice(saleId);
         jdbc.sql("insert into subscription_period (subscription_id, from_day, to_day, sale_id) values (:s, :f, :t, :o)").param("s", s.id()).param("f", from).param("t", to).param("o", saleId).update();
         activity.flow("SUB", s.id(), "Dönem faturalandı: " + span);
+    }
+
+    /** auto: vadesi gelen abonelikler her gece kendiliğinden faturalanır (satış ve fatura taslağı; taslağı yine kullanıcı keser). */
+    public record Settings(boolean auto) {}
+
+    @GetMapping("/settings")
+    @Transactional(readOnly = true)
+    public Settings settings() {
+        return new Settings(jdbc.sql("select subscription_auto from app_settings").query(Boolean.class).single());
+    }
+
+    @PutMapping("/settings")
+    Settings saveSettings(@RequestBody Settings in) {
+        if (currentUser.get().getRole() != com.derli.security.AppUser.Role.ADMIN) throw ApiException.forbidden();
+        jdbc.sql("update app_settings set subscription_auto = :a").param("a", in.auto()).update();
+        return settings();
+    }
+
+    /** Gece işi: vadesi gelen her aboneliğin (kiralamalar dahil) bir dönemini faturalar. Biri hata verirse diğerleri sürer. Döner: kaç abonelik faturalandı. */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
+    public int billAllDue() {
+        int done = 0;
+        for (Long id : jdbc.sql("select id from subscription where status = 'ACTIVE' and next_day <= current_date order by next_day, id limit 2000").query(Long.class).list()) {
+            try {
+                self.bill(id, null);
+                activity.flow("SUB", id, "Vadesi geldiği için kendiliğinden faturalandı");
+                done++;
+            } catch (RuntimeException e) {
+                activity.flow("SUB", id, "Kendiliğinden faturalanamadı: " + e.getMessage());
+            }
+        }
+        return done;
     }
 
     /** Faturalanma günü gelmiş bütün aktif abonelikleri faturalar (her birinin bir dönemini). kind verilirse yalnızca o tür. */

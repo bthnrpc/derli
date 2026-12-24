@@ -9,11 +9,11 @@ import { RecordSide } from './Collab';
 
 interface HelpRow { id: number; no: string; subject: string; customerId: number | null; who: string | null; typeId: number | null; typeName: string | null; priority: 'LOW' | 'NORMAL' | 'HIGH';
   status: 'OPEN' | 'WAITING' | 'SOLVED' | 'CANCELLED'; assigneeUserId: number | null; assignee: string | null; fromForm: boolean; dueAt: string | null; late: boolean; createdAt: string }
-interface Message { id: number; fromCustomer: boolean; author: string; body: string; createdAt: string }
+interface Message { id: number; fromCustomer: boolean; author: string; body: string; createdAt: string; mailed: boolean }
 interface Detail { request: HelpRow; contactName: string | null; email: string | null; phone: string | null; token: string; firstReplyAt: string | null; closedAt: string | null; messages: Message[] }
 interface Named { id: number; name: string }
 interface Options { types: Named[]; users: Named[] }
-interface HelpSettingsData { slaHours: number; publicForm: boolean }
+interface HelpSettingsData { slaHours: number; publicForm: boolean; mail: boolean }
 
 const STATUS: Record<string, [string, string]> = { OPEN: ['Bizde bekliyor', 'amber'], WAITING: ['Müşteri bekleniyor', 'blue'], SOLVED: ['Çözüldü', 'green'], CANCELLED: ['İptal', 'gray'] };
 const PRIORITY: Record<string, string> = { LOW: 'Düşük', NORMAL: 'Normal', HIGH: 'Yüksek' };
@@ -95,7 +95,7 @@ export function HelpPage() {
           <Card title="Yazışma" sub={settings?.publicForm ? 'Cevabınızı müşteri izleme sayfasında görür' : 'Müşteriyle konuşulanlar; cevabı müşteriye siz iletirsiniz'}>
             {d.messages.map((m) => (
               <div key={m.id} className="pad" style={{ borderLeft: `3px solid ${m.fromCustomer ? 'var(--line)' : 'var(--accent)'}`, margin: '8px 12px' }}>
-                <small className="muted">{m.fromCustomer ? `${m.author} (müşteri)` : m.author}, {moment(m.createdAt)}</small><p className="pre" style={{ margin: '4px 0 0' }}>{m.body}</p>
+                <small className="muted">{m.fromCustomer ? `${m.author} (müşteri)` : m.author}, {moment(m.createdAt)}{m.mailed && ' · e-postayla da gönderildi'}</small><p className="pre" style={{ margin: '4px 0 0' }}>{m.body}</p>
               </div>))}
             {!d.messages.length && <p className="muted">Henüz ileti yok.</p>}
             {r.status !== 'CANCELLED' && <>
@@ -132,6 +132,8 @@ export function HelpSettings({ admin }: { admin: boolean }) {
         {hours != null && Number(hours) !== s.slaHours && Number(hours) >= 1 && Number(hours) <= 720 && <button className="btn small primary" disabled={send.isPending} onClick={() => save({ slaHours: Number(hours) })}>Kaydet</button>}</div>
       <label className="check pad"><input type="checkbox" disabled={!admin || send.isPending} checked={s.publicForm} onChange={(e) => save({ publicForm: e.target.checked })} /><span>Herkese açık destek formu
         <small>Açıkken müşterileriniz giriş yapmadan talep bırakır ve verilen bağlantıdan cevabınızı izler. Kapalıyken form ve izleme sayfaları çalışmaz.</small></span></label>
+      <label className="check pad"><input type="checkbox" disabled={!admin || send.isPending} checked={s.mail} onChange={(e) => save({ mail: e.target.checked })} /><span>Cevapları e-postayla da gönder
+        <small>Yazdığınız cevap, e-posta adresi olan müşteriye ayrıca e-postayla gider; formdan gelen talebe "aldık" bilgisi yollanır. Ayarlar, E-posta bölümündeki hesap kullanılır; hesap girilmemişse gönderilmez.</small></span></label>
       {s.publicForm && <p className="muted pad">Formun adresi: <a className="link-plain" href={form} target="_blank" rel="noreferrer">{form}</a>. İnternet sitenize ya da e-posta imzanıza koyabilirsiniz.</p>}
     </Card>
   );

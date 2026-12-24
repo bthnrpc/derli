@@ -4,7 +4,7 @@ import { type Dashboard, isOffice, type Me, type TicketRow, useDefs, useGet, use
 import { Donut } from '../charts';
 import { day, L, money, num, T, today } from '../format';
 import { ModuleIcon, modulesFor } from '../modules';
-import { Card, Page, Row } from '../ui';
+import { Card, Page, Row, Stat } from '../ui';
 import { type EarningsData, lastMonths, ProfitChart } from './Earnings';
 import { Clock } from './staff/Staff';
 import { TicketItem } from './Tickets';
@@ -97,6 +97,40 @@ function ExpensePie() {
   return <Card title="Giderler, türüne göre" sub="Son 12 ay"><Donut format={money} rows={(d?.expenses ?? []).map((s) => ({ key: s.name, name: s.name, value: s.cost }))} /></Card>;
 }
 
+/** Yeni uygulamaların özet kutuları: her biri kendi listesinin ilk beş satırını ister, bütün listeyi indirmez. */
+const More = ({ to }: { to: string }) => <Link className="btn small quiet" to={to}>Tümü</Link>;
+
+function LeadsCard() {
+  const p = usePage<{ id: number; title: string; who: string | null; stage: string; expectedAmount: number | null }>('/leads/page', { f: 'acik', sort: 'close' }, { size: 5 });
+  return <Card title="Açık fırsatlar" sub={p.total ? `${p.total} fırsat, beklenen ${money(p.facets?.sums?.expected ?? 0)}` : undefined} action={<More to="/firsatlar" />}>
+    {p.rows.length ? p.rows.map((x) => <Row key={x.id} to={`/firsatlar/${x.id}`} title={x.title} sub={[x.who, x.stage].filter(Boolean).join(', ')} right={x.expectedAmount ? money(x.expectedAmount) : undefined} />) : <Empty>Açık fırsat yok.</Empty>}</Card>;
+}
+
+function HelpCard() {
+  const p = usePage<{ id: number; no: string; subject: string; who: string | null; late: boolean }>('/help/page', { f: 'acik' }, { size: 5 });
+  return <Card title="Cevap bekleyen destek talepleri" sub={p.total ? `${p.total} talep${p.facets?.counts?.geciken ? `, ${p.facets.counts.geciken} gecikmiş` : ''}` : undefined} action={<More to="/destek" />}>
+    {p.rows.length ? p.rows.map((x) => <Row key={x.id} to={`/destek/${x.id}`} title={x.subject} sub={[x.no, x.who].filter(Boolean).join(', ')} right={x.late ? <span className="badge red">Gecikti</span> : undefined} />) : <Empty>Bizde bekleyen talep yok.</Empty>}</Card>;
+}
+
+function SubsCard() {
+  const p = usePage<{ id: number; title: string; customerTitle: string; nextDay: string; net: number }>('/subscriptions/page', { f: 'vadesi', sort: 'next' }, { size: 5 });
+  return <Card title="Faturalanacak abonelikler" sub={p.total ? `${p.total} aboneliğin günü geldi` : undefined} action={<More to="/abonelikler" />}>
+    {p.rows.length ? p.rows.map((x) => <Row key={x.id} to={`/abonelikler/${x.id}`} title={x.title} sub={`${x.customerTitle}, ${day(x.nextDay)}`} right={money(x.net)} />) : <Empty>Faturalanma günü gelen abonelik yok.</Empty>}</Card>;
+}
+
+function RentalsCard() {
+  const p = usePage<{ id: number; productName: string; customerTitle: string; dueDay: string | null }>('/rentals/page', { f: 'geciken' }, { size: 5 });
+  return <Card title="Dönüşü geciken kiralamalar" sub={p.facets?.counts ? `${p.facets.counts.disarida ?? 0} ürün kirada` : undefined} action={<More to="/kiralamalar" />}>
+    {p.rows.length ? p.rows.map((x) => <Row key={x.id} to={`/kiralamalar/${x.id}`} title={x.productName} sub={x.customerTitle} right={x.dueDay ? <span className="neg">{day(x.dueDay)}</span> : undefined} />) : <Empty>Dönüş günü geçen kiralama yok.</Empty>}</Card>;
+}
+
+function PosCard() {
+  const d = useGet<{ total: number; count: number; totals: { method: string; amount: number }[] }>(`/pos/day?date=${today()}`).data;
+  return <Card title="Bugün satış noktası" action={<More to="/satis-noktasi/gun-sonu" />}>
+    <div className="stats"><Stat label="Satış" value={num(d?.count ?? 0)} /><Stat label="Toplam" value={money(d?.total ?? 0)} /></div>
+    {(d?.totals ?? []).map((t) => <Row key={t.method} title={t.method} right={money(t.amount)} />)}</Card>;
+}
+
 function Shortcuts({ me }: { me: Me }) {
   // Kısayol yalnızca o uygulamada kayıt ekleyebilene çıkar
   const w = (m: string, area = m) => has(me, m) && canWrite(me, area);
@@ -154,6 +188,11 @@ const WIDGETS: Widget[] = [
   { key: 'gelir-musteri', name: 'Pasta: gelir müşteriye göre', can: report, el: () => <IncomeCustomerPie /> },
   { key: 'gider', name: 'Pasta: giderler türüne göre', can: report, el: () => <ExpensePie /> },
   { key: 'musteri-edinme', name: 'Pasta: müşteriler edinme şekline göre', can: (me) => isOffice(me) && can(me, 'musteri'), el: () => <CustomerSourcePie /> },
+  { key: 'firsatlar', name: 'Açık fırsatlar', on: true, can: (me) => has(me, 'firsat'), el: () => <LeadsCard /> },
+  { key: 'destek', name: 'Cevap bekleyen destek talepleri', on: true, can: (me) => has(me, 'destek'), el: () => <HelpCard /> },
+  { key: 'abonelikler', name: 'Faturalanacak abonelikler', on: true, can: (me) => has(me, 'abonelik'), el: () => <SubsCard /> },
+  { key: 'kiralamalar', name: 'Dönüşü geciken kiralamalar', can: (me) => has(me, 'kiralama'), el: () => <RentalsCard /> },
+  { key: 'satis-noktasi', name: 'Bugün satış noktası', can: (me) => has(me, 'pos') && may(me, 'pos.gunsonu'), el: () => <PosCard /> },
   { key: 'kisayol', name: 'Hızlı işlemler', can: () => true, el: (me) => <Shortcuts me={me} /> },
 ];
 

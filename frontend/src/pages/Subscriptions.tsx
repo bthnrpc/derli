@@ -169,3 +169,16 @@ export function SubscriptionPage() {
     </Page>
   );
 }
+
+/** Ayarlar > Abonelik: vadesi gelenlerin her gece kendiliğinden faturalanması. */
+export function SubscriptionSettings({ admin }: { admin: boolean }) {
+  const q = useGet<{ auto: boolean }>('/subscriptions/settings');
+  const send = useSend('Ayarlar kaydedildi');
+  if (!q.data) return null;
+  return (
+    <Card title="Faturalama" sub="Abonelikler ve kiralamaların dönemleri">
+      <label className="check pad"><input type="checkbox" disabled={!admin || send.isPending} checked={q.data.auto} onChange={(e) => send.mutate({ path: '/subscriptions/settings', method: 'PUT', body: { auto: e.target.checked } })} /><span>Vadesi gelenleri kendiliğinden faturala
+        <small>Açıkken her gece, faturalanma günü gelmiş aboneliklerin dönemi için satış ve fatura taslağı oluşturulur ve faturalama yetkisi olanlara bildirim gider. Taslağı kesinleştirmek yine sizin işinizdir. Kapalıyken "Vadesi gelenleri faturala" düğmesiyle elle yapılır.</small></span></label>
+    </Card>
+  );
+}

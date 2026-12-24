@@ -83,7 +83,7 @@ export const MODULES: (Module & { needs?: string; office?: boolean; /** Yalnızc
   },
   {
     key: 'abonelik', area: 'abonelik', needs: 'abonelik', name: 'Abonelikler', path: '/abonelikler', color: '#5b4fb0', desc: 'Düzenli faturalanan işler',
-    icon: 'M4 12a8 8 0 0 1 14-5.300M20 4v4h-4M20 12a8 8 0 0 1-14 5.300M4 20v-4h4', links: [['/abonelikler', 'Abonelikler', [['/abonelikler', 'Abonelik listesi'], ['/abonelikler/yeni', 'Yeni abonelik']]]],
+    icon: 'M4 12a8 8 0 0 1 14-5.300M20 4v4h-4M20 12a8 8 0 0 1-14 5.300M4 20v-4h4', links: [['/abonelikler', 'Abonelikler', [['/abonelikler', 'Abonelik listesi'], ['/abonelikler/yeni', 'Yeni abonelik']]], ['/ayarlar/abonelik', 'Ayarlar']],
     status: () => null,
   },
   {

@@ -48,10 +48,12 @@ public class HelpController {
     private final CurrentUser currentUser;
     private final Activity activity;
     private final Notifier notifier;
+    private final com.derli.mail.MailController mail;
 
     public record Row(Long id, String no, String subject, Long customerId, String who, Long typeId, String typeName, String priority, String status, Long assigneeUserId, String assignee, boolean fromForm, Instant dueAt,
                       boolean late, Instant createdAt) {}
-    public record Message(Long id, boolean fromCustomer, String author, String body, Instant createdAt) {}
+    /** mailed: cevap müşteriye e-postayla da gitti. */
+    public record Message(Long id, boolean fromCustomer, String author, String body, Instant createdAt, boolean mailed) {}
     public record Detail(Row request, String contactName, String email, String phone, String token, Instant firstReplyAt, Instant closedAt, List<Message> messages) {}
     public record Input(@NotBlank @Size(max = 200) String subject, @Size(max = 8000) String body, Long customerId, @Size(max = 120) String contactName, @Email @Size(max = 160) String email, @Size(max = 40) String phone,
                         Long typeId, @Pattern(regexp = "LOW|NORMAL|HIGH") String priority, Long assigneeUserId) {}
@@ -59,7 +61,8 @@ public class HelpController {
     public record Status(@NotNull @Pattern(regexp = "OPEN|WAITING|SOLVED|CANCELLED") String status) {}
     public record Option(Long id, String name) {}
     public record Options(List<Option> types, List<Option> users) {}
-    public record Settings(@NotNull @Min(1) @Max(720) Integer slaHours, boolean publicForm) {}
+    /** mail: ofisin cevabı ve formdan gelen talebin alındı bilgisi müşteriye e-postayla da gider (Ayarlar, E-posta'daki hesaptan). */
+    public record Settings(@NotNull @Min(1) @Max(720) Integer slaHours, boolean publicForm, Boolean mail) {}
 
     @GetMapping("/api/help/options")
     @Transactional(readOnly = true)
@@ -74,13 +77,13 @@ public class HelpController {
     @GetMapping("/api/help/settings")
     @Transactional(readOnly = true)
     Settings settings() {
-        return jdbc.sql("select help_sla_hours, help_public from app_settings").query((rs, n) -> new Settings(rs.getInt(1), rs.getBoolean(2))).single();
+        return jdbc.sql("select help_sla_hours, help_public, help_mail from app_settings").query((rs, n) -> new Settings(rs.getInt(1), rs.getBoolean(2), rs.getBoolean(3))).single();
     }
 
     @PutMapping("/api/help/settings")
     Settings saveSettings(@Valid @RequestBody Settings in) {
         if (currentUser.get().getRole() != AppUser.Role.ADMIN) throw ApiException.forbidden();
-        jdbc.sql("update app_settings set help_sla_hours = :h, help_public = :p").param("h", in.slaHours()).param("p", in.publicForm()).update();
+        jdbc.sql("update app_settings set help_sla_hours = :h, help_public = :p, help_mail = coalesce(:m, help_mail)").param("h", in.slaHours()).param("p", in.publicForm()).param("m", in.mail(), java.sql.Types.BOOLEAN).update();
         return settings();
     }
 
@@ -121,7 +124,7 @@ public class HelpController {
     }
 
     private List<Message> messages(Long id) {
-        return jdbc.sql("select id, from_customer, author, body, created_at from help_message where request_id = :id order by id").param("id", id).query(Message.class).list();
+        return jdbc.sql("select id, from_customer, author, body, created_at, mailed from help_message where request_id = :id order by id").param("id", id).query(Message.class).list();
     }
 
     @PostMapping("/api/help")
@@ -165,6 +168,10 @@ public class HelpController {
         Detail d = get(id);
         if (d.request().status().equals("CANCELLED")) throw ApiException.rule("İptal edilmiş talebe cevap yazılmaz");
         message(id, false, currentUser.get().getFullName(), in.body().trim());
+        // Cevap müşteriye e-postayla da gider; gönderilemezse cevap yine kayıtlıdır, müşteri izleme sayfasından okur
+        if (Boolean.TRUE.equals(settings().mail()) && d.email() != null && mail.trySend(d.email(), d.request().no() + " " + d.request().subject(),
+                in.body().trim() + "\n\n" + currentUser.get().getFullName() + trackLink(d.token())))
+            jdbc.sql("update help_message set mailed = true where id = (select max(id) from help_message where request_id = :id)").param("id", id).update();
         jdbc.sql("update help_request set first_reply_at = coalesce(first_reply_at, now()), status = case when status = 'OPEN' then 'WAITING' else status end, assignee_user_id = coalesce(assignee_user_id, :me) where id = :id")
                 .param("me", currentUser.get().getId()).param("id", id).update();
         if (d.request().status().equals("OPEN")) activity.flow("HELP", id, "Cevaplandı, müşteri bekleniyor");
@@ -182,6 +189,12 @@ public class HelpController {
                 .param("s", in.status()).param("closed", closed).param("id", id).update();
         activity.flow("HELP", id, Map.of("OPEN", "Yeniden açıldı", "WAITING", "Müşteri bekleniyor", "SOLVED", "Çözüldü", "CANCELLED", "İptal edildi").get(in.status()));
         return get(id);
+    }
+
+    /** E-postanın sonuna eklenen izleme bağlantısı; herkese açık form kapalıysa bağlantı verilmez. Adres isteğin geldiği alan adından kurulur (firma kendi adresini görür). */
+    private String trackLink(String token) {
+        if (!settings().publicForm()) return "";
+        return "\n\nYazışmayı görmek ve cevap yazmak için: " + org.springframework.web.servlet.support.ServletUriComponentsBuilder.fromCurrentContextPath().path("/destek-takip/" + token).build().toUriString();
     }
 
     private void message(Long id, boolean fromCustomer, String author, String body) {
@@ -219,6 +232,7 @@ public class HelpController {
         activity.flowBy(in.name().trim(), "HELP", id, "Talep formdan geldi");
         Object[] x = jdbc.sql("select no, token from help_request where id = :id").param("id", id).query((rs, n) -> new Object[] {rs.getString(1), rs.getString(2)}).single();
         notifier.sendFromOutside(office(), "Yeni destek talebi: " + x[0] + " " + in.subject().trim(), "/destek/" + id);
+        if (Boolean.TRUE.equals(settings().mail())) mail.trySend(in.email().trim(), x[0] + " " + in.subject().trim(), "Talebinizi aldık, en kısa sürede dönüş yapacağız. Talep numaranız: " + x[0] + trackLink((String) x[1]));
         return new PublicCreated((String) x[0], (String) x[1]);
     }
 

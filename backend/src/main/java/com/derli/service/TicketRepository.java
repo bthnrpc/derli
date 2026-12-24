@@ -30,5 +30,6 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
             """, nativeQuery = true)
     Set<Long> idsToInvoice();
 
-    Optional<Ticket> findByInvoiceId(Long invoiceId);
+    /** Bir ziyaretin kayıtları tek faturada toplanabildiği için bir faturaya birden çok kayıt bağlı olabilir. */
+    List<Ticket> findAllByInvoiceId(Long invoiceId);
 }

@@ -314,6 +314,20 @@ public class MailController {
 
     // ---- Gönderim
 
+    /**
+     * Başka bir uygulamanın düz yazı e-postası (yardım masasının cevabı gibi). Gönderilemezse işi durdurmaz: e-posta ayarı yoksa ya da sunucu
+     * reddederse false döner, çağıran kaydını yine tutar.
+     */
+    public boolean trySend(String to, String subject, String text) {
+        if (to == null || to.isBlank() || saved().isEmpty()) return false;
+        try {
+            deliver(to.trim(), subject, text, null, null);
+            return true;
+        } catch (ApiException e) {
+            return false;
+        }
+    }
+
     private void deliver(String to, String subject, String text, String fileName, byte[] pdf) {
         Saved s = saved().orElseThrow(() -> ApiException.rule("E-posta ayarı yapılmamış. Ayarlar, E-posta bölümünden giden sunucuyu girin"));
         JavaMailSenderImpl sender = new JavaMailSenderImpl();

@@ -230,6 +230,12 @@ Tezgâhta tek adımda satış ve tahsilat. Ürün adıyla aranır ya da stok kod
 
 Müşterinin sorusu, şikâyeti, isteği: servis kaydından farkı cihaz, parça ve ücret olmaması, yazışma olmasıdır. Konu türü tanım listesidir (`HELP_TYPE`). **Durumlar sabittir**, süre hesabı onlara baktığı için: bizde bekliyor, müşteri bekleniyor, çözüldü, iptal. Cevap süresi hedefi ayardır (`help_sla_hours`); hedefi geçen "bizde bekleyen" talep gecikmiş sayılır; ofis cevap yazınca talep müşteriye geçer, müşteri yazınca yeniden bize döner ve süre baştan başlar. **Herkese açık form** (`/destek-formu`, Ayarlar > Yardım masası'ndan açılır, varsayılan kapalı): müşteri giriş yapmadan talep bırakır, verilen bağlantıdan (`/destek-takip/<anahtar>`) cevabı izler ve yazar; çalışanın adı müşteriye gösterilmez. Kötüye kullanıma karşı gizli alan ve saatlik sınır vardır. Uçlar `/api/public/help/**` altındadır ve oturum istemez; herkese açık yeni uç yazılırsa aynı önek kullanılır. Teknik servis açıksa talepten "Servis kaydı aç" ile servise geçilir. Cevap e-postayla gönderilmez (izleme sayfasından okunur).
 
+### Zamanlanmış işler (`tenant/Background`)
+
+İş kuralları oturumdaki kullanıcıya ve seçili firmaya bakar; gece çalışan işte ikisi de yoktur. Bu yüzden zamanlanmış iş `background.everywhere(ad, iş)` ile verilir: ana veritabanında ve her etkin firmada sırayla, o firmanın ilk yöneticisi adına çalışır; birinin hatası diğerini durdurmaz. İlk örnek aboneliğin gece faturalamasıdır (`subscription/Nightly`): yalnızca firma Ayarlar > Abonelik'ten açtıysa çalışır, fatura **taslağı** üretir (GİB'e giden belge insan onayı olmadan kesilmez) ve faturalama izni olanlara bildirim bırakır. Yeni zamanlanmış iş aynı kalıpla yazılır; kendi başına veritabanına dokunan zamanlanmış kod yalnızca ana veritabanını görür.
+
+Satış noktasında bir satış birden çok yöntemle tahsil edilebilir (her parça kendi hesabına yazılır) ve kasiyer kasayı sayabilir: açılış + nakit satış = beklenen; sayılanla farkı yalnızca kaydedilir, kasa hesabına kendiliğinden hareket yazılmaz. Aynı ziyaretin servis kayıtları tek satışta ve tek faturada toplanabilir; satışın kaynağı ilk kayıttır, fatura hepsine bağlanır.
+
 ## 10. Yetki: rol, uygulama yetkisi, özel izin (`security/Access`)
 
 Kullanıcı kararı (24 Aralık 2026): "her uygulama için ayrı yetki verilebilsin, uygulamanın içinde de yetkilendirme olsun; hazır yetki gelmesin, teknik servis yoksa teknisyen rolü de olmasın."
@@ -294,6 +300,6 @@ Düzeyler: okuma (GET) "görür", değişiklik "düzenler", kaydı silme ve ipta
 - Bir satırı birden çok bütçeye bölmek; bütçe aşımını engelleme seçeneği.
 - Avans ve fazla mesai talep türleri; talebe tanımlı alan bağlamak.
 - Aynı ziyaretteki birkaç servis kaydını tek satışta ve tek faturada toplamak.
-- Aboneliğin zamanlanmış (kendiliğinden) faturalanması; satış noktasında kasa açılış kapanış sayımı ve parçalı ödeme; yardım masasında e-postayla cevap ve e-postadan talep açma; fırsatta takvimli hatırlatma; kiralamada aynı kayıtta birden çok ürün.
+- Yardım masasında e-postadan talep açma; fırsatta takvimli hatırlatma; kiralamada aynı kayıtta birden çok ürün.
 - Kayıt düzeyinde daha ince yetki (yalnız kendi şubesinin müşterisi, yalnız kendi açtığı satış gibi) yoktur. Alan düzeyinde gizleme yalnızca bakiye (`musteri.cari`) ve maliyet (`stok.maliyet`) içindir.
 - Tek firmalı (on-prem) kurulumda sektör paketiyle başlatma; EBYS yapılmayacak.

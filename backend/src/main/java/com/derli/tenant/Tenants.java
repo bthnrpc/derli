@@ -66,6 +66,15 @@ public class Tenants {
         return domain;
     }
 
+    /** İstek dışında (zamanlanmış iş) bir firmanın veritabanına geçer; iş bitince leave çağrılır. slug null ise ana veritabanı. Yalnızca Background kullanır. */
+    static void enter(String slug) {
+        if (slug == null) CURRENT.remove(); else CURRENT.set(slug);
+    }
+
+    static void leave() {
+        CURRENT.remove();
+    }
+
     /** O anki isteğin firması; ana alan adında ya da çok firmalı kullanım kapalıyken null. */
     public static String current() {
         return CURRENT.get();

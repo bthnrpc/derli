@@ -11,6 +11,7 @@ import { ImportPage } from './Import';
 import { TicketWorkflow } from './ticketStates';
 import { ApprovalRules } from './Requests';
 import { HelpSettings } from './Help';
+import { SubscriptionSettings } from './Subscriptions';
 
 const SECTIONS: { key: string; name: string; desc: string; needs?: string; admin?: boolean; lists: DefinitionKind[]; fields: (keyof Settings)[] }[] = [
   { key: 'genel', name: 'Genel', desc: 'Firma bilgileri ve adres', lists: [], fields: ['companyName', 'taxNo', 'taxOffice', 'address', 'district', 'city', 'phone', 'email'] },
@@ -23,6 +24,7 @@ const SECTIONS: { key: string; name: string; desc: string; needs?: string; admin
   { key: 'personel', name: 'İnsan kaynakları', desc: 'Çalışma saatleri, mesai, izin ve belge türleri', needs: 'personel', lists: ['LEAVE_TYPE', 'DOCUMENT_TYPE', 'EMPLOYMENT_TYPE'], fields: ['documentNoticeDays'] },
   { key: 'talep', name: 'Talep ve onay', desc: 'Talep türleri ve kimin onaylayacağı', needs: 'talep', lists: ['REQUEST_TYPE'], fields: [] },
   { key: 'firsat', name: 'Fırsat takibi', desc: 'Fırsatın aşamaları ve kaybetme nedenleri', needs: 'firsat', lists: ['LEAD_STAGE', 'LEAD_LOST_REASON'], fields: [] },
+  { key: 'abonelik', name: 'Abonelik', desc: 'Vadesi gelenlerin kendiliğinden faturalanması', needs: 'abonelik', lists: [], fields: [] },
   { key: 'destek', name: 'Yardım masası', desc: 'Konu türleri, cevap süresi hedefi, herkese açık form', needs: 'destek', lists: ['HELP_TYPE'], fields: [] },
   { key: 'kullanici', name: 'Kullanıcılar', desc: 'Kim girebilir, hangi rolde', admin: true, lists: [], fields: [] },
   { key: 'eposta', name: 'E-posta', desc: 'Fatura ve teklifin müşteriye gideceği hesap', admin: true, lists: [], fields: [] },
@@ -103,6 +105,7 @@ function Section({ s, admin }: { s: (typeof SECTIONS)[number]; admin: boolean })
       {s.key === 'servis' && <TicketWorkflow admin={admin} sub={null} onOpen={open} />}
       {s.key === 'talep' && <ApprovalRules admin={admin} sub={null} onOpen={open} />}
       {s.key === 'destek' && <HelpSettings admin={admin} />}
+      {s.key === 'abonelik' && <SubscriptionSettings admin={admin} />}
       {s.key === 'satis' && <WithholdingCodes admin={admin} onOpen={(code) => open(`tevkifat:${code}`)} />}
       {(FIELDS[s.key] ?? []).map(([e, title]) => <FieldList key={e} entity={e} title={title} admin={admin} />)}
       {s.key === 'proje' && <Card title="Yeni planların başlangıç hali"><p>Aşamalar, ekip, çalışma günleri ve varsayımlar plandan plana kopyalanır. Beğendiğiniz bir <Link to="/planlar"><u>planı açıp</u></Link> Varsayımlar sekmesinden "Yeni planlar böyle başlasın" deyin.</p></Card>}

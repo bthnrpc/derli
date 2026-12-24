@@ -621,6 +621,35 @@ class FlowTests {
         fails(422, send("admin", post("/api/tickets"), "{\"customerId\":%d,\"typeId\":%d,\"priority\":\"NORMAL\",\"complaint\":\"x\",\"withTicketId\":%d}".formatted(stranger, definition("Arıza"), first)));
     }
 
+    /** Her cihazın kaydı ayrıdır ama müşteri tek fatura ister: ziyaretin tamamlanmış kayıtları tek satışta ve tek faturada toplanır. */
+    @Test
+    void ziyaretinKayitlariTekFaturadaToplanir() throws Exception {
+        long customer = customer("null");
+        long first = ticket(customer, device(customer, "null"));
+        long other = id(send("admin", post("/api/devices"), "{\"customerId\":%d,\"brand\":\"Canon\",\"model\":\"iR 2630\",\"serialNo\":\"SN-ZYR-%d\",\"color\":false,\"warrantyUntil\":null,\"active\":true}".formatted(customer, customer)), "$.id");
+        long tech = users.findByUsername("tekin").orElseThrow().getId();
+        long second = id(send("admin", post("/api/tickets"), "{\"customerId\":%d,\"deviceId\":%d,\"typeId\":%d,\"priority\":\"NORMAL\",\"complaint\":\"Bakım\",\"technicianId\":%d,\"withTicketId\":%d}"
+                .formatted(customer, other, definition("Arıza"), tech, first)), "$.id");
+        ok(send("admin", put("/api/tickets/" + first + "/billing"), "{\"laborCovered\":false,\"partsCovered\":false,\"laborRate\":750,\"laborFee\":1200}"));
+        ok(send("admin", put("/api/tickets/" + second + "/billing"), "{\"laborCovered\":false,\"partsCovered\":false,\"laborRate\":750,\"laborFee\":800}"));
+        complete(first);
+        fails(422, send("admin", post("/api/tickets/" + first + "/invoice-visit"), null)); // diğeri henüz tamamlanmadı
+        complete(second);
+        long invoice = id(send("admin", post("/api/tickets/" + second + "/invoice-visit"), null), "$.invoiceId");
+        String inv = ok(send("admin", get("/api/invoices/" + invoice), null));
+        assertThat(JsonPath.<Number>read(inv, "$.net").doubleValue()).isEqualTo(2000);
+        assertThat(JsonPath.<java.util.List<Object>>read(inv, "$.lines[*]")).hasSize(2);
+        // İkisi de faturalandı, tek satış var; ayrıca faturalanamazlar
+        assertThat(jdbc.sql("select count(*) from ticket where invoice_id = :i").param("i", invoice).query(Long.class).single()).isEqualTo(2);
+        assertThat(jdbc.sql("select count(*) from sale_order where source_kind = 'SERVICE' and source_id in (:a, :b) and status <> 'CANCELLED'").param("a", first).param("b", second).query(Long.class).single()).isEqualTo(1);
+        fails(422, send("admin", post("/api/tickets/" + first + "/invoice"), null));
+        // Fatura iptal edilince ikisi de yeniden faturalanabilir
+        ok(send("admin", post("/api/invoices/" + invoice + "/cancel"), null));
+        assertThat(jdbc.sql("select count(*) from ticket where invoice_id is not null and id in (:a, :b)").param("a", first).param("b", second).query(Long.class).single()).isZero();
+        long alone = id(send("admin", post("/api/tickets/" + first + "/invoice"), null), "$.invoiceId");
+        assertThat(JsonPath.<Number>read(ok(send("admin", get("/api/invoices/" + alone), null)), "$.net").doubleValue()).isEqualTo(1200);
+    }
+
     @Test
     void iscilikToplamUcretleDeYazilir() throws Exception {
         long customer = customer("null");

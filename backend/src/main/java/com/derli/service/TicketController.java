@@ -222,6 +222,12 @@ public class TicketController {
         service.addMeter(id, in.bw(), in.color());
     }
 
+    /** Aynı ziyaretteki tamamlanmış kayıtları tek faturada toplar. */
+    @PostMapping("/{id}/invoice-visit")
+    Billed invoiceVisit(@PathVariable Long id) {
+        return new Billed(service.invoiceVisit(id).getId());
+    }
+
     @PostMapping("/{id}/invoice")
     Billed invoice(@PathVariable Long id) {
         return new Billed(service.invoice(id).getId());

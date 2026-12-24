@@ -406,6 +406,37 @@ public class TicketService {
         return inv;
     }
 
+    /**
+     * Aynı ziyaretteki kayıtları tek satışta ve tek faturada toplar (her cihazın kaydı ayrıdır, müşteri tek fatura ister).
+     * Ziyaretin tamamlanmış, faturalanmamış ve cari servis olarak kapatılmamış kayıtları alınır; satışın kaynağı ilk kayıttır,
+     * fatura hepsine bağlanır. Fatura iptal edilirse hepsi yeniden faturalanabilir olur.
+     */
+    public Invoice invoiceVisit(Long id) {
+        requireModule(Modules.SATIS);
+        requireOffice();
+        Ticket t = find(id);
+        if (t.getVisitNo() == null) throw ApiException.rule("Bu kayıt bir ziyarete bağlı değil");
+        List<Ticket> all = tickets.findAllById(jdbc.sql("select id from ticket where visit_no = :v and customer_id = :c order by id").param("v", t.getVisitNo()).param("c", t.getCustomer().getId()).query(Long.class).list())
+                .stream().filter(x -> x.getStatus() == Ticket.Status.COMPLETED && x.getInvoice() == null && !x.isClosedUnbilled()).sorted(java.util.Comparator.comparing(Ticket::getId)).toList();
+        if (all.stream().noneMatch(x -> x.getId().equals(t.getId()))) throw ApiException.rule("Bu kayıt faturalanabilir durumda değil (tamamlanmamış ya da zaten faturalanmış)");
+        if (all.size() < 2) throw ApiException.rule("Ziyarette birlikte faturalanacak başka tamamlanmış kayıt yok");
+        List<com.derli.sale.SaleService.SourceLine> lines = new ArrayList<>();
+        for (Ticket x : all)
+            for (com.derli.sale.SaleService.SourceLine l : billLines(x))
+                // Hangi kalemin hangi cihazın kaydından geldiği faturada görünsün
+                lines.add(l.description().contains(x.getNo()) ? l : new com.derli.sale.SaleService.SourceLine(l.productId(), l.description() + " - " + x.getNo(), l.qty(), l.unit(), l.unitPrice(), l.vatRate(), l.unitCost()));
+        if (lines.isEmpty()) throw ApiException.rule("Faturalanacak kalem yok (garanti/sözleşme kapsamında olabilir)");
+        Ticket first = all.get(0);
+        long sale = sales.fromSource(SOURCE, first.getId(), first.getNo() + " +" + (all.size() - 1), first.getCustomer().getId(), first.getSiteId(), lines, null);
+        Invoice inv = sales.invoiceSource(sale);
+        String nos = String.join(", ", all.stream().map(Ticket::getNo).toList());
+        for (Ticket x : all) {
+            x.setInvoice(inv);
+            log(x, "Ziyaretin kayıtları tek faturada toplandı: " + nos);
+        }
+        return inv;
+    }
+
     /** Müşteriye yansıyan kalemler: kapsam dışı işçilik ve ücretli parçalar. Parça stoktan takıldığı anda düştüğü için satış stoğa dokunmaz. */
     private List<com.derli.sale.SaleService.SourceLine> billLines(Ticket t) {
         List<com.derli.sale.SaleService.SourceLine> lines = new ArrayList<>();
@@ -431,7 +462,7 @@ public class TicketService {
 
     @EventListener
     public void on(InvoiceCancelled e) {
-        tickets.findByInvoiceId(e.invoiceId()).ifPresent(t -> {
+        tickets.findAllByInvoiceId(e.invoiceId()).forEach(t -> {
             t.setInvoice(null);
             // Faturaya bağlı girilmiş tahsilat işe taşınır: yeniden faturalanınca yeni faturaya, faturasız kapatılınca bu kayda sayılır
             int moved = ledger.relink("INVOICE", e.invoiceId(), "TICKET", t.getId());

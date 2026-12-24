@@ -267,6 +267,8 @@ function Detail({ d, me }: { d: TicketDetail; me: Me }) {
   // Tamamlanmış, faturası olmayan kayıt ya faturalanır ya da faturasız kapatılır (KDV'siz tutar borç yazılır)
   const billing = office && t.status === 'COMPLETED' && !t.invoiced && !t.closedUnbilled;
   const invoice = () => send.mutate({ path: `${base}/invoice` }, { onSuccess: (r) => navigate(`/faturalar/${r.invoiceId}`) });
+  // Aynı ziyaretin tamamlanmış kayıtları tek faturada toplanır; her cihazın kaydı yine ayrıdır
+  const invoiceVisit = () => send.mutate({ path: `${base}/invoice-visit` }, { onSuccess: (r) => navigate(`/faturalar/${r.invoiceId}`) });
   const next = states.next(t).filter((x) => x.category !== 'CANCELLED');
   const quote = { NONE: 'Verilmedi', WAITING: 'cevap bekleniyor', APPROVED: 'onaylandı', REJECTED: 'kabul edilmedi' }[t.quoteStatus];
   const device = t.deviceLabel ?? t.itemName;
@@ -312,6 +314,8 @@ function Detail({ d, me }: { d: TicketDetail; me: Me }) {
           </Card>
           {(siblings.data?.length ?? 0) > 0 && <Card title="Aynı ziyaretteki diğer cihazlar" sub="Her cihazın kendi kaydı vardır" action={!closed && <Link className="btn small" to={`/servis/yeni?musteri=${t.customerId}&ziyaret=${t.id}`}>Cihaz ekle</Link>}>
             {siblings.data!.map((x) => <Row key={x.id} to={`/servis/${x.id}`} title={x.deviceLabel ?? x.itemName ?? 'Cihaz yazılmamış'} sub={`${x.no}, ${x.complaint}`} right={<StateBadge t={x} />} />)}
+            {satis && billing && siblings.data!.some((x) => x.status === 'COMPLETED' && !x.invoiced && !x.closedUnbilled) && <div className="actions"><ConfirmButton className="btn" label="Ziyareti tek faturada topla" confirm="Tek fatura oluştur" disabled={send.isPending}
+              question="Bu kayıt ve aynı ziyaretteki tamamlanmış diğer kayıtlar tek bir fatura taslağında toplanacak. Henüz tamamlanmamış kayıtlar dışarıda kalır." onConfirm={invoiceVisit} /></div>}
           </Card>}
           <Card title={stok ? 'Çalışma ve parçalar' : 'Çalışma'} sub={d.work.length ? `Toplam ${duration(d.totalMinutes)}` : undefined} action={!closed && <><button className="btn small" onClick={() => open('sure')}>Süre ekle</button>{stok && <button className="btn small" onClick={() => open('parca')}>Parça ekle</button>}</>}>
             {d.work.map((w) => <Row key={w.id} title={duration(w.minutes)} sub={[w.userName, day(w.date), w.note].filter(Boolean).join(', ')}

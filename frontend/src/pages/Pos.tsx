@@ -9,7 +9,9 @@ import { type PriceItem, listPrice } from './PriceLists';
 interface CartLine { productId: number; name: string; unit: string; qty: string; price: string; vat: number }
 interface Done { saleId: number; saleNo: string; invoiceId: number | null; invoiceNo: string | null; amount: number; customerTitle: string; method: string }
 interface DayRow { id: number; soldAt: string; saleId: number; saleNo: string; saleStatus: string; invoiceId: number | null; invoiceNo: string | null; customerTitle: string; method: string; amount: number; soldBy: string }
-interface Day { date: string; rows: DayRow[]; totals: { method: string; count: number; amount: number }[]; total: number; count: number }
+/** Kasa sayımı: açılıştaki nakit, o ana kadarki nakit satış ve beklenen; kapanınca sayılan ve fark. */
+interface Session { id: number; openedAt: string; openedBy: string; openingCash: number; cashSales: number; expectedCash: number; closedAt: string | null; countedCash: number | null; difference: number | null; note: string | null; sales: number }
+interface Day { date: string; rows: DayRow[]; totals: { method: string; count: number; amount: number }[]; total: number; count: number; sessions: Session[] }
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
@@ -27,6 +29,9 @@ export function Pos() {
   const [customerId, setCustomer] = useState<number | null>(null);
   const [method, setMethod] = useState('');
   const [invoice, setInvoice] = useState(false);
+  // Parçalı ödeme: yöntem başına yazılan tutar; kapalıyken tamamı seçili yöntemle alınır
+  const [split, setSplit] = useState(false);
+  const [parts, setParts] = useState<Record<string, string>>({});
   const mayInvoice = useMay('satis.fatura');
   const [done, setDone] = useState<(Done & { lines: CartLine[]; invoice: boolean }) | null>(null);
   const box = useRef<HTMLInputElement>(null);
@@ -49,9 +54,12 @@ export function Pos() {
   const vat = invoice ? round(lines.reduce((n, l) => n + (round(l.q * l.p) * l.vat) / 100, 0)) : 0;
   const total = round(net + vat);
   const methodId = method || String(methods.active[0]?.id ?? '');
-  const valid = cart.length > 0 && lines.every((l) => l.q > 0) && !!methodId;
-  const sell = () => send.mutate({ path: '/pos/sales', body: { customerId, methodId: Number(methodId), invoice, lines: lines.map((l) => ({ productId: l.productId, qty: l.q, unitPrice: l.p, vatRate: l.vat })) } },
-    { onSuccess: (d) => { setDone({ ...d, lines: cart, invoice }); setCart([]); setCustomer(null); setInvoice(false); } });
+  const paid = round(Object.values(parts).reduce((n, v) => n + (parseNumber(v) ?? 0), 0));
+  const left = round(total - paid);
+  const payments = Object.entries(parts).map(([m, v]) => ({ methodId: Number(m), amount: parseNumber(v) ?? 0 })).filter((x) => x.amount > 0);
+  const valid = cart.length > 0 && lines.every((l) => l.q > 0) && (split ? payments.length > 0 && left === 0 : !!methodId);
+  const sell = () => send.mutate({ path: '/pos/sales', body: { customerId, methodId: split ? null : Number(methodId), payments: split ? payments : null, invoice, lines: lines.map((l) => ({ productId: l.productId, qty: l.q, unitPrice: l.p, vatRate: l.vat })) } },
+    { onSuccess: (d) => { setDone({ ...d, lines: cart, invoice }); setCart([]); setCustomer(null); setInvoice(false); setSplit(false); setParts({}); } });
   if (done) return (
     <Page title="Satış noktası">
       <div className="stack" style={{ maxWidth: 560 }}>
@@ -95,12 +103,56 @@ export function Pos() {
             <div className="stats"><Stat label={invoice ? 'Toplam (KDV dahil)' : 'Toplam'} value={money(total)} hint={invoice ? `${money(net)} + ${money(vat)} KDV` : `${cart.length} kalem, KDV yok`} /></div>
             <div className="pad"><Picker label="Müşteri" options={customers.map((c) => ({ id: c.id, label: c.label }))} value={customerId} onChange={setCustomer} hint={customerId ? (prices?.listName ? `${prices.listName} fiyatları yeni eklenen ürünlere uygulanır` : undefined) : `Seçilmezse "${walkin?.title ?? 'Perakende müşteri'}" kartına yazılır`} /></div>
             {mayInvoice && <label className="check pad"><input type="checkbox" checked={invoice} onChange={(e) => setInvoice(e.target.checked)} /><span>Fatura kes<small>Fatura kesilir ve KDV eklenir. Kapalıyken cari satış olur, KDV yazılmaz.</small></span></label>}
-            <div className="pad"><Chips value={methodId} onChange={setMethod} options={methods.active.map((m): [string, string] => [String(m.id), m.name])} /></div>
+            {!split && <div className="pad"><Chips value={methodId} onChange={setMethod} options={methods.active.map((m): [string, string] => [String(m.id), m.name])} /></div>}
+            {split && <div className="pad" style={{ display: 'grid', gap: 8 }}>
+              {methods.active.map((m) => <div key={m.id} className="field" style={{ display: 'flex', alignItems: 'center', gap: 10 }}><label htmlFor={`pm${m.id}`} style={{ flex: 1, margin: 0 }}>{m.name}</label>
+                <input id={`pm${m.id}`} inputMode="decimal" style={{ width: 130 }} placeholder="0,00" value={parts[m.id] ?? ''} onChange={(e) => setParts({ ...parts, [m.id]: e.target.value })}
+                  onFocus={() => { if (!parts[m.id] && left > 0) setParts({ ...parts, [m.id]: editNumber(left) }); }} /></div>)}
+              <small className={left === 0 ? 'muted' : 'neg'}>{left === 0 ? 'Tutar tamam' : left > 0 ? `Kalan ${money(left)}` : `${money(-left)} fazla yazıldı`}</small>
+            </div>}
+            <div className="pad"><button type="button" className="link-btn link-plain" onClick={() => { setSplit(!split); setParts({}); }}>{split ? 'Tek yöntemle öde' : 'Parçalı ödeme (birden çok yöntem)'}</button></div>
             <div className="actions"><button className="btn primary" style={{ flex: 1, minHeight: 52, fontSize: '1.1rem' }} disabled={!valid || send.isPending} onClick={sell}>{send.isPending ? 'Kaydediliyor…' : `Satışı tamamla, ${money(total)}`}</button></div>
           </Card>
+          <CashBox />
         </div>
       </div>
     </Page>
+  );
+}
+
+/**
+ * Kasa sayımı: kasiyer güne başlarken kasadaki nakdi yazar, kapatırken sayar; program beklenenle sayılanın farkını tutar.
+ * Zorunlu değildir: kasa açılmadan da satış yapılır. Fark kasa hesabına kendiliğinden işlenmez, yalnızca kaydedilir.
+ */
+function CashBox() {
+  const q = useGet<Session | null>('/pos/session');
+  const send = useSend<Session>();
+  const [amount, setAmount] = useState('');
+  const [note, setNote] = useState('');
+  const [closing, setClosing] = useState(false);
+  const [last, setLast] = useState<Session | null>(null);
+  const s = q.data;
+  const value = parseNumber(amount);
+  if (q.isPending) return null;
+  if (!s) return (
+    <Card title="Kasa sayımı" sub={last ? undefined : 'İsteğe bağlı: güne başlarken kasadaki nakdi yazın, kapatırken sayın'}>
+      {last && <p className="pad muted">Kasa kapatıldı. Beklenen {money(last.expectedCash)}, sayılan {money(last.countedCash ?? 0)}{(last.difference ?? 0) !== 0 ? <>, <b className="neg">{(last.difference ?? 0) < 0 ? `${money(-(last.difference ?? 0))} eksik` : `${money(last.difference ?? 0)} fazla`}</b></> : ', fark yok'}.</p>}
+      <div className="field pad"><label htmlFor="kasa-acilis">Kasadaki nakit (₺)</label><input id="kasa-acilis" inputMode="decimal" placeholder="0,00" value={amount} onChange={(e) => setAmount(e.target.value)} /></div>
+      <div className="actions"><button className="btn" disabled={send.isPending} onClick={() => send.mutate({ path: '/pos/session/open', body: { openingCash: value ?? 0 } }, { onSuccess: () => { setAmount(''); setLast(null); } })}>Kasayı aç</button></div>
+    </Card>
+  );
+  return (
+    <Card title="Kasa açık" sub={`${moment(s.openedAt)} açıldı, ${s.sales} satış`}>
+      <div className="stats"><Stat label="Açılış" value={money(s.openingCash)} /><Stat label="Nakit satış" value={money(s.cashSales)} /><Stat label="Kasada olması gereken" value={money(s.expectedCash)} /></div>
+      {!closing && <div className="actions"><button className="btn" onClick={() => setClosing(true)}>Kasayı say ve kapat</button></div>}
+      {closing && <>
+        <div className="field pad"><label htmlFor="kasa-sayim">Sayılan nakit (₺)</label><input id="kasa-sayim" autoFocus inputMode="decimal" placeholder="0,00" value={amount} onChange={(e) => setAmount(e.target.value)} />
+          {value != null && <small className={round(value - s.expectedCash) === 0 ? 'muted' : 'neg'}>{round(value - s.expectedCash) === 0 ? 'Fark yok' : value < s.expectedCash ? `${money(round(s.expectedCash - value))} eksik` : `${money(round(value - s.expectedCash))} fazla`}</small>}</div>
+        <div className="field pad"><label htmlFor="kasa-not">Not</label><input id="kasa-not" maxLength={500} value={note} placeholder="Fark varsa nedeni" onChange={(e) => setNote(e.target.value)} /></div>
+        <div className="actions"><button className="btn quiet" onClick={() => { setClosing(false); setAmount(''); }}>Vazgeç</button>
+          <button className="btn primary" disabled={value == null || send.isPending} onClick={() => send.mutate({ path: '/pos/session/close', body: { countedCash: value, note } }, { onSuccess: (r) => { setLast(r); setClosing(false); setAmount(''); setNote(''); } })}>Kasayı kapat</button></div>
+      </>}
+    </Card>
   );
 }
 
@@ -113,6 +165,11 @@ export function PosDay() {
       totals={[['Satış', num(q.data?.count ?? 0)], ['Toplam', money(q.data?.total ?? 0)]]}>
       <Loaded q={q}>{(d) => <>
         <div className="stats">{d.totals.map((t) => <Stat key={t.method} label={t.method} value={money(t.amount)} hint={`${t.count} satış`} />)}{!d.totals.length && <Stat label="Satış" value={money(0)} hint="Bu gün satış yok" />}</div>
+        {d.sessions.length > 0 && <Card title="Kasa sayımları" sub="Beklenen: açılış ve nakit satışların toplamı">
+          {d.sessions.map((x) => <Row key={x.id} title={`${x.openedBy}, ${moment(x.openedAt)}${x.closedAt ? ` - ${moment(x.closedAt)}` : ''}`}
+            sub={[`açılış ${money(x.openingCash)}`, `nakit satış ${money(x.cashSales)}`, `beklenen ${money(x.expectedCash)}`, x.closedAt ? `sayılan ${money(x.countedCash ?? 0)}` : null, x.note].filter(Boolean).join(' · ')}
+            right={!x.closedAt ? <span className="badge">Açık</span> : (x.difference ?? 0) === 0 ? <span className="badge green">Fark yok</span> : <span className="badge red">{(x.difference ?? 0) < 0 ? `${money(-(x.difference ?? 0))} eksik` : `${money(x.difference ?? 0)} fazla`}</span>} />)}
+        </Card>}
         <Table rows={d.rows} rowKey={(r) => r.id} to={(r) => (r.invoiceId ? `/faturalar/${r.invoiceId}` : `/satislar/${r.saleId}`)} csv={`gun-sonu-${date}`} empty="Bu gün satış noktasından satış yapılmadı." faded={(r) => r.saleStatus === 'CANCELLED'}
           columns={[{ head: 'Saat', cell: (r) => moment(r.soldAt), text: (r) => r.soldAt, sort: (r) => r.soldAt }, { head: 'Belge', cell: (r) => <>{r.invoiceNo ?? r.saleNo}{r.saleStatus === 'CANCELLED' && <small>iptal edildi</small>}</>, text: (r) => r.invoiceNo ?? r.saleNo },
             { head: 'Müşteri', cell: (r) => r.customerTitle, text: (r) => r.customerTitle, sort: (r) => r.customerTitle }, { head: 'Ödeme', cell: (r) => r.method, text: (r) => r.method, sort: (r) => r.method },
