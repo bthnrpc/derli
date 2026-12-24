@@ -295,7 +295,43 @@ Ortak bulutta her firmanın kendi veritabanı, kendi dosya klasörü ve kendi ş
 - **Silme iki adımdır:** önce kapatılır (adres çalışmaz, veri durur, geri açılabilir), sonra adı yazılarak kalıcı silinir (veritabanı ve dosya klasörü). Kendiliğinden silme yoktur.
 - **Yedek firma firmadır** (`tools/bulut/yedek.sh`): her firmanın veritabanı ve dosya klasörü ayrı dosyaya alınır, tek firma tek başına geri yüklenir.
 
-## 11. Baştan sona bir örnek: fuar
+## 11. Canlı ortam ve herkese açık sayfalar
+
+### Canlı ortam (25 Aralık 2026)
+
+- **Tek ortak bulut vardır:** `https://derlip.com`. Ana adres tanıtım, kayıt ve platform yönetimidir; her firma `firma.derlip.com` adresinden girer ve kendi veritabanında çalışır. İlk müşteri `basariteknik.derlip.com`'dadır.
+- **Sunucu paylaşılır.** Aynı makinede başka bir canlı proje çalışır; kuralları `../indirimuzmani/katalogrepo/vps/BASKA-PROJELER.md`'dedir. Derlip yalnızca `/opt/derli` klasörüne ve `derli` adlı Docker projesine dokunur: `derli-app` (uygulama) ve `derli-db` (kendi PostgreSQL 16'sı). 80 ve 443'ü ortak Caddy dinler; Derlip ona `web` adlı ortak Docker ağından `derli-app:8095` olarak görünür ve `/opt/caddy-siteler/derli.caddy` site dosyasıyla tanıtılır. Dışarıya kapı açılmaz, her kapta bellek ve işlemci sınırı vardır. Caddy'nin ana ayarı, güvenlik duvarı ve diğer projenin her şeyi Derlip'in dışındadır; değişmesi gerekirse o projenin sahibine sorulur.
+- **Sertifika:** firma adresleri önceden bilinmediği için sertifikayı Caddy her adres için ilk istekte alır ve almadan önce uygulamaya sorar (`/api/public/tls-check`: ana adres, `www` ve kayıtlı firma adreslerine 200, diğerlerine 404). Bu uç bozulursa yeni firmaların adresi açılmaz; kayıtlı olmayan ada 200 dönerse sertifika sınırı tükenir. Joker adresli sitede `www` ayrı site olarak yazılmaz, aynı bloğun içinde yönlendirilir.
+- **Dağıtım derlemeyi sunucuya bırakmaz:** `tools/bulut/deploy.sh` geliştirme bilgisayarında testlerle derler, hazır jar'dan görüntü yapar (`Dockerfile.jar`), sunucunun deposuna gönderir; sunucu yalnızca çeker ve yeniden başlatır (`guncelle.sh`: önce yedek, eski görüntü `derli-app:onceki` olarak kalır). Açılışta ana veritabanı ve bütün firma veritabanları yeni şemaya kendiliğinden geçer; bu yüzden **şema değişikliği her zaman eski veriyle uyumlu yazılır** (yeni sütun varsayılanla ya da boş geçilebilir eklenir), çünkü firmalar sırayla güncellenir ve bir firmanın güncellemesi başarısız olursa diğerleri çalışmaya devam eder.
+- **Yedek:** gecelik, sunucuda, firma firma (veritabanı ve dosya klasörü ayrı dosyada). Sunucu dışına kopya henüz yoktur.
+
+### Var olan firmayı buluta almak (`tools/bulut/firma-aktar.sh`)
+
+Tek firmalı kurulumda ya da geliştirme bilgisayarında hazırlanmış veritabanı (eski kayıtları aktarılmış müşteri) buluta firma olarak alınır: döküm yeni firma veritabanına yüklenir, dosya klasörü `dosyalar/firmalar/<ad>/` altına konur, yöneticinin şifresi yenilenir, firma ücretli olarak listeye eklenir, açık uygulamalar `module_choice`'a yazılır. Kurallar: var olan firmaya dokunulmaz (ad alınmışsa durur); yarıda kalırsa açılan veritabanı silinir; döküm programdan yeniyse durur, eskiyse program yeniden başlatılıp şema güncellenir; kaynaktaki şifre canlıya taşınmaz. Taşımadan sonra asıl veri buluttadır; kaynak kopyaya girilen kayıt taşınmaz.
+
+### Herkese açık sayfalar
+
+- **Adresler:** tanıtım `/`, giriş `/giris`, kayıt `/kayit`, koşullar `/kosullar` ve `/kvkk`. Tanıtım yalnızca ortak bulutun ana adresinde ve giriş yapmamış ziyaretçiye çıkar; firma adresinde ve tek firmalı kurulumda her adres giriş ekranıdır. Giriş yapan `/`'de ana ekranı görür, çıkış yapan `/giris`'e düşer.
+- **İlk çizim sunucudan beslenir:** sunucu sayfaya `window.__derli` ile kayıt bilgisini ve ziyaretçinin giriş yapıp yapmadığını koyar (`tenant/SeoController`); arayüz ilk çizimde doğru ekranı çizer, ara ekran ("Yükleniyor", sonra giriş, sonra tanıtım) görünmez. Açılışı değiştiren iş kök öğeye sırayla ne girdiği izlenerek denenir.
+- **Tanıtımın metinleri tek dosyadadır:** `frontend/public/tanitim.json` (başlık, açıklama, uygulamalar, değerler, sektörler, sık sorulan sorular). Arayüz de sunucu da (arama motoru başlıkları, yapısal veri, betiksiz tarayıcı metni) oradan okur. Yeni uygulama tanıtımda görünecekse oraya eklenir.
+- **Arama motorları:** yalnızca ana adresin `/`, `/kayit`, `/kosullar`, `/kvkk` sayfaları dizine girer; firma adresleri, `/giris` ve tek firmalı kurulumlar `noindex` alır ve `robots.txt` her şeyi kapatır. Yapısal veriye fiyat, puan ya da müşteri sayısı yazılmaz (uydurma olur).
+- **Tanıtımın dili:** teknik söz (veritabanı, sunucu) geçmez; uydurma sayı, yorum, fiyat yazılmaz; ekran benzerleri gerçek ekranın çizimidir (ekran görüntüsü kullanılmaz) ve ne olduğu sayfada söylenmez; başlıklar pazarlama diliyle yazılır. "Bu kadar basit" bölümündeki çizim gerçek ekran değişince güncellenir.
+- **Telefon kısayolu** programın kendi adını ve logosunu taşır (`manifest.webmanifest`, `apple-touch-icon.png`); firmaya özel logo yoktur.
+
+### Yeni bir şey eklerken
+
+1. **Yeni uç:** yetki bölümüne (`Access.PATHS`), gerekiyorsa uygulama ihtiyacına (`Modules.NEEDS`) yazılır. Oturum istemeyecekse `/api/public/**` altına konur ve hız sınırı düşünülür (internete açıktır).
+2. **Yeni tablo ya da sütun:** yeni numaralı Flyway dosyası (V62'den itibaren; uygulanmış dosya değişmez). Eski veriyle uyumlu olmalı; canlıda her firmanın veritabanına açılışta uygulanır. Firmaya ait veri firmanın veritabanına, platforma ait veri (firma listesi, platform ayarı) ana veritabanına yazılır; ana veritabanına `Tenants.onBase` ile gidilir.
+3. **Dosya ve gizli bilgi:** `Tenants.files(kök)` üzerinden firmanın klasörüne; gizli bilgi `Vault` ile. Bellekte firmalar arası paylaşılan önbellek tutulmaz.
+4. **İstek dışında çalışan iş:** `Background.everywhere` ile; kendi başına firma seçmez.
+5. **Para, stok, cari:** yalnızca `SaleService`, `StockService`, `LedgerService`, `MoneyService` yazar; yeni uygulama bunları çağırır, kendisi tutmaz. Onay gerekiyorsa ortak onay yapısı (7. bölüm).
+6. **Yeni uygulama mı, ek özellik mi, doğrudan içine mi:** 8. bölümdeki karar kuralı.
+7. **Yeni liste:** sayfalı (`Paging`), süzgeci panelin içinde, toplamları `Page`'in `totals`'ında. **Yeni kayıt sayfası:** ortak iskelet (`grid main`, `RecordSide`), işlemler `Page`'in `action`'ında; telefonda simgeli kutu görünümünü kendiliğinden alır (yanlış simge alan söz `ui.tsx` `ACT_WORDS`'e eklenir).
+8. **Ekran yazısı:** teknik terim yok, "uygulama" (modül değil), "cari satış / cari servis" (faturasız değil).
+9. **Deneme:** test yazılır; arayüz bilgisayar genişliğinde ve telefon düzeninde kullanıcının yolundan tıklanır; denenmeyen şey kullanıcıya denenmedi diye söylenir.
+10. **Canlıya gönderme** kullanıcının onayıyla ve `deploy.sh` ile yapılır; sunucuda elle değişiklik yapılmaz (betikler her gönderimde yeniden kopyalanır, elle yapılan değişiklik ezilir).
+
+## 12. Baştan sona bir örnek: fuar
 
 1. Satınalma > Bütçeler'de "2027 Fuarı" açılır: 200.000 ₺, bütçe sahibi pazarlama müdürü.
 2. Pazarlamadan bir çalışan Talepler'de "Fuar için stant, 40.000 ₺" ister; bütçe olarak 2027 Fuarı'nı, "nereye gidecek" olarak birimin kullanımını seçer.
@@ -304,7 +340,7 @@ Ortak bulutta her firmanın kendi veritabanı, kendi dosya klasörü ve kendi ş
 5. Ofis talepten "Alış gir" der; form talepten dolar. Fatura 38.000 ₺ geldiyse harcanan 38.000 ₺ olur, bekleyen sıfırlanır, kalan 162.000 ₺ olur. Talep "alındı" olarak kapanır.
 6. Aynı fuar için alınan iki dizüstü bilgisayar "demirbaş" satırıyla girilir: bütçeden düşer, iki demirbaş kaydı açılır, çalışanlara zimmetlenir. Fuarda dağıtılacak kalemler "stoğa" alınırsa stok artar.
 
-## 12. Henüz olmayanlar
+## 13. Henüz olmayanlar
 
 - Ücretli modüllerin hangileri olacağı (karar bekliyor).
 - Bir satırı birden çok bütçeye bölmek; bütçe aşımını engelleme seçeneği.
@@ -313,3 +349,4 @@ Ortak bulutta her firmanın kendi veritabanı, kendi dosya klasörü ve kendi ş
 - Yardım masasında e-postadan talep açma; fırsatta takvimli hatırlatma; kiralamada aynı kayıtta birden çok ürün.
 - Kayıt düzeyinde daha ince yetki (yalnız kendi şubesinin müşterisi, yalnız kendi açtığı satış gibi) yoktur. Alan düzeyinde gizleme yalnızca bakiye (`musteri.cari`) ve maliyet (`stok.maliyet`) içindir.
 - Tek firmalı (on-prem) kurulumda sektör paketiyle başlatma; EBYS yapılmayacak.
+- Firmaya özel logo; yedeğin sunucu dışına kopyası; deneme bitmeden hatırlatma e-postası; kartla ödeme; kayıt formunda hız sınırından öte robot koruması; yapay zekâ özellikleri.
