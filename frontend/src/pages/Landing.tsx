@@ -527,7 +527,7 @@ export function Landing({ info, onSignup: signup, onLogin: login }: { info: Sign
 
       <section className="lp-final">
         <h2>Kendi işinizle deneyin.</h2>
-        <p>{info.trialDays} gün boyunca bütün özellikler açık. Firmanız {info.domain} altında kendi adresinden açılır.</p>
+        <p>{info.trialDays} gün boyunca bütün özellikler açık. Firmanız kendi adresinden açılır: <b>firmaniz.{info.domain}</b></p>
         <div className="lp-cta"><button className="lp-btn big gold" onClick={onSignup}>{trial}</button><button className="lp-btn big onDark" onClick={onLogin}>Hesabım var</button></div>
         <small>Kart bilgisi istenmez. Deneme bitince kayıtlarınız silinmez.</small>
       </section>
