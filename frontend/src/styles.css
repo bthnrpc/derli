@@ -1190,3 +1190,6 @@ button.bar-search { cursor: pointer; font: inherit; }
   /* Sol menüde diğer uygulamaların simgesi küçültülmez */
   .drawer .drawer-apps .app-pop-grid .module-icon { transform: none; } .drawer .drawer-apps .app-pop-grid a { gap: 6px; padding: 11px 2px 9px; font-size: 0.76rem; color: var(--ink); }
 }
+
+/* Üst çubuktaki profil: çubuk iki temada da koyu olduğu için yuvarlak temaya bağlı değildir (koyu temada kayboluyordu) */
+.bar .avatar, .mbar .avatar { background: #fff; color: #0c5068; box-shadow: 0 0 0 2px rgb(255 255 255 / 0.28); }
