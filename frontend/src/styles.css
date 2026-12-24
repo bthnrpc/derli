@@ -66,7 +66,8 @@ button { cursor: pointer; padding: 1px 6px; -webkit-tap-highlight-color: transpa
 .btn.danger { color: var(--red); }
 .btn:disabled { opacity: 0.5; cursor: default; }
 .icon-btn { width: 44px; height: 44px; flex: none; border: 0; border-radius: 4px; background: transparent; display: grid; place-items: center; }
-.icon-btn:hover { background: var(--soft); }
+/* Üstüne gelme rengi yalnızca farede: dokunmatik ekranda basılan düğme yanık kalıyordu */
+@media (hover: hover) { .icon-btn:hover { background: var(--soft); } }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .actions > * { flex: 1 1 130px; }
 
@@ -1147,3 +1148,29 @@ button.bar-search { cursor: pointer; font: inherit; }
   .page-head:not(.root) .page-actions > .btn:not(.primary):has(> svg.act):active { background: var(--soft); }
 }
 @media (min-width: 900px) { svg.act { display: none; } }
+
+@media (max-width: 899px) {
+  /* Üst çubuk: uygulama adı belirgin, sağdaki düğmeler onunla orantılı */
+  .mbar { gap: 4px; padding: 0 6px 0 4px; }
+  .mbar .bar-module { gap: 9px; font-size: 1.12rem; font-weight: 650; letter-spacing: -0.01em; }
+  .mbar .icon-btn { width: 40px; height: 40px; } .mbar .icon-btn svg { width: 22px; height: 22px; }
+  .mbar .icon-btn:active { background: rgb(255 255 255 / 0.16); }
+  .mbar .avatar { width: 32px; height: 32px; margin: 0 4px 0 6px; font-size: 0.86rem; outline: 0; }
+  .mbar .mbell b { top: 2px; right: 0; }
+  /* Geri oklu alt başlık: ok sola yaslı ve küçük, başlık üst çubuktaki adla aynı ölçüde */
+  .page-head:not(.root) { gap: 2px 4px; min-height: 36px; }
+  .page-head:not(.root) > .icon-btn { width: 32px; height: 36px; margin-left: -9px; color: var(--muted); } .page-head:not(.root) > .icon-btn svg { width: 20px; height: 20px; }
+  .page-head:not(.root) > .page-title { min-width: 0; }
+  .page-head:not(.root) h1 { font-size: 1.06rem; line-height: 1.25; letter-spacing: -0.005em; } .page-head:not(.root) .page-title p { font-size: 0.82rem; line-height: 1.3; }
+  .page-top:not(:has(.fbox)) { padding-block: 6px 8px; }
+  /* Sol menü: açık uygulamanın menüsü en üstte ve belirgin, diğer uygulamalar altta ve sade */
+  .drawer section.drawer-module { margin: 0; padding: 0 0 8px; border-top: 0; border-bottom: 1px solid var(--line); }
+  .drawer-module h3 { display: flex; align-items: center; gap: 11px; margin: 0 0 6px; padding: 14px 16px; background: color-mix(in srgb, var(--accent) 11%, var(--surface)); border-bottom: 2px solid var(--accent); font: 680 1.12rem var(--head); letter-spacing: -0.01em; text-transform: none; color: var(--title); }
+  .drawer-module .drawer-link { min-height: 48px; font-size: 1.02rem; font-weight: 600; } .drawer-module .drawer-link.sub { min-height: 44px; font-size: 0.98rem; font-weight: 500; }
+  .drawer-module .drawer-group > span { min-height: 34px; padding-top: 8px; font: 600 0.74rem var(--head); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+  .drawer-module .drawer-link.active { border-left-color: var(--accent); background: color-mix(in srgb, var(--accent) 13%, var(--surface)); color: var(--title); font-weight: 680; }
+  .drawer-link.home { min-height: 44px; margin-top: 4px; font-weight: 550; color: var(--ink); }
+  .drawer section.drawer-apps { margin-top: 2px; } .drawer-apps h3 { padding-top: 8px; }
+  .drawer .drawer-apps .app-pop-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; padding: 2px 8px; }
+  .drawer .drawer-apps .app-pop-grid a { gap: 4px; padding: 9px 2px 8px; font-size: 0.74rem; font-weight: 500; color: var(--muted); } .drawer .drawer-apps .app-pop-grid .module-icon { transform: scale(0.82); }
+}

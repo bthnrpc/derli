@@ -43,6 +43,8 @@ echo "== Görüntü hazırlanıyor ve gönderiliyor ($etiket)"
 docker build -q -f "$burasi/Dockerfile.jar" -t "$DERLIP_DEPO:latest" -t "$DERLIP_DEPO:$etiket" "$kok/backend/build/libs" >/dev/null
 docker push -q "$DERLIP_DEPO:$etiket"
 docker push -q "$DERLIP_DEPO:latest"
+# Tarihli etiket depoda durur; bu bilgisayarda yer tutmasın diye yereldeki silinir
+docker rmi "$DERLIP_DEPO:$etiket" >/dev/null 2>&1 || true
 
 echo "== Kurulum dosyaları sunucuya kopyalanıyor"
 $DERLIP_SSH "mkdir -p $DERLIP_KLASOR"

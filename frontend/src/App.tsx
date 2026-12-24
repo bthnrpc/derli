@@ -125,16 +125,16 @@ function Shell({ user }: { user: Me }) {
           <nav className="drawer" aria-label="Menü" onClick={(e) => { if ((e.target as HTMLElement).closest('a')) setDrawer(false); }}>
             <header><Link to="/" className="brand">derlip</Link><button className="icon-btn" aria-label="Kapat" onClick={() => setDrawer(false)}><Icon d="M6 6l12 12M18 6L6 18" /></button></header>
             <div className="drawer-body">
-              <NavLink to="/" end className="drawer-link"><Icon d="M4 11l8-7 8 7v9h-5v-6H9v6H4z" />Ana ekran</NavLink>
               {current && current.links.length > 0 && (
-                <section>
-                  <h3>{current.name}</h3>
+                <section className="drawer-module" style={{ '--accent': current.color } as CSSProperties}>
+                  <h3><ModuleIcon m={current} size={30} />{current.name}</h3>
                   {current.links.map(([to, label, sub]) => sub && sub.length > 1
                     ? <div key={to} className="drawer-group"><span>{label}</span>{sub.map(([p, l]) => <NavLink key={p} to={p} end className="drawer-link sub">{l}</NavLink>)}</div>
                     : <NavLink key={to} to={to} className="drawer-link">{label}</NavLink>)}
                 </section>
               )}
-              <section><h3>Uygulamalar</h3><AppGrid modules={modules} /></section>
+              <NavLink to="/" end className="drawer-link home"><Icon d="M4 11l8-7 8 7v9h-5v-6H9v6H4z" />Ana ekran</NavLink>
+              <section className="drawer-apps"><h3>{current && current.links.length > 0 ? 'Diğer uygulamalar' : 'Uygulamalar'}</h3><AppGrid modules={modules} /></section>
             </div>
           </nav>
         </div>
