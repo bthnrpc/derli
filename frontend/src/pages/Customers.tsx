@@ -226,8 +226,9 @@ export function CustomerPage({ me }: { me: Me }) {
       {c.phone && <a className="btn small" href={`tel:${c.phone.replace(/[^\d+]/g, '')}`}>Ara</a>}
       {servis && <Link className="btn small" to={`/servis/yeni?musteri=${c.id}`}>Servis aç</Link>}
       {satis && <Link className="btn small" to={`/satislar/yeni?musteri=${c.id}`}>Satış yap</Link>}
-      {cari && <button className="btn small" onClick={() => open('ekstre')}>Hesap ekstresi</button>}
+      {cari && <button className="btn small" data-view onClick={() => open('ekstre')}>Hesap ekstresi</button>}
       <button className="btn small" onClick={() => open('duzenle')}>Düzenle</button>{tahsil && <button className="btn small primary" onClick={() => open('tahsilat')}>Tahsilat gir</button>}</>}>
+      {cari && !tahsil && c.balance > 0 && <p className="who-note">Tahsilat girme yetkiniz yok; tahsilatı yetkili kullanıcı girer.</p>}
       <div className="stats">
         {cari && <Stat label={c.balance < 0 ? 'Müşteri alacaklı' : 'Bakiye'} value={money(Math.abs(c.balance))} />}
         {cari && <Stat label="Vadesi geçen" value={money(c.overdue)} alert={c.overdue > 0} />}

@@ -37,7 +37,7 @@ const KEY = 'derli-belge-gorunum';
  */
 export function PrintButton({ doc, className = 'btn small', label = 'Yazdır / PDF' }: { doc: DocData; className?: string; label?: string }) {
   const [open, setOpen] = useState(false);
-  return <><button type="button" className={className} onClick={() => setOpen(true)}>{label}</button>{open && <PrintDialog doc={doc} onClose={() => setOpen(false)} />}</>;
+  return <><button type="button" data-view className={className} onClick={() => setOpen(true)}>{label}</button>{open && <PrintDialog doc={doc} onClose={() => setOpen(false)} />}</>;
 }
 
 function PrintDialog({ doc, onClose }: { doc: DocData; onClose: () => void }) {
@@ -61,14 +61,14 @@ function PrintDialog({ doc, onClose }: { doc: DocData; onClose: () => void }) {
     <div className="doc-layer" role="dialog" aria-modal="true" aria-label={`${doc.kind} yazdır`} onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="doc-bar">
         <span className="seg" role="group" aria-label="Görünüm">{THEMES.map(([k, l]) => <button key={k} type="button" aria-pressed={theme === k} onClick={() => pick(k)}>{l}</button>)}</span>
-        <span className="doc-bar-right">{doc.ref && <><a className="btn small" href={`/api/mail/pdf/${doc.ref.kind}/${doc.ref.id}?theme=${theme}${doc.ref.query ? `&${doc.ref.query}` : ''}`}>PDF indir</a><button type="button" className="btn small" aria-expanded={form} onClick={() => setForm(!form)}>E-postayla gönder</button></>}<button type="button" className="btn small" onClick={onClose}>Kapat</button><button type="button" className="btn small primary" onClick={() => window.print()}>Yazdır</button></span>
+        <span className="doc-bar-right">{doc.ref && <><a className="btn small" href={`/api/mail/pdf/${doc.ref.kind}/${doc.ref.id}?theme=${theme}${doc.ref.query ? `&${doc.ref.query}` : ''}`}>PDF indir</a><button type="button" className="btn small" aria-expanded={form} onClick={() => setForm(!form)}>E-postayla gönder</button></>}<button type="button" data-view className="btn small" onClick={onClose}>Kapat</button><button type="button" data-view className="btn small primary" onClick={() => window.print()}>Yazdır</button></span>
       </div>
       {form && doc.ref && (
         <div className="doc-mail">
           {mail && !mail.ready && <p className="form-error">E-posta ayarı yapılmamış. Yönetici Ayarlar, E-posta bölümünden giden sunucuyu girmeli.</p>}
           <div className="field"><label htmlFor="doc-to">Kime</label><input id="doc-to" type="email" value={to} onChange={(e) => setTo(e.target.value)} placeholder="Müşterinin e-posta adresi" /></div>
           <div className="field"><label htmlFor="doc-msg">İleti</label><textarea id="doc-msg" rows={3} value={message} maxLength={4000} onChange={(e) => setMessage(e.target.value)} placeholder="Boş bırakırsanız kısa bir hazır ileti yazılır. Belge PDF olarak eklenir." /></div>
-          <div className="inline"><button type="button" className="btn primary small" disabled={!to.trim() || send.isPending || mail?.ready === false}
+          <div className="inline"><button type="button" data-view className="btn primary small" disabled={!to.trim() || send.isPending || mail?.ready === false}
             onClick={() => send.mutate({ path: '/mail/send', body: { kind: doc.ref!.kind, id: doc.ref!.id, to: to.trim(), message: message || null, theme, ...doc.ref!.body } }, { onSuccess: () => { setForm(false); sent.refetch(); } })}>{send.isPending ? 'Gönderiliyor…' : 'Gönder'}</button></div>
           {(sent.data ?? []).length > 0 && <p className="muted">Daha önce gönderildi: {sent.data!.slice(0, 3).map((x) => `${x.to} (${dayOf(x.sentAt)})`).join(', ')}</p>}
         </div>

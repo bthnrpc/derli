@@ -931,3 +931,10 @@ button.bar-search { cursor: pointer; font: inherit; }
   .perm-area .row.perm .seg button { flex: 1; min-height: 44px; padding: 0 4px; }
   .perm-list { padding-left: 16px; }
 }
+
+/* Yalnız gören kullanıcı (bölüm düzeyi "görür"): kaydı değiştiren düğmeler hiç çıkmaz. Yalnızca bakmaya yarayan düğmeler data-view ile işaretlidir
+   (yazdır, ekstre, daha fazla göster, Excel'e aktar, süzgeç). Not ve dosya paneli ayrıdır, kendi kuralıyla çalışır. */
+[data-readonly] .page button.btn:not([data-view]):not(.record-side button) { display: none !important; }
+[data-readonly] .page a.btn:is([href$='/iade'], [href$='/mahsup'], [href$='/irsaliye'], [href*='?s='], [href*='/yeni?'], [href$='/duzenle']) { display: none !important; }
+/* Yetkisi olmayan kullanıcı işi kimin yapacağını bilsin: düğme yerine tek satır */
+.who-note { margin: 0 0 12px; padding: 8px 12px; border-left: 3px solid var(--line); background: var(--surface); color: var(--muted); font-size: 0.92rem; }

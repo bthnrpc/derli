@@ -21,7 +21,7 @@ export function Earnings() {
   const [by, setBy] = useState<'customers' | 'products' | 'sources'>('customers');
   const q = useGet<EarningsData>(`/reports/earnings?from=${RANGE[r]}&to=${today()}`);
   return (
-    <Page title="Kazanç" sub="Gelir, ürün maliyeti ve giderden sonra kalan" action={<><Link className="btn small" to="/alislar/yeni">Gider gir</Link><button className="btn small" onClick={() => window.print()}>Yazdır</button></>}>
+    <Page title="Kazanç" sub="Gelir, ürün maliyeti ve giderden sonra kalan" action={<><Link className="btn small" to="/alislar/yeni">Gider gir</Link><button className="btn small" data-view onClick={() => window.print()}>Yazdır</button></>}>
       <Chips value={r} onChange={setR} options={[['uc', 'Son 3 ay'], ['yil', 'Bu yıl'], ['oniki', 'Son 12 ay'], ['yirmidort', 'Son 24 ay']]} />
       <Loaded q={q}>{(d) => {
         const sum = (k: 'income' | 'cost' | 'expense' | 'profit') => d.months.reduce((s, m) => s + m[k], 0);

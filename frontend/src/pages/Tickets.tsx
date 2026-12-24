@@ -285,6 +285,7 @@ function Detail({ d, me }: { d: TicketDetail; me: Me }) {
       {may(me, 'musteri.tahsilat') && t.closedUnbilled && (d.unbilledAmount ?? 0) > 0 && <Link className="btn small primary" to={`/musteriler/${t.customerId}?s=tahsilat&belge=TICKET:${t.id}&tutar=${d.unbilledAmount}`}>Tahsilat gir</Link>}
       {satis && office && d.invoiceId && <Link className="btn small" to={`/faturalar/${d.invoiceId}`}>Faturayı aç</Link>}
     </>}>
+      {t.status === 'COMPLETED' && !t.invoiced && !t.closedUnbilled && !office && <p className="who-note">Kayıt tamamlandı. Ücretlendirmeyi ve faturayı yetkili kullanıcı yapar.</p>}
       <div className="grid main">
         <div className="stack">
           <Card>

@@ -176,8 +176,8 @@ export function Table<T>({ rows, columns: given, rowKey, to, phone, faded, csv, 
     const foot = (
       <div className="table-foot">
         <span>{paged.total} kayıt{rows.length < paged.total ? `, ${rows.length} tanesi gösteriliyor` : ''}</span>
-        {paged.more && <button className="btn small" disabled={paged.busy} onClick={paged.more}>{paged.busy ? 'Yükleniyor…' : 'Daha fazla göster'}</button>}
-        {csv && isWide && <button className="btn small quiet" disabled={exporting} onClick={exportAll}>{exporting ? 'Hazırlanıyor…' : "Excel'e aktar"}</button>}
+        {paged.more && <button data-view className="btn small" disabled={paged.busy} onClick={paged.more}>{paged.busy ? 'Yükleniyor…' : 'Daha fazla göster'}</button>}
+        {csv && isWide && <button data-view className="btn small quiet" disabled={exporting} onClick={exportAll}>{exporting ? 'Hazırlanıyor…' : "Excel'e aktar"}</button>}
       </div>
     );
     const click = (c: Column<T>) => paged.onSort(paged.sort?.key === c.sortKey ? (paged.sort!.desc ? null : { key: c.sortKey!, desc: true }) : { key: c.sortKey!, desc: false });
@@ -219,8 +219,8 @@ export function Table<T>({ rows, columns: given, rowKey, to, phone, faded, csv, 
   const foot = (rows.length > shown || csv) && (
     <div className="table-foot">
       <span>{rows.length} kayıt</span>
-      {rows.length > shown && <button className="btn small" onClick={() => setShown(shown + 200)}>Daha fazla göster</button>}
-      {csv && isWide && <button className="btn small quiet" onClick={() => download(csv, columns, sorted)}>Excel'e aktar</button>}
+      {rows.length > shown && <button data-view className="btn small" onClick={() => setShown(shown + 200)}>Daha fazla göster</button>}
+      {csv && isWide && <button data-view className="btn small quiet" onClick={() => download(csv, columns, sorted)}>Excel'e aktar</button>}
     </div>
   );
   if (!isWide)
@@ -265,7 +265,7 @@ function download<T>(name: string, columns: Column<T>[], rows: T[]) {
 /** Yükleniyor / hata / boş durumlarını tek yerden gösterir. */
 export function Loaded<D>({ q, empty, children }: { q: UseQueryResult<D, Error>; empty?: ReactNode; children: (d: D) => ReactNode }) {
   if (q.isPending) return <p className="hint">Yükleniyor…</p>;
-  if (q.isError && q.data === undefined) return <div className="hint"><p>{q.error.message}</p><button className="btn" onClick={() => q.refetch()}>Tekrar dene</button></div>;
+  if (q.isError && q.data === undefined) return <div className="hint"><p>{q.error.message}</p><button data-view className="btn" onClick={() => q.refetch()}>Tekrar dene</button></div>;
   if (empty && Array.isArray(q.data) && q.data.length === 0) return <div className="hint">{empty}</div>;
   return <>{children(q.data as D)}</>;
 }

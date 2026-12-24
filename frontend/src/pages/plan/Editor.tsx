@@ -88,7 +88,7 @@ export function PlanEditor<D, R extends Result>({ plan, base, calculatePath, sug
   const diff = reference && result?.finish ? daysBetween(reference, result.finish) : 0;
   const findings = result?.findings ?? [];
   return (
-    <Page title={plan.name} sub={kind} back="/planlar" action={<><button className="btn small quiet" onClick={() => open('ad')}>Adını değiştir</button><button className="btn small" onClick={() => window.print()}>Yazdır</button>{actions?.(dirty)}</>}>
+    <Page title={plan.name} sub={kind} back="/planlar" action={<><button className="btn small quiet" onClick={() => open('ad')}>Adını değiştir</button><button className="btn small" data-view onClick={() => window.print()}>Yazdır</button>{actions?.(dirty)}</>}>
       <div className="stats">
         <Stat label="Bitiş" value={day(result?.finish ?? null)} hint={result?.start && `${day(result.start)} başlangıç`} />
         <Stat label={plan.parentFinish ? 'Ana plana göre' : 'Kayıtlı hale göre'} value={!reference ? '–' : diff === 0 ? 'Aynı' : `${Math.abs(diff)} gün ${diff < 0 ? 'erken' : 'geç'}`} alert={diff > 0} />

@@ -71,7 +71,7 @@ export function Menu({ anchor, title, options, value, onPick, onClose, multi, cr
           {!hits.length && !fresh && <p className="muted">{create ? 'Liste boş. Yeni ad yazın.' : 'Sonuç yok'}</p>}
           {all.length > hits.length && <p className="muted">{all.length - hits.length} sonuç daha, aramayı daraltın</p>}
         </div>
-        {multi && <button type="button" className="btn primary small" onClick={onClose}>Tamam</button>}
+        {multi && <button type="button" data-view className="btn primary small" onClick={onClose}>Tamam</button>}
       </div>
     </div>, document.body);
 }

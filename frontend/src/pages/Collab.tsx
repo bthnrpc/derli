@@ -65,7 +65,7 @@ const FILED: Noted[] = ['TASK', 'TICKET', 'PURCHASE', 'PAYMENT', 'CUSTOMER', 'RE
 export function RecordSide({ entity, id }: { entity: Noted; id: number }) {
   const me = useGet<Me>('/auth/me').data;
   if (!me) return <div className="stack" />;
-  return <div className="stack"><RecordPanel entity={entity} id={id} me={me} />{FILED.includes(entity) && <Files entity={entity as 'TASK' | 'TICKET' | 'PURCHASE' | 'PAYMENT' | 'CUSTOMER' | 'REQUEST' | 'ASSET' | 'LEAD' | 'HELP'} id={id} me={me} />}</div>;
+  return <div className="stack record-side"><RecordPanel entity={entity} id={id} me={me} />{FILED.includes(entity) && <Files entity={entity as 'TASK' | 'TICKET' | 'PURCHASE' | 'PAYMENT' | 'CUSTOMER' | 'REQUEST' | 'ASSET' | 'LEAD' | 'HELP'} id={id} me={me} />}</div>;
 }
 
 function RecordPanel({ entity, id, me }: { entity: Noted; id: number; me: Me }) {

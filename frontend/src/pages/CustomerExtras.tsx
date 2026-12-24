@@ -33,7 +33,7 @@ export function FirmGroupPage({ me }: { me: Me }) {
   const ids = new Set(firms.rows.map((c) => c.id));
   const total = firms.rows.reduce((s, c) => s + c.balance, 0);
   return (
-    <Page title={g.name} sub="Firma grubu" back="/musteriler" action={<><button className="btn small" onClick={() => open('ekstre')}>Grup ekstresi</button><button className="btn small" onClick={() => open('ad')}>Adını değiştir</button></>}>
+    <Page title={g.name} sub="Firma grubu" back="/musteriler" action={<><button className="btn small" data-view onClick={() => open('ekstre')}>Grup ekstresi</button><button className="btn small" onClick={() => open('ad')}>Adını değiştir</button></>}>
       <div className="stats">
         <Stat label="Firma" value={firms.total} /><Stat label={total < 0 ? 'Grup alacaklı' : 'Toplam bakiye'} value={money(Math.abs(total))} hint="Firmaların bakiyeleri toplamı" />
         <Stat label="Vadesi geçen" value={money(firms.rows.reduce((s, c) => s + c.overdue, 0))} alert={firms.rows.some((c) => c.overdue > 0)} />

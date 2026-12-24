@@ -16,7 +16,7 @@ type Tab = 'liste' | 'puantaj' | 'izin' | 'ekip';
 const monthName = (m: string) => new Date(`${m}-01T00:00`).toLocaleDateString('tr-TR', { month: 'long', year: 'numeric' });
 const shift = (m: string, n: number) => { const d = new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1 + n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
 export const MonthPicker = ({ value, onChange }: { value: string; onChange: (m: string) => void }) => (
-  <div className="month-picker"><button className="btn small" aria-label="Önceki ay" onClick={() => onChange(shift(value, -1))}>‹</button><b>{monthName(value)}</b><button className="btn small" aria-label="Sonraki ay" onClick={() => onChange(shift(value, 1))}>›</button></div>
+  <div className="month-picker"><button className="btn small" data-view aria-label="Önceki ay" onClick={() => onChange(shift(value, -1))}>‹</button><b>{monthName(value)}</b><button className="btn small" data-view aria-label="Sonraki ay" onClick={() => onChange(shift(value, 1))}>›</button></div>
 );
 
 export function Staff({ me }: { me: Me }) {

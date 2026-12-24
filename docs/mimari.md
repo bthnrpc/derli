@@ -275,6 +275,8 @@ Düzeyler: okuma (GET) "görür", değişiklik "düzenler", kaydı silme ve ipta
 
 **Rol şablonları (`Access.TEMPLATES`)** hazır rol değildir: "Yeni rol" formunu doldurur, kaydetmeden önce değiştirilir. Şablon yalnızca kendi uygulaması açıkken önerilir (Teknik servis yoksa "Teknisyen" ve "Servis sorumlusu", Satış noktası yoksa "Kasiyer" çıkmaz); kapalı uygulamanın bölümü ve izni şablondan düşer. Rol ekranı da yalnızca açık uygulamaların bölümlerini gösterir (`GET /api/roles/options`); kapalı uygulamanın kayıtlı yetkisi silinmez, uygulama açılınca geri gelir.
 
+**Ekranda kural:** yetkisi olmayan düğme, sekme, sütun ve menü hiç çıkmaz; pasif düğme gösterilmez. Yalnız gören kullanıcıda kaydı değiştiren bütün düğmeler gizlenir (bakmaya yarayanlar `data-view` ile işaretlidir). Kullanıcı iş akışının ortasında o adımı bekliyorsa düğmenin yerine tek satır açıklama yazılır ("faturayı yetkili kullanıcı keser"); bakiye, maliyet, rapor gibi varlığı bile bilgi olan şeylerde açıklama yazılmaz.
+
 **Yeni uygulama yazarken:** (1) uçları `Access.PATHS`'e kendi bölümüyle yazılır (bölüm katalogdan kendiliğinden doğar); (2) içinde herkese verilmeyecek iş varsa `PERMS`'e eklenir: uçla ayrılabiliyorsa kuralı yazılır, kayıt düzeyindeyse kodda `access.has("bolum.izin")` sorulur, SQL'de alıcı seçerken `Access.sqlCan / sqlHas / sqlOffice`; (3) "yalnız kendi kaydı" ayrımı varsa izin `bolum.hepsi` adını alır ve `OWN_SCOPE`'a yazılır; (4) uygun bir şablon varsa `TEMPLATES`'e eklenir; (5) arayüzde menü `modules.tsx`'te `area` ile, içerideki düğme `useMay('bolum.izin')` ile gizlenir (asıl denetim sunucudadır). Kodda `AppUser.Role` yalnızca yönetici mi diye sorulur; "ofis mi, teknisyen mi" diye tür sorulmaz.
 
 ## 11. Baştan sona bir örnek: fuar

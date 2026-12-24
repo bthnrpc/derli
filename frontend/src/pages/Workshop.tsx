@@ -76,7 +76,7 @@ export function Receipt() {
   const files = useGet<FileRow[]>(`/files/TICKET/${id}`).data ?? [];
   const sign = [...files].reverse().find((f) => f.name.startsWith(SIGNATURE));
   const signer = sign?.name.split(' - ')[1];
-  return <Page title="Fiş" back={`/servis/${id}`} narrow action={<><Link className="btn small" to={`/servis/${id}/imza`}>{sign ? 'İmzayı yenile' : 'İmza al'}</Link><button className="btn small primary" onClick={() => window.print()}>Yazdır</button></>}><Loaded q={q}>{(d) => {
+  return <Page title="Fiş" back={`/servis/${id}`} narrow action={<><Link className="btn small" to={`/servis/${id}/imza`}>{sign ? 'İmzayı yenile' : 'İmza al'}</Link><button className="btn small primary" data-view onClick={() => window.print()}>Yazdır</button></>}><Loaded q={q}>{(d) => {
     const t = d.ticket;
     const out = t.custody === 'DELIVERED';
     const onSite = t.custody === 'CUSTOMER';

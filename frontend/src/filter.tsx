@@ -115,11 +115,11 @@ export function FilterBox({ q, onQ, placeholder, groups = [], inline, children }
                 {!saved.length && <p className="muted">Şu anki filtre ve gruplamayı adıyla kaydedin, sonra tek tıkla çağırın.</p>}
                 <form onSubmit={(e) => { e.preventDefault(); save(); }}>
                   <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ad verin" aria-label="Kayıtlı filtre adı" />
-                  <button className="btn small" disabled={!name.trim()}>Kaydet</button>
+                  <button data-view className="btn small" disabled={!name.trim()}>Kaydet</button>
                 </form>
               </section>
             </div>
-            <div className="fbox-foot"><button type="button" className="btn primary small" onClick={() => setOpen(false)}>Tamam</button></div>
+            <div className="fbox-foot"><button data-view type="button" className="btn primary small" onClick={() => setOpen(false)}>Tamam</button></div>
           </div>
         )}
       </div>

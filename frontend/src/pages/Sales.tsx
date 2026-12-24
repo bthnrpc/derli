@@ -126,7 +126,7 @@ export function NewSaleOrder({ quote }: { quote?: boolean }) {
 
 export function SalePage() {
   const { id } = useParams();
-  const mayBill = useMay('satis.fatura');
+  const mayBill = useMay('satis.fatura'), mayCollect = useMay('musteri.tahsilat');
   const servis = !!useGet<Me>('/auth/me').data?.modules.includes('servis');
   const navigate = useNavigate();
   const q = useGet<Detail>(`/sales/${id}`);
@@ -151,10 +151,11 @@ export function SalePage() {
       {!s.sourceKind && s.status === 'CONFIRMED' && !invoiced(s) && <ConfirmButton className="btn small" label="Cari satış olarak tamamla" confirm="Tamamla" question={`Bu satışa fatura kesilmeyecek ve fatura bekleyenler listesinden çıkacak. Müşteriye ${money(s.net)} borç yazılır (cari satışta ve cari serviste KDV eklenmez).`} onConfirm={() => send.mutate({ path: `/sales/${s.id}/done` })} disabled={send.isPending} />}
       {!s.sourceKind && s.status === 'DONE' && <button className="btn small" disabled={send.isPending} onClick={() => send.mutate({ path: `/sales/${s.id}/reopen` })}>Yeniden aç</button>}
       {invoiced(s) && <Link className="btn small" to={`/faturalar/${s.invoiceId}`}>Faturayı aç</Link>}
-      {s.status !== 'QUOTE' && s.status !== 'CANCELLED' && <Link className="btn small" to={`/musteriler/${s.customerId}?s=tahsilat&${invoiced(s) ? `belge=INVOICE:${s.invoiceId}` : `belge=${s.sourceKind === 'SERVICE' ? `TICKET:${s.sourceId}` : `SALE:${s.id}`}&tutar=${s.status === 'DONE' ? d.openAmount : s.total}`}`}>Tahsilat gir</Link>}
+      {s.status !== 'QUOTE' && s.status !== 'CANCELLED' && mayCollect && <Link className="btn small" to={`/musteriler/${s.customerId}?s=tahsilat&${invoiced(s) ? `belge=INVOICE:${s.invoiceId}` : `belge=${s.sourceKind === 'SERVICE' ? `TICKET:${s.sourceId}` : `SALE:${s.id}`}&tutar=${s.status === 'DONE' ? d.openAmount : s.total}`}`}>Tahsilat gir</Link>}
     </>}>
       <div className="stats"><Stat label="Toplam" value={money(amount(s))} hint={noVat ? 'Cari satış, KDV yok' : `KDV ${money(s.vat)}`} /><Stat label="Tarih" value={day(s.orderDate)} hint={s.validUntil ? `${day(s.validUntil)} tarihine kadar geçerli` : undefined} />
         <Stat label="Stok" value={s.movedStock ? 'Düşüldü' : 'Düşülmedi'} hint={s.status === 'QUOTE' ? 'Onaylanınca düşer' : undefined} /><Stat label="Fatura" value={invoiced(s) ? s.invoiceNo ?? 'Taslak' : 'Yok'} hint={invoiced(s) ? undefined : s.status === 'CONFIRMED' ? 'Henüz oluşturulmadı' : s.status === 'DONE' ? `Kesilmeyecek, kalan borç ${money(d.openAmount)}` : undefined} /></div>
+      {!mayBill && !s.sourceKind && s.status === 'CONFIRMED' && !invoiced(s) && <p className="who-note">Fatura kesme yetkiniz yok; faturayı yetkili kullanıcı keser.</p>}
       <div className="grid main">
         <div className="stack">
         <Table rows={d.lines} rowKey={(l) => l.id} empty=""
