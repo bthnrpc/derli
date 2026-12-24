@@ -56,6 +56,58 @@ const ACT_ICONS: Record<string, string> = {
   duzenle: 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4',
   tahsilat: 'M3 7h18v10H3zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 10v4M18 10v4',
 };
+Object.assign(ACT_ICONS, {
+  yol: 'M12 21s7-6.2 7-11a7 7 0 0 0-14 0c0 4.800 7 11 7 11zM12 12.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5z',
+  yazdir: 'M7 8V3h10v5M7 17H4v-7h16v7h-3M7 14h10v7H7z',
+  sil: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10 11v6M14 11v6',
+  ekle: 'M12 5v14M5 12h14',
+  onay: 'M5 12.500l4.500 4.500L19 7.500',
+  geri: 'M9 6L4 11l5 5M4 11h10a5 5 0 0 1 0 10h-3',
+  gonder: 'M4 12l16-8-6 16-3-7z',
+  degis: 'M4 8h13l-3-3M20 16H7l3 3',
+  sayac: 'M5 18a8 8 0 1 1 14 0M12 13l4-4',
+  ac: 'M9 5h10v10M19 5L6 18',
+});
+/** Düğmenin yazısından simgesini seçer; sıra önemlidir (özel söz genelinden önce). */
+const ACT_WORDS: [RegExp, string][] = [
+  [/yol tarifi/, 'yol'], [/geri al|yeniden aç|vazgeç/, 'geri'], [/^ara$/, 'ara'],
+  [/tahsilat|ödeme|(^| )öde|para|iade|masraf/, 'tahsilat'],
+  [/(^| )sil|iptal|çıkar|reddet|kaybed|kapat|sonlandır|boşalt|durdur|bitir/, 'sil'],
+  [/yazdır|pdf|form|fiş|irsaliye|ekstre|çıktı/, 'yazdir'], [/e-posta|gönder/, 'gonder'],
+  [/onayla|tamamla|kesinleştir|kazanıl|kabul|başla|fatura (oluştur|kes)/, 'onay'],
+  [/düzenle|değiştir|adını/, 'duzenle'], [/transfer|taşı|çevir|kopyala/, 'degis'], [/sayaç|sayım|süre|saat/, 'sayac'],
+  [/servis/, 'servis'], [/satış|teklif|alış|sipariş/, 'satis'], [/fatura|sözleşme|belge|deftere/, 'ekstre'],
+  [/ekle|yeni|(^| )gir|iste|(^| )ver$/, 'ekle'],
+];
+function actFor(text: string) {
+  const t = text.trim().toLocaleLowerCase('tr');
+  return ACT_WORDS.find(([re]) => re.test(t))?.[1] ?? 'ac';
+}
+/**
+ * Kayıt sayfasının işlem düğmelerine simge koyar (telefonda düğmeler simgeli kutu olur). Düğmeler sayfalarda tek tek işaretlenmez:
+ * simge yazıdan seçilir, böylece yeni yazılan sayfa da aynı görünümü kendiliğinden alır. Simgesi olan ve durum kutusu olan düğmeye dokunulmaz.
+ */
+function useActIcons(on: boolean) {
+  const [el, setEl] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!on || !el) return;
+    const run = () => el.querySelectorAll<HTMLElement>('.btn').forEach((b) => {
+      if (b.querySelector('svg') || b.classList.contains('status') || !b.textContent?.trim()) return;
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('class', 'act'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('width', '22'); svg.setAttribute('height', '22'); svg.setAttribute('aria-hidden', 'true');
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('d', ACT_ICONS[actFor(b.textContent)]); path.setAttribute('fill', 'none'); path.setAttribute('stroke', 'currentColor');
+      path.setAttribute('stroke-width', '1.8'); path.setAttribute('stroke-linecap', 'round'); path.setAttribute('stroke-linejoin', 'round');
+      svg.append(path); b.prepend(svg);
+    });
+    run();
+    const watch = new MutationObserver(run);
+    watch.observe(el, { childList: true, subtree: true, characterData: true });
+    return () => watch.disconnect();
+  }, [on, el]);
+  return setEl;
+}
+
 /** Kayıt sayfasındaki işlem düğmesinin simgesi: telefonda düğme simgeli kutu olur, bilgisayarda simge gösterilmez. */
 export function ActIcon({ k }: { k: keyof typeof ACT_ICONS }) {
   return <svg className="act" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d={ACT_ICONS[k]} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>;
@@ -72,12 +124,13 @@ export function Page({ title, sub, back, onBack, action, narrow, views, totals, 
   const [shown, setShown] = useState(false);
   const navigate = useNavigate();
   const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const acts = useActIcons(!!(back || onBack));
   return (
     <main className={narrow ? 'page narrow' : 'page'}>
       <div className={shown ? 'page-top tools-open' : 'page-top'}><header className={back || onBack ? 'page-head' : 'page-head root'}>
         {(back || onBack) && <button className="icon-btn" aria-label="Geri" onClick={onBack ?? (() => (window.history.state?.idx > 0 ? navigate(-1) : navigate(back!)))}><Chevron /></button>}
         <div className="page-title"><h1>{title}</h1>{sub && <p>{sub}</p>}</div>
-        {action && <div className="page-actions">{action}</div>}
+        {action && <div className="page-actions" ref={acts}>{action}</div>}
         <Pager />
       </header><div className="page-tools" ref={setSlot} />
         <div className="page-right no-print">

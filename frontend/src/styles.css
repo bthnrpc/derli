@@ -1142,10 +1142,12 @@ button.bar-search { cursor: pointer; font: inherit; }
   .page-head:not(.root) .page-actions > .primary { flex: 1 0 100%; order: -1; min-height: 46px; font-size: 1rem; }
   .page-head:not(.root) .page-actions > p { flex: 1 0 100%; }
   .page-head:not(.root) .page-actions > :not(.btn):not(:has(.btn)):not(p) { flex: none; }
-  /* Simgeli işlemler: tek sırada, simge üstte yazı altta */
-  .page-head:not(.root) .page-actions > .btn:not(.primary):has(> svg.act) { flex: 1 1 0; flex-direction: column; gap: 4px; min-height: 60px; padding: 8px 2px 7px; border-color: transparent; background: var(--bg); font-size: 0.78rem; font-weight: 600; color: var(--ink); }
-  .page-head:not(.root) .page-actions > .btn:not(.primary) > svg.act { color: var(--accent-ink, var(--brand)); }
-  .page-head:not(.root) .page-actions > .btn:not(.primary):has(> svg.act):active { background: var(--soft); }
+  /* Simgeli işlemler: simge üstte yazı altta, eşit kutularda; sığmazsa alt sıraya iner */
+  .page-head:not(.root) .page-actions .btn:not(.primary):not(.status):has(> svg.act) { flex: 1 1 62px; flex-direction: column; gap: 4px; min-width: 62px; min-height: 60px; padding: 8px 3px 7px; border-color: transparent; background: var(--bg); font-size: 0.78rem; font-weight: 600; line-height: 1.15; white-space: normal; color: var(--ink); }
+  .page-head:not(.root) .page-actions .btn:not(.primary):not(.status) > svg.act { flex: none; color: var(--accent-ink, var(--brand)); }
+  .page-head:not(.root) .page-actions .btn:not(.primary):not(.status):has(> svg.act):active { background: var(--soft); }
+  .page-head:not(.root) .page-actions > *:has(> .btn > svg.act) { flex: 1 1 62px; display: flex; }
+  .page-head:not(.root) .page-actions > .primary { flex: 1 1 40%; }
 }
 @media (min-width: 900px) { svg.act { display: none; } }
 
@@ -1173,4 +1175,18 @@ button.bar-search { cursor: pointer; font: inherit; }
   .drawer section.drawer-apps { margin-top: 2px; } .drawer-apps h3 { padding-top: 8px; }
   .drawer .drawer-apps .app-pop-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; padding: 2px 8px; }
   .drawer .drawer-apps .app-pop-grid a { gap: 4px; padding: 9px 2px 8px; font-size: 0.74rem; font-weight: 500; color: var(--muted); } .drawer .drawer-apps .app-pop-grid .module-icon { transform: scale(0.82); }
+}
+
+@media (max-width: 899px) {
+  /* Geri oklu alt başlık: satırlar birbirine yapışmaz, üstte ve altta nefes payı var */
+  .page-top:not(:has(.fbox)) { padding-block: 10px 12px; }
+  .page-top:has(.page-head:not(.root)) { padding-block: 10px 12px; row-gap: 10px; }
+  .page-head:not(.root) { row-gap: 12px; }
+  .page-head:not(.root) .page-actions { gap: 8px; }
+  .page-head:not(.root) .pager { margin-left: auto; }
+  /* Durum etiketi düğmelerin arasına karışmaz: kendi satırında, işlemlerin üstünde durur */
+  .page-head:not(.root) .page-actions > :not(.btn):not(:has(.btn)):not(p) { order: -3; }
+  .page-head:not(.root) .page-actions:has(> .badge)::before, .page-head:not(.root) .page-actions:has(> .who-note)::before { content: ''; order: -2; flex: 0 0 100%; height: 0; margin-top: -8px; }
+  /* Sol menüde diğer uygulamaların simgesi küçültülmez */
+  .drawer .drawer-apps .app-pop-grid .module-icon { transform: none; } .drawer .drawer-apps .app-pop-grid a { gap: 6px; padding: 11px 2px 9px; font-size: 0.76rem; color: var(--ink); }
 }
