@@ -48,6 +48,19 @@ export function useSub(): [string | null, (v: string | null) => void] {
 const VIEW_ICONS: Record<string, string> = { liste: 'M4 6h16M4 12h16M4 18h16', pano: 'M4 4h6v16H4zM14 4h6v10h-6z', takvim: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', ozet: 'M4 20V10M10 20V4M16 20v-7M2 20h20' };
 export interface Views { value: string; onChange: (v: any) => void; options: [string, string][] }
 
+const ACT_ICONS: Record<string, string> = {
+  ara: 'M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2',
+  servis: 'M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.1-.7-.7-2.1z',
+  satis: 'M3 4h2l2.4 11h10.2L20 7H6.2M9 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2zm8 0a1 1 0 1 0 0-2 1 1 0 0 0 0 2z',
+  ekstre: 'M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6',
+  duzenle: 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4',
+  tahsilat: 'M3 7h18v10H3zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 10v4M18 10v4',
+};
+/** Kayıt sayfasındaki işlem düğmesinin simgesi: telefonda düğme simgeli kutu olur, bilgisayarda simge gösterilmez. */
+export function ActIcon({ k }: { k: keyof typeof ACT_ICONS }) {
+  return <svg className="act" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d={ACT_ICONS[k]} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+}
+
 /** views: sayfanın görünümleri (liste, pano...), başlığın sağında simge olarak durur. */
 /** Şeridin sağındaki toplam: liste süzüldükçe güncellenen kısa özet (kaç kayıt, toplam tutar). */
 export type Totals = [string, ReactNode, boolean?][];

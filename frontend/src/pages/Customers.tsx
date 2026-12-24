@@ -6,7 +6,7 @@ import { Chart, monthLabel, seriesColor } from '../charts';
 import { type StatementData, PrintButton } from '../doc';
 import { day, fold, money, num, T, today } from '../format';
 import { Dropdown } from '../select';
-import { Card, Chips, ConfirmButton, DateRange, Facts, type FieldSpec, FormPage, isNew, Loaded, Page, rangeText, Row, Stat, Table, usePeriod, useSort, useSub, Tabs } from '../ui';
+import { ActIcon, Card, Chips, ConfirmButton, DateRange, Facts, type FieldSpec, FormPage, isNew, Loaded, Page, rangeText, Row, Stat, Table, usePeriod, useSort, useSub, Tabs } from '../ui';
 import { ExtraCard, useExtraFields } from './Extra';
 import { DeviceTable } from './Devices';
 import { InvoiceTable } from './Invoices';
@@ -223,11 +223,11 @@ export function CustomerPage({ me }: { me: Me }) {
   const siteOpen = (sites.data ?? []).reduce((s, x) => s + x.open, 0);
   return (
     <Page title={c.title} sub={[c.alias, c.firmGroupName, groups.name(c.groupId), c.city].filter(Boolean).join(', ')} back="/musteriler" action={<>
-      {c.phone && <a className="btn small" href={`tel:${c.phone.replace(/[^\d+]/g, '')}`}>Ara</a>}
-      {servis && <Link className="btn small" to={`/servis/yeni?musteri=${c.id}`}>Servis aç</Link>}
-      {satis && <Link className="btn small" to={`/satislar/yeni?musteri=${c.id}`}>Satış yap</Link>}
-      {cari && <button className="btn small" data-view onClick={() => open('ekstre')}>Hesap ekstresi</button>}
-      <button className="btn small" onClick={() => open('duzenle')}>Düzenle</button>{tahsil && <button className="btn small primary" onClick={() => open('tahsilat')}>Tahsilat gir</button>}</>}>
+      {c.phone && <a className="btn small" href={`tel:${c.phone.replace(/[^\d+]/g, '')}`}><ActIcon k="ara" />Ara</a>}
+      {servis && <Link className="btn small" to={`/servis/yeni?musteri=${c.id}`}><ActIcon k="servis" />Servis aç</Link>}
+      {satis && <Link className="btn small" to={`/satislar/yeni?musteri=${c.id}`}><ActIcon k="satis" />Satış yap</Link>}
+      {cari && <button className="btn small" data-view title="Hesap ekstresi" onClick={() => open('ekstre')}><ActIcon k="ekstre" />Ekstre</button>}
+      <button className="btn small" onClick={() => open('duzenle')}><ActIcon k="duzenle" />Düzenle</button>{tahsil && <button className="btn small primary" onClick={() => open('tahsilat')}><ActIcon k="tahsilat" />Tahsilat gir</button>}</>}>
       {cari && !tahsil && c.balance > 0 && <p className="who-note">Tahsilat girme yetkiniz yok; tahsilatı yetkili kullanıcı girer.</p>}
       <div className="stats">
         {cari && <Stat label={c.balance < 0 ? 'Müşteri alacaklı' : 'Bakiye'} value={money(Math.abs(c.balance))} />}

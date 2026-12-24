@@ -27,7 +27,8 @@ h2 { font: 620 1.05rem/1.35 var(--head); color: var(--title); }
 html[data-theme='dark'] .shell { --accent-ink: color-mix(in srgb, var(--accent) 45%, white); --accent-soft: color-mix(in srgb, var(--accent) 32%, var(--surface)); }
 a { color: inherit; text-decoration: none; }
 button, input, select, textarea { font: inherit; color: inherit; }
-button { cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+/* İç boşluk tarayıcıya bırakılmaz: iPhone'un varsayılan boşluğu geniştir, dar düğmede simgeyi sağa iter ve yazıyı sıkıştırır */
+button { cursor: pointer; padding: 1px 6px; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 :focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
 .brand { font: 800 1.6rem/1 'Bricolage Grotesque Variable', sans-serif; letter-spacing: -0.05em; color: var(--brand); }
 .brand::after { content: ''; display: inline-block; width: 0.5em; height: 0.16em; margin-left: 0.12em; background: var(--mark); }
@@ -1116,3 +1117,33 @@ button.bar-search { cursor: pointer; font: inherit; }
 @media (min-width: 620px) { .lp-strip { grid-template-columns: repeat(4, 1fr); } .lp-grid { grid-template-columns: repeat(5, 1fr); } .lp-sectors > div, .lp-steps ol { grid-template-columns: repeat(3, 1fr); } .lp-values > div, .lp-deploy > div { grid-template-columns: repeat(2, 1fr); } .lp-demo-body { grid-template-columns: 290px 1fr; } .lp-demo-steps { display: grid; border-bottom: 0; border-right: 1px solid var(--lp-line); padding: 14px; } .lp-demo-steps button > div { display: block; } .lp-demo-steps button > span { margin: 0; } .lp-demo-steps small { display: block; } .lp-foot > div { grid-template-columns: 1.6fr 1fr 1fr 1.2fr; } }
 @media (min-width: 900px) { .lp-values > div { grid-template-columns: repeat(3, 1fr); } .lp-nav nav { display: flex; } .lp-feature { grid-template-columns: 1fr 1fr; gap: 64px; } .lp-feature.flip .lp-feature-text { order: 2; } }
 @media (prefers-reduced-motion: reduce) { .lp-demo *, .lp-demo *::before, .rc * { animation: none !important; } .rc .lp-type { width: 100%; } }
+
+/* Simge düğmeleri: iç boşluk yok, simge tam ortada */
+.icon-btn, .views button, .fbox-toggle, button.avatar, button.bell, .dash-fold, .tag button, .ftag button { padding: 0; }
+@media (max-width: 899px) { .fbox-toggle { display: grid; place-items: center; } }
+.mbar .avatar { font-size: 1rem; font-weight: 700; }
+/* Marka yazısının yanındaki çizgi yazının tabanında durur (esnek kutuda ortaya kayıyordu) */
+@media (max-width: 899px) { .mbar .brand, .drawer > header .brand { flex-wrap: wrap; align-content: center; align-items: baseline; } }
+
+@media (max-width: 899px) {
+  /* Liste şeridi: üstte düğmeler ve sağda görünüm ile arama; toplamlar altında, eşit kutularda */
+  .page-right { display: contents; }
+  .page-top:has(.fbox) .page-head.root { margin-right: auto; }
+  .page-totals { order: 4; flex: 1 0 100%; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0; margin: 0 -14px -8px; border-top: 1px solid var(--line); background: var(--bg); }
+  .page-totals > div { min-width: 0; padding: 7px 10px 8px 14px; text-align: left; border-left: 1px solid var(--line); } .page-totals > div:first-child { border-left: 0; }
+  .page-totals dt { font: 600 0.68rem var(--head); letter-spacing: 0.05em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .page-totals dd { font-size: 0.98rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* Kayıt sayfasının işlemleri: asıl işlem tam genişlikte üstte, diğerleri altında eşit genişlikte */
+  .page-head:not(.root) .page-actions { flex: 1 0 100%; gap: 6px; }
+  .page-head:not(.root) .page-actions > * { flex: 1 1 30%; min-width: 0; }
+  .page-head:not(.root) .page-actions > .btn, .page-head:not(.root) .page-actions > * > .btn { justify-content: center; min-height: 42px; padding: 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .page-head:not(.root) .page-actions > * > .btn { width: 100%; }
+  .page-head:not(.root) .page-actions > .primary { flex: 1 0 100%; order: -1; min-height: 46px; font-size: 1rem; }
+  .page-head:not(.root) .page-actions > p { flex: 1 0 100%; }
+  .page-head:not(.root) .page-actions > :not(.btn):not(:has(.btn)):not(p) { flex: none; }
+  /* Simgeli işlemler: tek sırada, simge üstte yazı altta */
+  .page-head:not(.root) .page-actions > .btn:not(.primary):has(> svg.act) { flex: 1 1 0; flex-direction: column; gap: 4px; min-height: 60px; padding: 8px 2px 7px; border-color: transparent; background: var(--bg); font-size: 0.78rem; font-weight: 600; color: var(--ink); }
+  .page-head:not(.root) .page-actions > .btn:not(.primary) > svg.act { color: var(--accent-ink, var(--brand)); }
+  .page-head:not(.root) .page-actions > .btn:not(.primary):has(> svg.act):active { background: var(--soft); }
+}
+@media (min-width: 900px) { svg.act { display: none; } }
