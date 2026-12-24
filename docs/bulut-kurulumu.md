@@ -14,6 +14,7 @@ Dosyalar `tools/bulut/` klasöründedir.
 | `yedek.sh`, `geri-yukle.sh` | Tek firmayı yedekleme ve geri yükleme |
 | `docker-compose.yml` | Veritabanı ve uygulama |
 | `docker-compose.vekil-agi.yml` | Caddy Docker'daysa uygulamayı onun ağına katar |
+| `docker-compose.izleme.yml` | İzleme aracı Docker'daysa veritabanını onun ağına katar |
 | `docker-compose.kaynak.yml`, `Dockerfile` | Görüntüyü sunucuda kaynaktan derlemek için |
 | `Dockerfile.jar` | Hazır jar'dan görüntü (`deploy.sh` kullanır) |
 | `ornek.env` | Ayarların örneği; `kur.sh` bunu `.env` olarak kopyalar |
@@ -123,6 +124,15 @@ Döküm sunucudaki programdan eski sürümdeyse betik programı yeniden başlat�
 - Her firma küçük bir veritabanı bağlantı havuzu açar. Veritabanının bağlantı sınırı `.env` içinde `DB_MAX_CONNECTIONS` ile verilir (varsayılan 300); yüzlerce firma olunca yükseltin.
 - Cloudflare kullanılmayacaksa `Caddyfile.ornek` içindeki ikinci blok kullanılır: Caddy her adresin sertifikasını ilk istekte kendisi alır ve almadan önce uygulamaya o adresin gerçek bir firma olup olmadığını sorar (`/api/public/tls-check`).
 - **Neyin denendiği:** geliştirme bilgisayarında Docker ile prova edildi (24 Aralık 2026): hazır jar'dan görüntü, veritabanı ve uygulamanın açılması, Caddy ağına katılma ve oradan erişim, `firma-aktar.sh` ile gerçek bir firmanın alınması (giriş, müşteri sayısı, bakiye, açık uygulamalar), `yedek.sh`. Aynı gece `deploy.sh`, `kur.sh`, `deploy.sh --caddy` ve `firma-aktar.sh` gerçek sunucuda çalıştırıldı (derlip.com). Denenmeyenler: `guncelle.sh` ile sürüm geçişi, kaynaktan derleyen `Dockerfile`, Cloudflare'li Caddy bloğu, `geri-yukle.sh`.
+
+## İzleme
+
+Sunucudaki izleme aracı (Netdata) kapların işlemci, bellek ve disk ölçümlerini kendiliğinden görür. PostgreSQL'in kendi ölçümleri (bağlantı, sorgu, veritabanı boyutu) için:
+
+1. `.env` içinde `IZLEME_AG`'a izleme aracının Docker ağını yazın ve `COMPOSE_FILE`'ın sonuna `:docker-compose.izleme.yml` ekleyin; `docker compose up -d db` veritabanını o ağa da bağlar (kap yeniden oluşur, birkaç saniye sürer). Kapı yayınlanmaz.
+2. Veritabanında yalnızca okuyan bir kullanıcı açın (`pg_monitor` rolü, bağlantı sınırı 5, ayrı şifre) ve bağlantı satırını yalnızca yöneticinin okuyabildiği bir dosyaya yazın (`netdata-dsn.txt`, `chmod 600`); izleme aracının sahibi oradan okur.
+
+Canlı sunucuda bu yapıldı (25 Aralık 2026): kullanıcı `netdata_izle`, ağ `izleme`.
 
 ## Arama motorlarında görünmek
 

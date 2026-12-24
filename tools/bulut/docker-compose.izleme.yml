@@ -1,0 +1,12 @@
+# Sunucuda izleme aracı (Netdata gibi) Docker'da çalışıyorsa ek dosya: veritabanı izleme aracının ağına da katılır,
+# böylece araç PostgreSQL'in kendi ölçümlerini (bağlantı, sorgu, boyut) okur. Kapı yayınlanmaz. Ağın adı .env içinde IZLEME_AG ile verilir.
+# İzleme kullanıcısı ayrıca açılır (yalnız okur: pg_monitor); bağlantı satırı netdata-dsn.txt dosyasında durur.
+services:
+  db:
+    networks:
+      default:
+      izleme:
+networks:
+  izleme:
+    external: true
+    name: ${IZLEME_AG:?.env icinde IZLEME_AG verilmeli}

@@ -48,7 +48,7 @@ docker rmi "$DERLIP_DEPO:$etiket" >/dev/null 2>&1 || true
 
 echo "== Kurulum dosyaları sunucuya kopyalanıyor"
 $DERLIP_SSH "mkdir -p $DERLIP_KLASOR"
-tar -C "$burasi" -cf - docker-compose.yml docker-compose.vekil-agi.yml ornek.env kur.sh guncelle.sh yedek.sh yedek-al.sh geri-yukle.sh firma-aktar.sh Caddyfile.ornek derli.caddy.ornek \
+tar -C "$burasi" -cf - docker-compose.yml docker-compose.vekil-agi.yml docker-compose.izleme.yml ornek.env kur.sh guncelle.sh yedek.sh yedek-al.sh geri-yukle.sh firma-aktar.sh Caddyfile.ornek derli.caddy.ornek \
   | $DERLIP_SSH "tar -C $DERLIP_KLASOR -xf - && cd $DERLIP_KLASOR && chmod +x *.sh"
 
 echo "== Sunucu"
