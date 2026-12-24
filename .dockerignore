@@ -1,0 +1,14 @@
+# Sunucu görüntüsü derlenirken bağlama girmeyenler
+.git
+.idea
+**/node_modules
+frontend/dist
+backend/build
+backend/.gradle
+backend/data
+data
+tools/bulut/dosyalar
+tools/bulut/yedekler
+tools/bulut/.env
+*.dump
+*.log

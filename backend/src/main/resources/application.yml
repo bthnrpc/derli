@@ -17,6 +17,7 @@ spring:
       max-request-size: 26MB
 server:
   port: ${DERLI_PORT:8095}
+  forward-headers-strategy: ${DERLI_FORWARD_HEADERS:none}   # ters vekil arkasında "native": bağlantılar https ile kurulur, isteğin gerçek adresi görülür
   compression:                                   # listeler ve program dosyaları sıkıştırılıp gönderilir (yaklaşık onda bire iner); telefonda ve uzaktan bağlantıda belirleyicidir
     enabled: true
     mime-types: application/json,text/html,text/css,application/javascript,text/javascript,image/svg+xml,text/plain

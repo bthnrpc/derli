@@ -20,12 +20,19 @@ const State = ({ f }: { f: Firm }) => f.status === 'CLOSED' ? <span className="b
  */
 export function Firms() {
   const q = useGet<Listing>('/firms');
+  const legal = useGet<{ terms: string | null; privacy: string | null; email: string | null; phone: string | null }>('/public/legal');
+  const [sub, open] = useSub();
+  const save = useSend('Metinler kaydedildi');
   const domain = useGet<{ domain: string }>('/signup/info').data?.domain ?? '';
   const [f, setF] = useState<'hepsi' | 'deneme' | 'biten' | 'ucretli' | 'kapali'>('hepsi');
   const s = q.data?.summary;
   const rows = (q.data?.firms ?? []).filter((x) => f === 'hepsi' || (f === 'deneme' && x.status === 'TRIAL' && !x.expired) || (f === 'biten' && x.expired) || (f === 'ucretli' && x.status === 'PAID') || (f === 'kapali' && x.status === 'CLOSED'));
+  if (sub === 'metin') return <FormPage title="Tanıtım sayfası bilgileri" busy={save.isPending} onClose={() => open(null)} initial={{ terms: legal.data?.terms, privacy: legal.data?.privacy, email: legal.data?.email, phone: legal.data?.phone }}
+    fields={[{ name: 'email', label: 'İletişim e-postası' }, { name: 'phone', label: 'İletişim telefonu' }, { name: 'terms', label: 'Kullanım koşulları', type: 'area' }, { name: 'privacy', label: 'Kişisel verilerin korunması (aydınlatma metni)', type: 'area' }]}
+    extra={<p className="muted">Bu metinler tanıtım sayfasının altında ve kayıt formunda görünür; dolu olan için kayıtta onay kutusu çıkar. Boş bırakılan gösterilmez. Hukuki metindir: yayımlamadan önce bir hukukçuya gösterin.</p>}
+    onSubmit={(v) => save.mutate({ path: '/firms/legal', method: 'PUT', body: v }, { onSuccess: () => open(null) })} />;
   return (
-    <Page title="Firmalar" sub={`Yeni firma ${q.data?.trialDays ?? 10} günlük deneme olarak açılır; süresi bitince yalnız okunur olur`}>
+    <Page title="Firmalar" action={<button className="btn small" onClick={() => open('metin')}>Tanıtım sayfası bilgileri{legal.data && !legal.data.terms && !legal.data.privacy ? ' (koşul metinleri boş)' : ''}</button>} sub={`Yeni firma ${q.data?.trialDays ?? 10} günlük deneme olarak açılır; süresi bitince yalnız okunur olur`}>
       <div className="stats"><Stat label="Deneme" value={num(s?.trial ?? 0)} /><Stat label="Denemesi biten" value={num(s?.expired ?? 0)} alert={(s?.expired ?? 0) > 0} hint="Aranacaklar" /><Stat label="Ücretli" value={num(s?.paid ?? 0)} /><Stat label="E-posta bekleyen" value={num(s?.waiting ?? 0)} hint="Kaydı başlatıp bağlantıya tıklamayanlar" /></div>
       <div className="pad"><Chips value={f} onChange={(v) => setF(v as typeof f)} options={[['hepsi', 'Tümü'], ['deneme', 'Deneme'], ['biten', 'Denemesi biten'], ['ucretli', 'Ücretli'], ['kapali', 'Kapalı']]} /></div>
       <Loaded q={q}>{() => <Table rows={rows} rowKey={(x) => x.slug} to={(x) => `/firmalar/${x.slug}`} csv="firmalar" empty="Bu durumda firma yok."

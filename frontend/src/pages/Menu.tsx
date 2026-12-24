@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { getTheme, setTheme, type Theme } from '../theme';
 import { useQueryClient } from '@tanstack/react-query';
 import { api, type Me, type Org, pickBranches, usePickedBranches, useGet, useSend } from '../api';
@@ -10,11 +10,14 @@ import { Card, FormPage, Page, useSub } from '../ui';
 /** Hesap satırları; hem sayfada hem sağdan açılan panelde kullanılır. onInbox verilirse bildirimler panelde açılır. */
 export function AccountRows({ me, onInbox, inboxLink }: { me: Me; onInbox?: () => void; inboxLink?: boolean }) {
   const client = useQueryClient();
+  const go = useNavigate();
   const [theme, setShown] = useState(getTheme);
   const inbox = useGet<Inbox>('/notifications');
   const logout = async () => {
     try {
       await api('/auth/logout', 'POST', {});
+      // Çıkan kullanıcı tanıtım sayfasına değil giriş ekranına düşer
+      go('/giris', { replace: true });
       await client.resetQueries();
     } catch (e) {
       toast((e as Error).message, true);

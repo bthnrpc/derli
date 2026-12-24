@@ -5,3 +5,7 @@
 data/
 data-*/
 __pycache__/
+
+# Ortak bulut kurulumunun sunucuda oluşan dosyaları
+tools/bulut/dosyalar/
+tools/bulut/yedekler/

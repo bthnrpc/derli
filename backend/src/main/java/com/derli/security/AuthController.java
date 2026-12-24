@@ -30,6 +30,7 @@ public class AuthController {
     private final com.derli.settings.Features features;
     private final Access access;
     private final RoleController roles;
+    private final LoginGuard guard;
     private final com.derli.tenant.Tenants tenants;
     private final com.derli.mail.MailController mail;
     private final org.springframework.jdbc.core.simple.JdbcClient jdbc;
@@ -56,6 +57,7 @@ public class AuthController {
 
     @PostMapping("/login")
     Me login(@Valid @RequestBody Login body, HttpServletRequest req, HttpServletResponse res) {
+        guard.check(body.username());
         try {
             var auth = authManager.authenticate(
                     UsernamePasswordAuthenticationToken.unauthenticated(body.username().trim(), body.password()));
@@ -64,9 +66,11 @@ public class AuthController {
             ctx.setAuthentication(auth);
             SecurityContextHolder.setContext(ctx);
             contexts.saveContext(ctx, req, res);
+            guard.succeeded(body.username());
             tenants.seen();
             return me();
         } catch (AuthenticationException e) {
+            guard.failed(body.username());
             throw new ApiException(HttpStatus.UNAUTHORIZED, "Kullanıcı adı veya şifre hatalı");
         }
     }

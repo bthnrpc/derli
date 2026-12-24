@@ -1,0 +1,260 @@
+{
+ "title": "Derlip: Kolay ERP, Ön Muhasebe ve Teknik Servis Programı",
+ "description": "Servis, satış, fatura, stok, cari hesap, proje ve personel tek programda. Basit, hızlı, kurumsal ERP. Bulutta ya da kendi sunucunuzda; {gun} gün ücretsiz deneyin.",
+ "lead": "Derlip, kurumsal yazılımın gücünü herkesin ilk gün kullanabileceği sadelikte sunar. Teklif, servis, fatura, tahsilat: hepsi birkaç dokunuş, hepsi birbirine bağlı.",
+ "apps": [
+  {
+   "key": "servis",
+   "name": "Teknik servis",
+   "tag": "Arızadan teslimata",
+   "text": "Yerinde ve atölyede onarım, cihaz geçmişi, sayaç ve sözleşme. Teknisyen işi telefondan kapatır, müşteri ekranda imzalar."
+  },
+  {
+   "key": "satis",
+   "name": "Satış",
+   "tag": "Tekliften faturaya",
+   "text": "Teklif onaylanınca satışa, satış tek dokunuşla faturaya döner. İade, fiyat listesi ve irsaliye aynı yerde."
+  },
+  {
+   "key": "stok",
+   "name": "Stok",
+   "tag": "Rafta ne var, bilin",
+   "text": "Miktar, ortalama maliyet, sayım ve şubeler arası transfer. Azalan ürün siz sormadan haber verir."
+  },
+  {
+   "key": "musteri",
+   "name": "Müşteriler",
+   "tag": "Kim ne kadar borçlu",
+   "text": "Bakiye, vade, tahsilat ve hesap ekstresi. Şubeler, yetkili kişiler ve firma grupları tek kartta."
+  },
+  {
+   "key": "finans",
+   "name": "Finans",
+   "tag": "Para nerede, görün",
+   "text": "Kasa, banka, çek ve senet, nakit akışı ve kazanç. Her tahsilat doğru hesaba kendiliğinden yazılır."
+  },
+  {
+   "key": "satinalma",
+   "name": "Satınalma",
+   "tag": "Alınan nereye gitti",
+   "text": "Alış, tedarikçi, bütçe ve demirbaş. Harcama hangi birimin, hangi işin; hepsi belli."
+  },
+  {
+   "key": "proje",
+   "name": "Projeler",
+   "tag": "Plan tutsun",
+   "text": "Plan, pano, takvim ve iş takibi. Kim neyle uğraşıyor, hangi iş kimi bekliyor, tek bakışta."
+  },
+  {
+   "key": "calisan",
+   "name": "İnsan kaynakları",
+   "tag": "Ekibiniz tek yerde",
+   "text": "Puantaj, mesai, izin, özlük ve zimmet. Ay sonu hesabı kendiliğinden çıkar."
+  },
+  {
+   "key": "talep",
+   "name": "Talep ve onay",
+   "tag": "İste, onayla, kapat",
+   "text": "Satınalma, masraf ve izin talepleri. Onay kimden geçecek, siz belirlersiniz."
+  },
+  {
+   "key": "firsat",
+   "name": "Fırsat takibi",
+   "tag": "Hiçbir iş kaçmasın",
+   "text": "Satışa dönecek her görüşme aşama aşama panoda. Kazanılan da kaybedilen de nedeniyle kayıtlı."
+  },
+  {
+   "key": "abonelik",
+   "name": "Abonelik",
+   "tag": "Fatura kendini kessin",
+   "text": "Aylık bakım, lisans, kira. Vadesi gelen dönem gece kendiliğinden faturaya döner."
+  },
+  {
+   "key": "kiralama",
+   "name": "Kiralama",
+   "tag": "Kiradaki ne, kimde",
+   "text": "Kiraya verilen ürünler, dönüş tarihleri ve kira bedelleri. Geciken dönüş ana ekranda."
+  },
+  {
+   "key": "pos",
+   "name": "Satış noktası",
+   "tag": "Tezgâhta saniyeler",
+   "text": "Arayın, ekleyin, tahsil edin. Parçalı ödeme, kasa sayımı ve gün sonu."
+  },
+  {
+   "key": "destek",
+   "name": "Yardım masası",
+   "tag": "Müşteri cevapsız kalmasın",
+   "text": "Sitenize koyacağınız formdan gelen talepler tek listede. Müşteri durumu kendi sayfasından izler."
+  },
+  {
+   "key": "bilgi",
+   "name": "Bilgi defteri",
+   "tag": "Bilen gidince bilgi kalsın",
+   "text": "Kurulum notları, arıza çözümleri, nasıl yapılır yazıları. Ekip aynı soruyu ikinci kez sormaz."
+  }
+ ],
+ "values": [
+  {
+   "name": "Basit",
+   "text": "Ekranlar sade, adımlar kısa. Ekibiniz ilk gün kullanmaya başlar; kalın kılavuzlara, günlerce eğitime gerek kalmaz."
+  },
+  {
+   "name": "Hızlı",
+   "text": "Bir servis kaydı, bir satış, bir tahsilat: her biri birkaç dokunuş. Aradığınızı tek kutudan bulursunuz."
+  },
+  {
+   "name": "Kaliteli",
+   "text": "KDV, maliyet, vade ve bakiye kuruşu kuruşuna hesaplanır. Her kaydı kimin, ne zaman değiştirdiği görünür."
+  },
+  {
+   "name": "Verimli",
+   "text": "Aynı bilgi bir kez girilir. Fatura, stok ve müşteri hesabı arkadan kendiliğinden işler; ekibiniz işine bakar."
+  },
+  {
+   "name": "Esnek",
+   "text": "Alanları, durumları, onay adımlarını ve rolleri kendi düzeninize göre siz tanımlarsınız. Program işinize uyar."
+  },
+  {
+   "name": "Kurumsal",
+   "text": "Şirket ve şube yapısı, yetki, onay zinciri, bütçe, kayıt geçmişi. Büyük firmanın beklediği her şey, herkesin kullanabileceği sadelikte."
+  }
+ ],
+ "sectorsLead": "Müşteri, iş, stok, para ve ekip: hangi işi yaparsanız yapın düzen aynıdır. Derlip bu düzeni sektörünüzün diliyle kurar; kayıt olurken işinizi seçersiniz, uygulamalar ve hazır tanımlar ona göre gelir.",
+ "sectors": [
+  {
+   "name": "Teknik servis ve bakım",
+   "text": "Beyaz eşya, klima, kombi, asansör, medikal cihaz, endüstriyel makine. Arıza kaydından sahadaki teknisyene, yedek parçadan faturaya bütün servis süreci.",
+   "apps": [
+    "servis",
+    "stok",
+    "satis",
+    "finans",
+    "destek"
+   ]
+  },
+  {
+   "name": "Ofis makineleri ve bilişim",
+   "text": "Fotokopi, yazıcı, bilgisayar, kasa, güvenlik sistemi. Cihazı satın, kiralayın, sayacını okuyun, bakım sözleşmesini ve servisini aynı karttan izleyin.",
+   "apps": [
+    "servis",
+    "satis",
+    "kiralama",
+    "abonelik",
+    "stok"
+   ]
+  },
+  {
+   "name": "Toptan ve perakende ticaret",
+   "text": "Mağaza, toptancı, bayi, distribütör. Tezgâhta hızlı satış, müşteriye özel fiyat listesi, sevk irsaliyesi, tedarikçi ve alacak takibi.",
+   "apps": [
+    "satis",
+    "pos",
+    "stok",
+    "satinalma",
+    "finans",
+    "firsat"
+   ]
+  },
+  {
+   "name": "Yazılım ve bilişim hizmetleri",
+   "text": "Yazılım evi, sistem entegratörü, ajans. Projeyi planlayın, işleri panoda izleyin, lisans ve bakım gelirini düzenli faturalayın, destek taleplerini yanıtlayın.",
+   "apps": [
+    "proje",
+    "abonelik",
+    "destek",
+    "firsat",
+    "calisan"
+   ]
+  },
+  {
+   "name": "Mimarlık ve mühendislik",
+   "text": "Proje ofisi, etüt, müşavirlik. Adam-gün planı, ekibin iş yükü, proje bazında harcama ve bütçe, hakediş niteliğindeki faturalar.",
+   "apps": [
+    "proje",
+    "calisan",
+    "satinalma",
+    "satis",
+    "talep"
+   ]
+  },
+  {
+   "name": "Danışmanlık ve profesyonel hizmetler",
+   "text": "Danışmanlık, eğitim, mali müşavirlik, hukuk bürosu. Görüşmeden teklife, tekliften işe ve faturaya; kimin neye ne kadar zaman harcadığı kayıt altında.",
+   "apps": [
+    "firsat",
+    "proje",
+    "satis",
+    "finans",
+    "bilgi"
+   ]
+  },
+  {
+   "name": "Makine ve ekipman kiralama",
+   "text": "İş makinesi, jeneratör, iskele, etkinlik ekipmanı, araç. Neyin kimde olduğu, ne zaman döneceği, kira bedelinin faturası ve geciken dönüşler.",
+   "apps": [
+    "kiralama",
+    "abonelik",
+    "stok",
+    "satis",
+    "finans"
+   ]
+  },
+  {
+   "name": "Abonelikli ve sözleşmeli hizmetler",
+   "text": "Periyodik bakım, tesis yönetimi, güvenlik, temizlik, internet ve barındırma. Sözleşme bir kez girilir; her dönemin faturası kendiliğinden hazırlanır.",
+   "apps": [
+    "abonelik",
+    "servis",
+    "satis",
+    "finans",
+    "destek"
+   ]
+  },
+  {
+   "name": "Taahhüt ve saha işleri",
+   "text": "Elektrik, mekanik tesisat, iklimlendirme, montaj, altyapı. İş bazında malzeme alımı, bütçe ve maliyet; sahadaki ekibin puantajı ve masrafı.",
+   "apps": [
+    "proje",
+    "satinalma",
+    "stok",
+    "calisan",
+    "talep"
+   ]
+  }
+ ],
+ "faq": [
+  {
+   "q": "Derlip nedir?",
+   "a": "Derlip; teknik servis, satış ve fatura, stok, cari hesap, finans, satınalma, proje ve insan kaynaklarını tek programda toplayan bir ERP yazılımıdır. Kurumsal bir programdan beklenen her şeyi, ekibinizin ilk gün kullanabileceği sadelikte sunar."
+  },
+  {
+   "q": "ERP programı kullanmak zor değil mi?",
+   "a": "Çoğu ERP programı haftalarca kurulum ve eğitim ister. Derlip'te ekranlar sade, adımlar kısadır: bir servis kaydı açmak, satış yazmak ya da tahsilat girmek birkaç dokunuş sürer. Yalnızca kullanacağınız uygulamaları açarsınız; ekran gereksiz menülerle dolmaz."
+  },
+  {
+   "q": "Kurulum gerekiyor mu?",
+   "a": "Bulutta kullanırsanız hayır: kaydolursunuz, firmanız bir dakikada kendi adresinde açılır. Dilerseniz aynı programı kendi sunucunuza da kurdurabilirsiniz; o zaman bütün kayıtlar şirketinizin içinde kalır."
+  },
+  {
+   "q": "Telefondan kullanılabilir mi?",
+   "a": "Evet. Derlip önce telefon için tasarlandı ve tarayıcıdan açılır; ayrıca uygulama indirmeniz gerekmez. Teknisyen sahada işi telefondan kapatır, müşterinin imzasını ekranda alır."
+  },
+  {
+   "q": "Ön muhasebe ve cari hesap takibi yapabilir miyim?",
+   "a": "Evet. Müşteri ve tedarikçi bakiyeleri, vade, tahsilat ve ödeme, çek ve senet, kasa ve banka, hesap ekstresi ve kazanç raporu programın içindedir. Resmî defter ve bordro için muhasebecinizin kullandığı programla birlikte çalışır."
+  },
+  {
+   "q": "Mevcut müşteri ve ürün listemi aktarabilir miyim?",
+   "a": "Evet. Müşterilerinizi, ürünlerinizi ve cihazlarınızı Excel'den kopyalayıp yapıştırarak aktarırsınız; sütunlar başlığa göre kendiliğinden eşleşir."
+  },
+  {
+   "q": "Deneme süresi bitince kayıtlarım silinir mi?",
+   "a": "Hayır. Deneme bittiğinde kayıtlarınız durur ve görüntülenebilir; yalnızca yeni kayıt giremezsiniz. Devam etmeye karar verdiğinizde kaldığınız yerden sürdürürsünüz."
+  },
+  {
+   "q": "Yetkileri nasıl sınırlarım?",
+   "a": "Her uygulama için ayrı yetki verirsiniz: görmez, görür, düzenler ya da siler. Bakiye, maliyet ve fatura gibi hassas bilgiler için ayrıca izin tanımlanır; örneğin kasiyer satış yapar ama maliyeti görmez."
+  }
+ ]
+}

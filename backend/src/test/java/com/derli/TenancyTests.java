@@ -213,4 +213,39 @@ class TenancyTests {
         assertThat(call("sifreci.derli.test", null, "POST", "/api/auth/reset", "{\"token\":\"bilinen-anahtar\",\"password\":\"baska-sifre-1\"}").getStatus()).as("tek kullanımlık").isEqualTo(422);
         login("sifreci.derli.test", "unutan", "yeni-sifre-1");
     }
+
+    /** Ters vekilin sertifika sorusu, koşul metinleri ve hatalı şifre sınırı. */
+    @Test
+    void sertifikaSorusuKosulMetniVeGirisSiniri() throws Exception {
+        String signup = "{\"company\":\"Sınır Ltd\",\"slug\":\"sinirli\",\"fullName\":\"Sınırlı\",\"username\":\"sinir\",\"password\":\"deneme-1234\",\"code\":\"davet\"}";
+        assertThat(call("derli.test", null, "POST", "/api/signup", signup).getStatus()).isEqualTo(200);
+        // Yalnızca ana adrese ve gerçek firmaya sertifika alınır
+        assertThat(call("localhost", null, "GET", "/api/public/tls-check?domain=derli.test", null).getStatus()).isEqualTo(200);
+        assertThat(call("localhost", null, "GET", "/api/public/tls-check?domain=sinirli.derli.test", null).getStatus()).isEqualTo(200);
+        assertThat(call("localhost", null, "GET", "/api/public/tls-check?domain=uydurma.derli.test", null).getStatus()).isEqualTo(404);
+        assertThat(call("localhost", null, "GET", "/api/public/tls-check?domain=a.b.derli.test", null).getStatus()).isEqualTo(404);
+        assertThat(call("localhost", null, "GET", "/api/public/tls-check?domain=baska.com", null).getStatus()).isEqualTo(404);
+
+        // Koşul metinlerini ana adresin yöneticisi yazar; firma adresinden de aynı metin okunur
+        MockHttpSession ana = login("derli.test", "admin", "test-sifre-1");
+        MockHttpSession firma = login("sinirli.derli.test", "sinir", "deneme-1234");
+        assertThat(call("sinirli.derli.test", firma, "PUT", "/api/firms/legal", "{\"terms\":\"x\"}").getStatus()).as("firma yöneticisi yazamaz").isEqualTo(404);
+        assertThat(call("derli.test", ana, "PUT", "/api/firms/legal", "{\"terms\":\"Koşullar taslağı\",\"privacy\":\"\",\"email\":\"bilgi@derli.test\"}").getStatus()).isEqualTo(200);
+        String legal = call("sinirli.derli.test", null, "GET", "/api/public/legal", null).getContentAsString(StandardCharsets.UTF_8);
+        assertThat(JsonPath.<String>read(legal, "$.terms")).isEqualTo("Koşullar taslağı");
+        assertThat(JsonPath.<Object>read(legal, "$.privacy")).isNull();
+        assertThat(JsonPath.<String>read(legal, "$.email")).isEqualTo("bilgi@derli.test");
+        // Arama motorları: yalnızca ana adres dizine girer, firma adresi tümüyle kapalıdır; site haritası yayımlanmış koşul sayfasını da sayar
+        assertThat(call("derli.test", null, "GET", "/robots.txt", null).getContentAsString()).contains("Allow: /$").contains("Sitemap: http://derli.test/sitemap.xml");
+        assertThat(call("sinirli.derli.test", null, "GET", "/robots.txt", null).getContentAsString()).isEqualTo("User-agent: *\nDisallow: /\n");
+        assertThat(call("derli.test", null, "GET", "/sitemap.xml", null).getContentAsString()).contains("<loc>http://derli.test/</loc>").contains("/kosullar").doesNotContain("/kvkk");
+        assertThat(call("sinirli.derli.test", null, "GET", "/sitemap.xml", null).getStatus()).isEqualTo(404);
+        assertThat(call("derli.test", ana, "PUT", "/api/firms/legal", "{}").getStatus()).isEqualTo(200);
+
+        // Sekiz hatalı denemeden sonra doğru şifre de kabul edilmez; başka firmadaki aynı ad etkilenmez
+        String bad = "{\"username\":\"sinir\",\"password\":\"yanlis-sifre\"}";
+        for (int i = 0; i < 8; i++) assertThat(call("sinirli.derli.test", null, "POST", "/api/auth/login", bad).getStatus()).isEqualTo(401);
+        assertThat(call("sinirli.derli.test", null, "POST", "/api/auth/login", "{\"username\":\"sinir\",\"password\":\"deneme-1234\"}").getStatus()).isEqualTo(429);
+        assertThat(call("derli.test", null, "POST", "/api/auth/login", bad).getStatus()).as("ana adreste ayrı sayılır").isEqualTo(401);
+    }
 }

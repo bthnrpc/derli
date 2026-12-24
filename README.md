@@ -47,12 +47,13 @@ java -jar build/libs/derli.jar
 | `DERLI_EINVOICE_USER` | boş | Uyumsoft servis kullanıcısı |
 | `DERLI_EINVOICE_KEY`, `DERLI_EINVOICE_TEST` | boş, true | Nilvera anahtarı veya Uyumsoft parolası; canlıda TEST `false` yapılmalı |
 | `DERLI_COOKIE_SECURE` | false | HTTPS arkasında **true** yapılmalı |
+| `DERLI_FORWARD_HEADERS` | `none` | Ters vekil (Caddy) arkasında `native`: bağlantılar https ile kurulur, isteğin gerçek adresi görülür |
 
 ## Canlıya çıkmadan önce
 
 - HTTPS (ters vekil) ve `DERLI_COOKIE_SECURE=true`
 - Güçlü veritabanı şifresi, otomatik yedek ve geri yükleme denemesi
-- Giriş denemesi sınırlama (henüz yok)
+- Ortak bulut kurulumu: [docs/bulut-kurulumu.md](docs/bulut-kurulumu.md)
 - KDV, tevkifat ve fatura akışının mali müşavirce onaylanması
 - e-Fatura, Mikro ve Logo bağlantıları gerçek sistemde denenmedi ([docs/entegrasyonlar.md](docs/entegrasyonlar.md)); önce entegratörün deneme ortamında ve Logo deneme firmasında sınanmalı
 - Puantaj katsayılarının mali müşavirce onaylanması

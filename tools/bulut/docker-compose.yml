@@ -1,0 +1,58 @@
+# Derlip ortak bulut: veritabanı ve uygulama. Ters vekil (Caddy) ve Cloudflare sunucuda ayrıca durur, bu dosya onlara dokunmaz.
+# Sunucuda başka projeler de çalışır: bu yüzden proje adı sabittir (kapların ve birimlerin adı "derlip-" ile başlar),
+# dışarıya hiçbir kapı açılmaz, uygulama yalnızca sunucunun kendisinden (127.0.0.1) dinler ve Caddy oraya yönlendirir.
+name: derlip
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: derli
+      POSTGRES_USER: derli
+      POSTGRES_PASSWORD: ${DERLI_DB_PASSWORD:?.env icinde DERLI_DB_PASSWORD verilmeli}
+      TZ: Europe/Istanbul
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U derli"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    # Firma başına bir veritabanı ve küçük bir bağlantı havuzu açılır; firma sayısı arttıkça bu sınır yükseltilir
+    command: ["postgres", "-c", "max_connections=${DB_MAX_CONNECTIONS:-300}", "-c", "shared_buffers=${DB_SHARED_BUFFERS:-512MB}"]
+
+  app:
+    build:
+      context: ../..
+      dockerfile: tools/bulut/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DERLI_DB_URL: jdbc:postgresql://db:5432/derli
+      DERLI_DB_USER: derli
+      DERLI_DB_PASSWORD: ${DERLI_DB_PASSWORD}
+      DERLI_ADMIN_USER: ${DERLI_ADMIN_USER:-admin}
+      DERLI_ADMIN_PASSWORD: ${DERLI_ADMIN_PASSWORD:?.env icinde DERLI_ADMIN_PASSWORD verilmeli}
+      DERLI_TENANCY: "true"
+      DERLI_DOMAIN: ${DERLI_DOMAIN:?.env icinde DERLI_DOMAIN verilmeli}
+      DERLI_BASE_URL: https://${DERLI_DOMAIN}
+      DERLI_TRIAL_DAYS: ${DERLI_TRIAL_DAYS:-10}
+      DERLI_SIGNUP_VERIFY: ${DERLI_SIGNUP_VERIFY:-true}
+      DERLI_SIGNUP_CODE: ${DERLI_SIGNUP_CODE:-}
+      DERLI_MODULES: ${DERLI_MODULES:-servis,stok,satis,proje,personel,talep,firsat,abonelik,kiralama,pos,destek}
+      DERLI_PAID_MODULES: ${DERLI_PAID_MODULES:-}
+      DERLI_FILES_DIR: /uygulama/dosyalar
+      DERLI_COOKIE_SECURE: "true"
+      DERLI_FORWARD_HEADERS: native
+    volumes:
+      - ${DOSYA_DIR:-./dosyalar}:/uygulama/dosyalar
+    ports:
+      - "127.0.0.1:${DERLI_PORT:-8095}:8095"
+    deploy:
+      resources:
+        limits:
+          memory: ${APP_MEMORY:-2g}
+volumes:
+  db:

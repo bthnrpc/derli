@@ -1,0 +1,38 @@
+# Derlip için Caddy bloğu. Sunucudaki kendi Caddyfile'ınıza EKLENİR; bu dosya tek başına kullanılmaz ve başka sitelerinize dokunmaz.
+# ornek.com yerine alan adınızı, 8095 yerine .env içindeki DERLI_PORT değerini yazın.
+#
+# Cloudflare ile (önerilen): DNS'te "ornek.com" ve "*.ornek.com" kayıtları sunucuya gider ve turuncu bulut açıktır.
+# SSL/TLS kipi "Full (strict)" olmalı. Sunucudaki sertifika için Cloudflare'in "Origin Certificate"ı kullanılır:
+# SSL/TLS > Origin Server > Create Certificate, alan adları "ornek.com, *.ornek.com". Verdiği iki dosyayı aşağıdaki yollara koyun.
+# Böylece her yeni firma için ayrı sertifika alınmaz; joker sertifika hepsini kapsar.
+
+ornek.com, *.ornek.com {
+	tls /etc/caddy/sertifika/derlip-origin.pem /etc/caddy/sertifika/derlip-origin.key
+
+	encode zstd gzip
+	# Dosya yükleme sınırı uygulamadaki sınırla aynıdır
+	request_body {
+		max_size 26MB
+	}
+	reverse_proxy 127.0.0.1:8095 {
+		# İsteğin gerçek adresi (kayıt sınırı ona göre çalışır) Cloudflare'in başlığından alınır
+		header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
+	}
+}
+
+# Cloudflare KULLANMAYACAKSANIZ yukarıdaki blok yerine bunu kullanın: Caddy her alan adı için sertifikayı ilk istekte kendisi alır,
+# almadan önce uygulamaya "bu adres gerçek bir firma mı" diye sorar. Let's Encrypt haftada yaklaşık 50 yeni sertifika verir;
+# daha hızlı büyürseniz DNS doğrulamalı joker sertifikaya geçin.
+#
+# {
+# 	on_demand_tls {
+# 		ask http://127.0.0.1:8095/api/public/tls-check
+# 	}
+# }
+# ornek.com, *.ornek.com {
+# 	tls {
+# 		on_demand
+# 	}
+# 	encode zstd gzip
+# 	reverse_proxy 127.0.0.1:8095
+# }

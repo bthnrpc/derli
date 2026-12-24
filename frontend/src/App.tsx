@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { type CSSProperties, type FormEvent, useEffect, useState } from 'react';
-import { Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { api, ApiError, can, type Me, type Org, usePickedBranches, useGet, may } from './api';
 import { type Module, ModuleIcon, modulesFor } from './modules';
 import { ChequePage, Cheques } from './pages/Cheques';
@@ -42,6 +42,7 @@ import { ProjectPage } from './pages/work/ProjectPage';
 import { JiraImport } from './pages/work/JiraImport';
 import { Signup, type SignupInfo } from './pages/Signup';
 import { Forgot, publicAuthPage } from './pages/Public';
+import { Landing, publicLegalPage } from './pages/Landing';
 import { FirmPage, Firms } from './pages/Firms';
 import { JiraBoard, JiraHome, JiraSettings } from './pages/jira/Jira';
 import { MyTasks, NewTask, TaskPage } from './pages/work/Tasks';
@@ -49,12 +50,16 @@ import { SearchBody, SearchPage } from './pages/Search';
 import { SettingsPage } from './pages/Settings';
 import { NewTicket, TicketPage, Tickets, Workshop } from './pages/Tickets';
 
+/** Sunucunun sayfaya koyduğu ilk bilgi (tenant/SeoController): kayıt açık mı, ziyaretçinin oturumu var mı. */
+const boot = (window as unknown as { __derli?: { signup?: SignupInfo; guest?: boolean } }).__derli;
+
 export function App() {
   const me = useGet<Me>('/auth/me');
   // Herkese açık destek formu ve izleme sayfası oturum aramaz
-  const open = publicHelpPage() ?? publicAuthPage();
+  const open = publicHelpPage() ?? publicAuthPage() ?? publicLegalPage();
   if (open) return open;
-  if (me.isPending) return <p className="hint">Yükleniyor…</p>;
+  // Sunucu sayfayla birlikte ziyaretçinin oturumu olmadığını söylediyse cevabı beklemeden giriş ya da tanıtım çizilir; arada başka ekran görünüp kaybolmaz
+  if (me.isPending) return boot?.guest ? <Login /> : <p className="hint">Yükleniyor…</p>;
   if (me.error instanceof ApiError && me.error.status === 401) return <Login />;
   // Bağlantı anlık koparsa eldeki veriyle devam edilir
   if (!me.data) return <div className="hint"><p>{me.error?.message}</p><button className="btn" onClick={() => me.refetch()}>Tekrar dene</button></div>;
@@ -318,9 +323,14 @@ const Icon = ({ d }: { d: string }) => (
 function Login() {
   const client = useQueryClient();
   // Çok firmalı kurulumun ana adresinde yeni firma kaydı da yapılabilir
-  const signup = useGet<SignupInfo>('/signup/info').data;
-  const [register, setRegister] = useState(false);
+  const asked = useGet<SignupInfo>('/signup/info', !boot?.signup);
+  const signup = boot?.signup ?? asked.data;
   const [forgot, setForgot] = useState(false);
+  // Ortak bulutun ana adresinde ziyaretçi önce tanıtım sayfasını görür; giriş ve kayıt kendi adresindedir (/giris, /kayit), geri tuşu çalışır
+  const { pathname } = useLocation();
+  const go = useNavigate();
+  const register = pathname === '/kayit';
+  const setRegister = (on: boolean) => go(on ? '/kayit' : '/giris');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const submit = async (e: FormEvent<HTMLFormElement>) => {
@@ -337,12 +347,15 @@ function Login() {
       setBusy(false);
     }
   };
+  // Kayıt bilgisi gelmeden giriş ekranı çizilmez: tanıtım açılacaksa önce giriş ekranı görünüp kayboluyordu
+  if (!signup && asked.isPending) return null;
   if (register && signup?.open) return <Signup info={signup} onBack={() => setRegister(false)} />;
   if (forgot) return <Forgot onBack={() => setForgot(false)} />;
+  if (signup?.open && pathname === '/') return <Landing info={signup} onSignup={() => setRegister(true)} onLogin={() => go('/giris')} />;
   return (
     <main className="login">
       <form onSubmit={submit}>
-        <p className="brand">derlip</p>
+        {signup?.open ? <Link to="/" className="brand">derlip</Link> : <p className="brand">derlip</p>}
         <p className="muted">Hesabınızla giriş yapın</p>
         <div className="field"><label htmlFor="u">Kullanıcı adı</label><input id="u" name="username" autoComplete="username" autoCapitalize="none" required /></div>
         <div className="field"><label htmlFor="p">Şifre</label><input id="p" name="password" type="password" autoComplete="current-password" required /></div>
