@@ -60,11 +60,13 @@ public class CustomerLists {
 
     private final JdbcClient jdbc;
     private final Balances balances;
+    private final com.derli.security.Access access;
     private final com.derli.settings.SettingsController settings;
 
     @GetMapping("/page")
     Paging.Page<CustomerController.CustomerDto> page(@RequestParam Map<String, String> p, @RequestParam(required = false) Integer page, @RequestParam(required = false) Integer size) {
-        var all = balances.all().values();
+        // "Hesap hareketlerini görür" izni olmayan bakiyeyi görmez: liste bakiyesiz kurulur, borca göre süzgeç ve toplam sıfır gelir
+        java.util.Collection<Balances.Balance> all = access.has("musteri.cari") ? balances.all().values() : java.util.List.of();
         Paging.Where base = new Paging.Where().param("bIds", all.stream().map(b -> String.valueOf(b.customerId())).collect(Collectors.joining(",")))
                 .param("bBalances", all.stream().map(b -> b.balance().toPlainString()).collect(Collectors.joining(","))).param("bOverdues", all.stream().map(b -> b.overdue().toPlainString()).collect(Collectors.joining(",")));
         if (has(p, "q")) base.and(Paging.search("c.search", "fg.search"), "q", p.get("q").trim());
@@ -127,7 +129,8 @@ public class CustomerLists {
     /** Alacakların yaşı: bütün borçlu müşteriler, son hareketlerine göre dört dilimde. Finans ekranındaki özet kutusu bunu kullanır. */
     @GetMapping("/aging")
     List<Age> aging() {
-        var all = balances.all().values();
+        // "Hesap hareketlerini görür" izni olmayan bakiyeyi görmez: liste bakiyesiz kurulur, borca göre süzgeç ve toplam sıfır gelir
+        java.util.Collection<Balances.Balance> all = access.has("musteri.cari") ? balances.all().values() : java.util.List.of();
         return ages(new Paging.Where().param("bIds", all.stream().map(b -> String.valueOf(b.customerId())).collect(Collectors.joining(",")))
                 .param("bBalances", all.stream().map(b -> b.balance().toPlainString()).collect(Collectors.joining(","))).param("bOverdues", all.stream().map(b -> b.overdue().toPlainString()).collect(Collectors.joining(","))), buckets());
     }
@@ -150,7 +153,8 @@ public class CustomerLists {
                  select o.order_date, coalesce(o.source_kind, 'SALE'), l.description, l.qty, l.unit, l.net from sale_order_line l join sale_order o on o.id = l.order_id where o.customer_id = :c and o.status = 'DONE') g
                 """;
         BigDecimal bought = jdbc.sql("select coalesce(sum(g.net), 0) from " + given + " where extract(year from g.day) = extract(year from current_date)").param("c", id).query(BigDecimal.class).single();
-        List<Month> flow = jdbc.sql("""
+        // Borç ve ödeme akışı cari bilgisidir
+        List<Month> flow = !access.has("musteri.cari") ? List.of() : jdbc.sql("""
                 select to_char(m, 'YYYY-MM') as month,
                        greatest(0, coalesce(sum(l.debit) filter (where l.type in ('INVOICE','SALE','SERVICE','CARRY')), 0) - coalesce(sum(l.credit) filter (where l.type in ('INVOICE_CANCEL','SALE_CANCEL','SERVICE_CANCEL')), 0)) as given,
                        greatest(0, coalesce(sum(l.credit) filter (where l.type in ('PAYMENT','CHEQUE','CARRY')), 0) - coalesce(sum(l.debit) filter (where l.type in ('CHEQUE_RETURN','PAYMENT_CANCEL','REFUND')), 0)) as paid

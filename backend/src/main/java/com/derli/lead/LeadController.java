@@ -49,6 +49,7 @@ public class LeadController {
     private final JdbcClient jdbc;
     private final DocumentNumbers numbers;
     private final CurrentUser currentUser;
+    private final com.derli.security.Access access;
     private final Activity activity;
     private final CustomerRepository customers;
     private final Modules modules;
@@ -68,7 +69,7 @@ public class LeadController {
     @Transactional(readOnly = true)
     Options options() {
         return new Options(defs("LEAD_STAGE"), defs("LEAD_LOST_REASON"), defs("CUSTOMER_SOURCE"),
-                jdbc.sql("select id, full_name as name from app_user where active and role in ('ADMIN','OFFICE') order by full_name").query(Option.class).list(), modules.has(Modules.SATIS));
+                jdbc.sql("select a.id, a.full_name as name from app_user a where a.active and " + com.derli.security.Access.sqlCan("a", com.derli.security.Access.FIRSAT) + " order by a.full_name").query(Option.class).list(), modules.has(Modules.SATIS));
     }
 
     private List<Option> defs(String kind) {
@@ -83,6 +84,7 @@ public class LeadController {
         if (has(p, "q")) base.and(Paging.search("l.search", "c.search"), "q", p.get("q").trim());
         if (has(p, "customerId")) base.and("l.customer_id = :customer", "customer", Long.parseLong(p.get("customerId")));
         if ("ben".equals(p.get("kim"))) base.and("l.owner_user_id = :me", "me", currentUser.get().getId());
+        if (!access.has("firsat.hepsi")) base.and("l.owner_user_id is null or l.owner_user_id = :self", "self", currentUser.get().getId());
         Paging.Where full = base.copy();
         String f = p.getOrDefault("f", "acik");
         if (f.equals("acik")) full.and("l.status = 'OPEN'");
@@ -107,18 +109,26 @@ public class LeadController {
         return new Paging.Page<>(rows, total, facets);
     }
 
+    /** "Bütün fırsatları görür" izni olmayan yalnızca kendi fırsatını ve sahipsiz olanı açar. */
+    private void guard(Long id) {
+        if (access.has("firsat.hepsi")) return;
+        Long owner = jdbc.sql("select owner_user_id from lead where id = :id").param("id", id).query((rs, n) -> (Long) rs.getObject(1)).optional().orElse(null);
+        if (owner != null && !owner.equals(currentUser.get().getId())) throw ApiException.forbidden();
+    }
+
     /** Pano: açık fırsatlar (en çok 500), aşama sırasıyla. */
     @GetMapping("/board")
     @Transactional(readOnly = true)
     List<Row> board(@RequestParam(required = false) String kim) {
         boolean mine = "ben".equals(kim);
-        return jdbc.sql(COLS + FROM + " where l.status = 'OPEN' and (:all or l.owner_user_id = :me) order by st.sort, l.expected_close nulls last, l.id desc limit 500")
-                .param("all", !mine).param("me", currentUser.get().getId()).query(Row.class).list();
+        return jdbc.sql(COLS + FROM + " where l.status = 'OPEN' and (:all or l.owner_user_id = :me) and (:wide or l.owner_user_id is null or l.owner_user_id = :me) order by st.sort, l.expected_close nulls last, l.id desc limit 500")
+                .param("all", !mine).param("wide", access.has("firsat.hepsi")).param("me", currentUser.get().getId()).query(Row.class).list();
     }
 
     @GetMapping("/{id}")
     @Transactional(readOnly = true)
     public Detail get(@PathVariable Long id) {
+        guard(id);
         Row r = jdbc.sql(COLS + FROM + " where l.id = :id").param("id", id).query(Row.class).optional().orElseThrow(() -> ApiException.notFound("Fırsat"));
         return jdbc.sql("""
                 select l.company_name, l.source_id, sd.name, l.lost_reason_id, lr.name, l.note, l.sale_id, s.no, s.status, l.closed_at
@@ -142,6 +152,7 @@ public class LeadController {
 
     @PutMapping("/{id}")
     Detail update(@PathVariable Long id, @Valid @RequestBody Input in) {
+        guard(id);
         Detail d = get(id);
         check(in);
         bind(jdbc.sql("""
@@ -171,6 +182,7 @@ public class LeadController {
 
     @PutMapping("/{id}/stage")
     Detail stage(@PathVariable Long id, @Valid @RequestBody Stage in) {
+        guard(id);
         Detail d = get(id);
         if (!d.lead().status().equals("OPEN")) throw ApiException.rule("Kapanmış fırsatın aşaması değişmez; önce yeniden açın");
         String name = stageName(in.stageId());
@@ -182,6 +194,7 @@ public class LeadController {
 
     @PostMapping("/{id}/won")
     Detail won(@PathVariable Long id) {
+        guard(id);
         if (!get(id).lead().status().equals("OPEN")) throw ApiException.rule("Fırsat zaten kapanmış");
         jdbc.sql("update lead set status = 'WON', probability = 100, closed_at = now(), lost_reason_id = null where id = :id").param("id", id).update();
         activity.flow("LEAD", id, "Kazanıldı");
@@ -190,6 +203,7 @@ public class LeadController {
 
     @PostMapping("/{id}/lost")
     Detail lost(@PathVariable Long id, @Valid @RequestBody Lost in) {
+        guard(id);
         if (!get(id).lead().status().equals("OPEN")) throw ApiException.rule("Fırsat zaten kapanmış");
         String reason = jdbc.sql("select name from definition where id = :i and kind = 'LEAD_LOST_REASON'").param("i", in.reasonId()).query(String.class).optional().orElseThrow(() -> ApiException.notFound("Neden"));
         jdbc.sql("update lead set status = 'LOST', probability = 0, closed_at = now(), lost_reason_id = :r where id = :id").param("r", in.reasonId()).param("id", id).update();
@@ -199,6 +213,7 @@ public class LeadController {
 
     @PostMapping("/{id}/reopen")
     Detail reopen(@PathVariable Long id) {
+        guard(id);
         if (get(id).lead().status().equals("OPEN")) throw ApiException.rule("Fırsat zaten açık");
         jdbc.sql("update lead set status = 'OPEN', probability = 50, closed_at = null, lost_reason_id = null where id = :id").param("id", id).update();
         activity.flow("LEAD", id, "Yeniden açıldı");
@@ -208,6 +223,7 @@ public class LeadController {
     /** Müşteri kartı olmayan fırsattan kart açar: firma adı (yoksa kişi adı) unvan olur, telefon, e-posta ve edinme şekli taşınır. */
     @PostMapping("/{id}/customer")
     Detail toCustomer(@PathVariable Long id) {
+        guard(id);
         Detail d = get(id);
         if (d.lead().customerId() != null) throw ApiException.rule("Fırsat zaten bir müşteriye bağlı");
         Customer c = new Customer();
@@ -226,6 +242,7 @@ public class LeadController {
     /** Satış uygulamasında yazılan teklif fırsata bağlanır (boş gönderilirse bağ kalkar). Teklifin tutarı fırsatın beklenen tutarı olur. */
     @PutMapping("/{id}/sale")
     Detail link(@PathVariable Long id, @RequestBody SaleLink in) {
+        guard(id);
         Detail d = get(id);
         if (in.saleId() == null) {
             jdbc.sql("update lead set sale_id = null where id = :id").param("id", id).update();
@@ -242,6 +259,7 @@ public class LeadController {
 
     @DeleteMapping("/{id}")
     void delete(@PathVariable Long id) {
+        guard(id);
         get(id);
         jdbc.sql("delete from lead where id = :id").param("id", id).update();
     }

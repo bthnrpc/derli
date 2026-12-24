@@ -1,5 +1,5 @@
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { type Contract, type Customer, type Device, type FirmGroup, type Me, type TicketRow, useGet, usePage, useSend } from '../api';
+import { type Contract, type Customer, type Device, type FirmGroup, type Me, type TicketRow, useGet, usePage, useSend, useMay } from '../api';
 import { day, money } from '../format';
 import { Card, ConfirmButton, Facts, FormPage, Loaded, Page, Row, Stat, Table, Tabs, useSort, useSub } from '../ui';
 import { RecordSide } from './Collab';
@@ -92,6 +92,7 @@ const DOC = { INVOICE: ['Fatura', '/faturalar/'], SALE: ['Satış', '/satislar/'
 /** Tahsilatın kendi sayfası: açıklama ve gönderen hesap düzeltilir, dekont eklenir, not düşülür. Tutar ve tarih değişmez; yanlış tahsilat iptal edilir. */
 export function PaymentPage() {
   const { id } = useParams();
+  const edits = useMay('musteri.tahsilat');
   const q = useGet<Payment>(`/customers/payments/${id}`);
   const [sub, open] = useSub();
   const send = useSend('Kaydedildi');
@@ -102,13 +103,13 @@ export function PaymentPage() {
     extra={<p className="muted">Tutar ve tarih sonradan değiştirilemez. Yanlış girildiyse tahsilatı iptal edip yeniden girin.</p>}
     onSubmit={(v) => send.mutate({ path: `/customers/payments/${p.id}`, method: 'PUT', body: v }, { onSuccess: () => open(null) })} />;
   return (
-    <Page title={`Tahsilat, ${money(p.amount)}`} sub={p.customerTitle} back={`/musteriler/${p.customerId}?t=hareket`} action={<>{p.cancelled && <span className="badge gray">İptal edildi</span>}{!p.cancelled && <button className="btn small" onClick={() => open('duzenle')}>Düzenle</button>}</>}>
+    <Page title={`Tahsilat, ${money(p.amount)}`} sub={p.customerTitle} back={`/musteriler/${p.customerId}?t=hareket`} action={<>{p.cancelled && <span className="badge gray">İptal edildi</span>}{edits && !p.cancelled && <button className="btn small" onClick={() => open('duzenle')}>Düzenle</button>}</>}>
       <div className="grid main">
         <div className="stack">
           <Card title="Bilgiler"><Row to={`/musteriler/${p.customerId}`} title={p.customerTitle} sub="Müşteri kartını aç" />
             <Facts items={[['Tutar', money(p.amount)], ['Tarih', day(p.date)], ['Ödeme yöntemi', p.method], ['Hangi belge için', p.linkKind && p.linkId ? <Link className="link-plain" to={DOC[p.linkKind][1] + p.linkId}>{DOC[p.linkKind][0]} {p.reference}</Link> : 'Belgeye bağlanmadı, en eski borçtan düşülür'],
               ['Gönderen hesap', p.senderAccount ?? '–'], ['Açıklama', p.note ?? '–'], ['Kaydeden', p.createdBy]]} /></Card>
-          {!p.cancelled && <div className="actions"><ConfirmButton className="btn danger" label="Tahsilatı iptal et" confirm="İptal et" disabled={send.isPending}
+          {edits && !p.cancelled && <div className="actions"><ConfirmButton className="btn danger" label="Tahsilatı iptal et" confirm="İptal et" disabled={send.isPending}
             question={`${money(p.amount)} tahsilat iptal edilecek: müşterinin borcu ve bağlı belge yeniden açılır, para kasadan ya da bankadan geri çıkar. Kayıt silinmez, iptal edildi olarak kalır.`} onConfirm={() => send.mutate({ path: `/customers/payments/${p.id}/cancel` })} /></div>}
         </div>
         <RecordSide entity="PAYMENT" id={p.id} />

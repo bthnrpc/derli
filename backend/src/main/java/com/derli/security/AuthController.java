@@ -29,12 +29,15 @@ public class AuthController {
     private final Modules modules;
     private final com.derli.settings.Features features;
     private final Access access;
+    private final RoleController roles;
     private final HttpSessionSecurityContextRepository contexts = new HttpSessionSecurityContextRepository();
 
     public record Login(@NotBlank String username, @NotBlank String password) {}
     /** modules: anlaşmada açık olup kullanıcının da görebildiği modüller. access: alan başına yetki düzeyi. */
     /** features: açık uygulama içi özellikler (fiyat listesi, sevk irsaliyesi gibi). */
-    public record Me(Long id, String username, String fullName, AppUser.Role role, java.util.Set<String> modules, java.util.Map<String, Access.Level> access, java.util.Set<String> features) {}
+    /** perms: özel izinler. office: paylaşılan kayıtlarla çalışır (yalnız kendi işini, mesaisini gören değildir). */
+    public record Me(Long id, String username, String fullName, AppUser.Role role, java.util.Set<String> modules, java.util.Map<String, Access.Level> access, java.util.Set<String> features,
+                     java.util.Set<String> perms, boolean office, String roleName) {}
     public record PasswordChange(@NotBlank String current, @NotBlank @Size(min = 8, max = 72) String next) {}
 
     /** SPA ilk açılışta çağırır; XSRF-TOKEN çerezi yazılır. */
@@ -69,11 +72,12 @@ public class AuthController {
     @GetMapping("/me")
     Me me() {
         AppUser u = currentUser.get();
-        var levels = access.of(u);
+        var grant = access.grant(u);
+        var levels = grant.levels();
         var open = new java.util.LinkedHashSet<>(modules.open());
         // Modül anahtarı yetki bölümüyle aynıdır (insan kaynakları dışında); bölümü göremeyen kullanıcıya modül de görünmez
-        open.removeIf(m -> levels.get(m.equals(Modules.PERSONEL) ? Access.IK : m) == Access.Level.NONE);
-        return new Me(u.getId(), u.getUsername(), u.getFullName(), u.getRole(), open, levels, features.open());
+        open.removeIf(m -> levels.get(Access.areaOf(m)) == Access.Level.NONE);
+        return new Me(u.getId(), u.getUsername(), u.getFullName(), u.getRole(), open, levels, features.open(), grant.perms(), Access.office(grant), roles.nameOf(u));
     }
 
     @PostMapping("/password")

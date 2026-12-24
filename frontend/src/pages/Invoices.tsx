@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { FilterBox, groupBy } from '../filter';
 import { EInvoiceCard } from './EInvoice';
 import { Link, useParams } from 'react-router-dom';
-import { type CodeOption, type Invoice, useDebounced, useGet, usePage, useSend } from '../api';
+import { type CodeOption, type Invoice, useDebounced, useGet, usePage, useSend, useMay } from '../api';
 import { Chart, monthLabel, seriesColor } from '../charts';
 import { day, money, num, T, today } from '../format';
 import { Card, ConfirmButton, Facts, FormPage, Loaded, Page, type Paged, Row, Stat, Table, usePeriod, useSort, useSub } from '../ui';
@@ -57,6 +57,7 @@ export function Invoices() {
 
 export function InvoicePage() {
   const { id } = useParams();
+  const mayIssue = useMay('satis.fatura');
   const q = useGet<Invoice>(`/invoices/${id}`);
   const codes = useGet<CodeOption[]>('/lookup/withholding-codes');
   const send = useSend('Fatura güncellendi');
@@ -68,7 +69,7 @@ export function InvoicePage() {
     onSubmit={(v) => send.mutate({ path: `/invoices/${i.id}/withholding`, method: 'PUT', body: v }, { onSuccess: () => open(null) })} />;
   return (
     <Page title={i.no ?? 'Fatura taslağı'} sub={i.customerTitle} back="/faturalar" action={<><PayBadge i={i} /><PrintButton doc={{ kind: i.status === 'DRAFT' ? 'Fatura taslağı' : 'Fatura', no: i.no ?? 'Taslak', date: i.issueDate, extra: i.dueDate ? [['Vade', day(i.dueDate)]] : [], lines: i.lines, net: i.net, vat: i.vat, total: i.payable,
-      totals: i.withheld ? [['KDV tevkifatı', -i.withheld]] : [], ref: { kind: 'INVOICE', id: i.id }, customer: { title: i.customerTitle, taxNo: i.customerTaxNo, taxOffice: i.customerTaxOffice, address: i.customerAddress } }} />{i.status === 'ISSUED' && i.openAmount > 0 && <Link className="btn small" to={`/musteriler/${i.customerId}?s=tahsilat&belge=INVOICE:${i.id}&tutar=${i.openAmount}`}>Tahsilat gir</Link>}{i.status === 'DRAFT' && <ConfirmButton className="btn small primary" label="Kesinleştir" confirm="Kesinleştir" disabled={send.isPending} onConfirm={() => act('issue')} question={`${money(i.payable)} tutarında fatura numaralanıp ${i.customerTitle} hesabına borç yazılacak.`} />}</>}>
+      totals: i.withheld ? [['KDV tevkifatı', -i.withheld]] : [], ref: { kind: 'INVOICE', id: i.id }, customer: { title: i.customerTitle, taxNo: i.customerTaxNo, taxOffice: i.customerTaxOffice, address: i.customerAddress } }} />{i.status === 'ISSUED' && i.openAmount > 0 && <Link className="btn small" to={`/musteriler/${i.customerId}?s=tahsilat&belge=INVOICE:${i.id}&tutar=${i.openAmount}`}>Tahsilat gir</Link>}{mayIssue && i.status === 'DRAFT' && <ConfirmButton className="btn small primary" label="Kesinleştir" confirm="Kesinleştir" disabled={send.isPending} onConfirm={() => act('issue')} question={`${money(i.payable)} tutarında fatura numaralanıp ${i.customerTitle} hesabına borç yazılacak.`} />}</>}>
       <div className="grid main">
         <div className="stack">
         <Table rows={i.lines.map((l, n) => ({ ...l, n }))} rowKey={(l) => l.n} empty="Kalem yok."

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { type Option, type ProductOption, useDefs, useGet, useSend } from '../api';
+import { type Option, type ProductOption, useDefs, useGet, useMay, useSend } from '../api';
 import { PrintButton } from '../doc';
 import { editNumber, fold, moment, money, num, parseNumber, today } from '../format';
 import { Card, Chips, Loaded, Page, Picker, Row, Stat, Table } from '../ui';
@@ -27,6 +27,7 @@ export function Pos() {
   const [customerId, setCustomer] = useState<number | null>(null);
   const [method, setMethod] = useState('');
   const [invoice, setInvoice] = useState(false);
+  const mayInvoice = useMay('satis.fatura');
   const [done, setDone] = useState<(Done & { lines: CartLine[]; invoice: boolean }) | null>(null);
   const box = useRef<HTMLInputElement>(null);
   const prices = useGet<{ listName: string | null; items: PriceItem[] }>(`/price-lists/prices?customerId=${customerId}`, !!customerId).data;
@@ -93,7 +94,7 @@ export function Pos() {
           <Card title="Ödeme">
             <div className="stats"><Stat label={invoice ? 'Toplam (KDV dahil)' : 'Toplam'} value={money(total)} hint={invoice ? `${money(net)} + ${money(vat)} KDV` : `${cart.length} kalem, KDV yok`} /></div>
             <div className="pad"><Picker label="Müşteri" options={customers.map((c) => ({ id: c.id, label: c.label }))} value={customerId} onChange={setCustomer} hint={customerId ? (prices?.listName ? `${prices.listName} fiyatları yeni eklenen ürünlere uygulanır` : undefined) : `Seçilmezse "${walkin?.title ?? 'Perakende müşteri'}" kartına yazılır`} /></div>
-            <label className="check pad"><input type="checkbox" checked={invoice} onChange={(e) => setInvoice(e.target.checked)} /><span>Fatura kes<small>Fatura kesilir ve KDV eklenir. Kapalıyken cari satış olur, KDV yazılmaz.</small></span></label>
+            {mayInvoice && <label className="check pad"><input type="checkbox" checked={invoice} onChange={(e) => setInvoice(e.target.checked)} /><span>Fatura kes<small>Fatura kesilir ve KDV eklenir. Kapalıyken cari satış olur, KDV yazılmaz.</small></span></label>}
             <div className="pad"><Chips value={methodId} onChange={setMethod} options={methods.active.map((m): [string, string] => [String(m.id), m.name])} /></div>
             <div className="actions"><button className="btn primary" style={{ flex: 1, minHeight: 52, fontSize: '1.1rem' }} disabled={!valid || send.isPending} onClick={sell}>{send.isPending ? 'Kaydediliyor…' : `Satışı tamamla, ${money(total)}`}</button></div>
           </Card>

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { FilterBox } from '../filter';
 import { Link, useSearchParams } from 'react-router-dom';
-import { type Age, useDefs, useGet, useSend } from '../api';
+import { type Age, useDefs, useGet, useSend, useMay } from '../api';
 import { Chart, seriesColor } from '../charts';
 import { day, fold, money, today } from '../format';
 import { Card, ConfirmButton, FormPage, Loaded, Page, Row, Stat, Table, useSub, Tabs } from '../ui';
@@ -17,6 +17,7 @@ export function Finance() {
   const methods = useDefs('PAYMENT_METHOD');
   const [params, setParams] = useSearchParams();
   const [sub, open] = useSub();
+  const edits = useMay('finans.hareket');
   const send = useSend('Kaydedildi');
   const close = () => open(null);
   const done = { onSuccess: close };
@@ -39,12 +40,12 @@ export function Finance() {
     onSubmit={(v) => send.mutate({ path: '/finance/transfer', body: { ...v, fromId: Number(v.fromId), toId: Number(v.toId) } }, done)} />;
   const tab = params.get('t') ?? 'akis';
   return (
-    <Page title="Finans" sub="Kasa, banka ve önümüzdeki haftalar" action={<><button className="btn small" disabled={live.length < 2} onClick={() => open('aktarim')}>Aktarım</button><button className="btn small primary" onClick={() => open('hareket')}>Para girişi / çıkışı</button></>}>
+    <Page title="Finans" sub="Kasa, banka ve önümüzdeki haftalar" action={edits && <><button className="btn small" disabled={live.length < 2} onClick={() => open('aktarim')}>Aktarım</button><button className="btn small primary" onClick={() => open('hareket')}>Para girişi / çıkışı</button></>}>
       <div className="stats">{live.map((a) => <button key={a.id} className="stat" onClick={() => setParams({ t: 'hareket', h: String(a.id) })}><span>{a.name}</span><b className={a.balance < 0 ? 'neg' : ''}>{money(a.balance)}</b><small>{a.kind === 'CASH' ? 'Kasa' : 'Banka'}</small></button>)}<Stat label="Toplam" value={money(live.reduce((s, a) => s + a.balance, 0))} /></div>
       <Tabs value={tab} onChange={(t) => setParams({ t }, { replace: true })} options={[['akis', 'Nakit akışı'], ['hareket', 'Hareketler'], ['hesap', 'Hesaplar', list.length]]} />
       {tab === 'akis' && <CashFlow />}
       {tab === 'hareket' && <Entries accounts={list} account={params.get('h') ?? ''} onAccount={(h) => setParams({ t: 'hareket', ...(h ? { h } : {}) }, { replace: true })} />}
-      {tab === 'hesap' && <Card title="Hesaplar" action={<button className="btn small" onClick={() => open('hesap:yeni')}>Yeni hesap</button>}>{list.map((a) => <Row key={a.id} onClick={() => open(`hesap:${a.id}`)} faded={!a.active} title={a.name} sub={[a.kind === 'CASH' ? 'Kasa' : 'Banka', a.iban, a.methodIds.map((m) => methods.name(m)).join(', ')].filter(Boolean).join('. ')} right={money(a.balance)} />)}</Card>}
+      {tab === 'hesap' && <Card title="Hesaplar" action={edits && <button className="btn small" onClick={() => open('hesap:yeni')}>Yeni hesap</button>}>{list.map((a) => <Row key={a.id} onClick={edits ? () => open(`hesap:${a.id}`) : undefined} faded={!a.active} title={a.name} sub={[a.kind === 'CASH' ? 'Kasa' : 'Banka', a.iban, a.methodIds.map((m) => methods.name(m)).join(', ')].filter(Boolean).join('. ')} right={money(a.balance)} />)}</Card>}
     </Page>
   );
 }
@@ -82,11 +83,12 @@ function CashFlow() {
 
 function Entries({ accounts, account, onAccount }: { accounts: Account[]; account: string; onAccount: (h: string) => void }) {
   const [months, setMonths] = useState('1');
+  const edits = useMay('finans.hareket');
   const [q, setQ] = useState('');
   const list = useGet<Entry[]>(`/finance/entries?accountId=${account || 0}&from=${lastMonths(Number(months))}&to=${today()}`);
   const send = useSend('Hareket geri alındı');
   const rows = (list.data ?? []).filter((e) => fold(`${e.title} ${KIND[e.kind]}`).includes(fold(q)));
-  const undo = (e: Entry) => e.reversible && <ConfirmButton className="btn small quiet" label="Geri al" confirm="Geri al" question={`${money(Math.abs(e.amount))} tutarındaki hareket ters kayıtla geri alınacak.`} onConfirm={() => send.mutate({ path: `/finance/entries/${e.id}/reverse` })} />;
+  const undo = (e: Entry) => edits && e.reversible && <ConfirmButton className="btn small quiet" label="Geri al" confirm="Geri al" question={`${money(Math.abs(e.amount))} tutarındaki hareket ters kayıtla geri alınacak.`} onConfirm={() => send.mutate({ path: `/finance/entries/${e.id}/reverse` })} />;
   return <>
     <FilterBox inline q={q} onQ={setQ} placeholder="Açıklama, müşteri, tedarikçi ara" groups={[{ label: 'Hesap', value: account, onChange: onAccount, options: [['', 'Tüm hesaplar'], ...accounts.map((a): [string, string] => [String(a.id), a.name])] }, { label: 'Süre', value: months, onChange: setMonths, base: null, options: [['1', 'Bu ay'], ['3', 'Son 3 ay'], ['12', 'Son 12 ay'], ['60', 'Son 5 yıl']] }]} />
     <Loaded q={list}>{() => <Table rows={rows} rowKey={(e) => e.id} csv="para-hareketleri" empty="Bu aralıkta hareket yok."

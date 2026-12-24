@@ -99,7 +99,7 @@ public class CollabController {
     }
 
     private boolean isManager(Long user) {
-        return jdbc.sql("select count(*) from app_user where id = :u and role in ('ADMIN','OFFICE')").param("u", user).query(Long.class).single() > 0;
+        return jdbc.sql("select count(*) from app_user a where a.id = :u and " + com.derli.security.Access.sqlOffice("a")).param("u", user).query(Long.class).single() > 0;
     }
 
     @DeleteMapping("/comments/{id}")

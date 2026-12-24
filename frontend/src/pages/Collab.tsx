@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { api, type FileRow, type CommentRow, type Me, useGet, useSend } from '../api';
+import { api, type FileRow, type CommentRow, type Me, useGet, useSend, isOffice } from '../api';
 import { moment } from '../format';
 import { Avatar } from '../inline';
 import { toast } from '../toast';
@@ -44,7 +44,7 @@ export function Files({ entity, id, me }: { entity: 'TASK' | 'TICKET' | 'PURCHAS
       {rows.map((f) => (
         <div className="row" key={f.id}>
           <span className="row-main"><a className="row-title link-text" href={`/api/files/${f.id}`} target="_blank" rel="noreferrer">{f.name}</a><span className="row-sub">{size(f.size)}, {f.userName}, {moment(f.createdAt)}</span></span>
-          {(f.userId === me.id || me.role === 'ADMIN' || me.role === 'OFFICE') && <ConfirmButton className="btn small quiet" label="Sil" confirm="Sil" question={`${f.name} silinsin mi? Geri alınamaz.`} onConfirm={() => send.mutate({ path: `/files/${f.id}`, method: 'DELETE' })} />}
+          {(f.userId === me.id || isOffice(me)) && <ConfirmButton className="btn small quiet" label="Sil" confirm="Sil" question={`${f.name} silinsin mi? Geri alınamaz.`} onConfirm={() => send.mutate({ path: `/files/${f.id}`, method: 'DELETE' })} />}
         </div>
       ))}
     </Card>
@@ -109,7 +109,7 @@ export function Comments({ entity, id, me, names, bare }: { entity: Noted; id: n
         <div className="comment" key={c.id}>
           <Avatar name={c.userName} size={34} />
           <div><p><b>{c.userName}</b> <small className="muted">{moment(c.createdAt)}</small></p><p className="pre">{c.body.split(/(@[\p{L}0-9._-]+)/u).map((s, i) => (i % 2 ? <mark key={i}>{s}</mark> : s))}</p></div>
-          {(c.userId === me.id || me.role === 'ADMIN' || me.role === 'OFFICE') && <ConfirmButton className="btn small quiet" label="Sil" confirm="Sil" question="Yorum silinsin mi?" onConfirm={() => send.mutate({ path: `/comments/${c.id}`, method: 'DELETE' })} />}
+          {(c.userId === me.id || isOffice(me)) && <ConfirmButton className="btn small quiet" label="Sil" confirm="Sil" question="Yorum silinsin mi?" onConfirm={() => send.mutate({ path: `/comments/${c.id}`, method: 'DELETE' })} />}
         </div>
       ))}
       <div className="stack pad">

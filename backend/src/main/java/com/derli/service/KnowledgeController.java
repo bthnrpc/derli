@@ -95,8 +95,6 @@ public class KnowledgeController {
 
     @DeleteMapping("/{id}")
     public void delete(@PathVariable long id) {
-        AppUser.Role role = currentUser.get().getRole();
-        if (role != AppUser.Role.ADMIN && role != AppUser.Role.OFFICE) throw ApiException.forbidden();
         find(id);
         jdbc.sql("delete from custom_value where entity_id = :id and field_id in (select id from custom_field where entity = 'ARTICLE')").param("id", id).update();
         jdbc.sql("delete from kb_article where id = :id").param("id", id).update();

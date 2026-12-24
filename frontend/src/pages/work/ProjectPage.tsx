@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { FilterBox, groupBy } from '../../filter';
 import { Fragment, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { type Me, type Option, useDefs, useGet, useSend } from '../../api';
+import { type Me, type Option, useDefs, useGet, useSend, isOffice } from '../../api';
 import { Bars, Chart, Legend, monthLabel, seriesColor } from '../../charts';
 import { day, duration, fold, num, today } from '../../format';
 import { Card, Chips, ConfirmButton, Facts, FormPage, Loaded, Page, Row, Stat, useSub, useWide } from '../../ui';
@@ -22,7 +22,7 @@ export function ProjectPage({ me }: { me: Me }) {
   const { id } = useParams();
   const q = useGet<ProjectDetail>(`/projects/${id}`);
   const tasks = useGet<Task[]>(`/tasks?projectId=${id}`);
-  const customers = useGet<Option[]>('/lookup/customers', me.role === 'ADMIN' || me.role === 'OFFICE');
+  const customers = useGet<Option[]>('/lookup/customers', isOffice(me));
   const users = useGet<Option[]>('/lookup/technicians');
   const [params, setParams] = useSearchParams();
   const [sub, open] = useSub();

@@ -33,6 +33,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 class PagedListTests {
     private static final AtomicInteger SEQ = new AtomicInteger(900);
     @Autowired MockMvc mvc;
+    @Autowired org.springframework.jdbc.core.simple.JdbcClient jdbc;
     @Autowired AppUserRepository users;
     private int n;
     private String mark;
@@ -46,7 +47,8 @@ class PagedListTests {
             u.setUsername("usta");
             u.setFullName("Usta Teknisyen");
             u.setPasswordHash("x");
-            u.setRole(AppUser.Role.TECHNICIAN);
+            u.setRole(AppUser.Role.USER);
+                u.setAccessRoleId(TestRoles.id(jdbc, "Saha"));
             users.save(u);
         }
     }

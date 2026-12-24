@@ -1,6 +1,6 @@
 import { type ReactNode, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { type Customer, type Me, useGet, useSend } from '../api';
+import { type Customer, type Me, useGet, useSend, useMay } from '../api';
 import { PrintButton } from '../doc';
 import { day, money, num, parseNumber, today } from '../format';
 import { Dropdown } from '../select';
@@ -56,12 +56,13 @@ interface ReturnView { lines: { lineId: number; description: string; qty: number
 export function InvoiceReturnsCard({ invoiceId, issued }: { invoiceId: number; issued: boolean }) {
   const q = useGet<ReturnView>(`/invoices/${invoiceId}/returns`, issued);
   const send = useSend('İade iptal edildi');
+  const allowed = useMay('satis.iade');
   if (!issued) return null;
-  const can = (q.data?.lines ?? []).some((l) => l.left > 0);
+  const can = allowed && (q.data?.lines ?? []).some((l) => l.left > 0);
   return (
     <Card title="İade ve fiyat farkı" sub="Faturanın bir kısmı ya da tamamı geri alınır; müşterinin borcu düşer" action={can && <Link className="btn small" to={`/faturalar/${invoiceId}/iade`}>İade yaz</Link>}>
       {(q.data?.returns ?? []).map((r) => <Row key={r.id} faded={r.status === 'CANCELLED'} title={`${r.no}, ${money(r.total)}`} sub={[day(r.date), r.reason, r.restock && 'ürünler stoğa döndü', r.status === 'CANCELLED' && 'iptal edildi'].filter(Boolean).join(' · ')}
-        right={r.status === 'ISSUED' && <ConfirmButton className="btn small" label="İptal et" confirm="İptal et" disabled={send.isPending} question={`${r.no} iptal edilecek: müşterinin borcu geri yazılır, stoğa dönen ürün yeniden çıkar.`} onConfirm={() => send.mutate({ path: `/invoices/returns/${r.id}/cancel` })} />} />)}
+        right={allowed && r.status === 'ISSUED' && <ConfirmButton className="btn small" label="İptal et" confirm="İptal et" disabled={send.isPending} question={`${r.no} iptal edilecek: müşterinin borcu geri yazılır, stoğa dönen ürün yeniden çıkar.`} onConfirm={() => send.mutate({ path: `/invoices/returns/${r.id}/cancel` })} />} />)}
       {q.data && !q.data.returns.length && <p className="muted">İade yazılmadı.</p>}
     </Card>
   );
@@ -190,9 +191,10 @@ interface PartnerLink { customerId: number | null; customerTitle: string | null;
 /** Aynı firma hem müşteri hem tedarikçiyse iki kart birbirine bağlanır; karşılıklı borç mahsup edilir. Yalnızca Satınalma açıkken görünür. */
 export function PartnerCard({ customerId, supplierId }: { customerId?: number; supplierId?: number }) {
   const me = useGet<Me>('/auth/me').data;
-  const on = !!me?.modules.includes('satinalma') && me.role !== 'TECHNICIAN' && me.role !== 'MEMBER';
+  const on = !!me?.modules.includes('satinalma') && me.access.satinalma !== 'NONE';
   const q = useGet<PartnerLink>(customerId ? `/partners/customer/${customerId}` : `/partners/supplier/${supplierId}`, on);
   const customers = useGet<{ id: number; label: string }[]>('/lookup/customers', on && !!supplierId && q.data?.customerId == null);
+  const mayOffset = useMay('satinalma.odeme');
   const send = useSend('Kaydedildi');
   if (!on || !q.data) return null;
   const l = q.data;
@@ -200,7 +202,7 @@ export function PartnerCard({ customerId, supplierId }: { customerId?: number; s
     <Card title="Tedarikçi olarak da çalışılıyor mu?" sub="Aynı firmadan alış da yapıyorsanız iki kart bağlanır, karşılıklı borç mahsup edilir">
       {l.supplierId ? <>
         <Row to={`/tedarikciler/${l.supplierId}`} title={l.supplierTitle} sub="Tedarikçi kartı; ona borcumuz" right={money(l.supplierBalance ?? 0)} />
-        {l.offsetable > 0 && <div className="actions"><Link className="btn" to={`/musteriler/${customerId}/mahsup`}>Mahsup et ({money(l.offsetable)})</Link></div>}
+        {mayOffset && l.offsetable > 0 && <div className="actions"><Link className="btn" to={`/musteriler/${customerId}/mahsup`}>Mahsup et ({money(l.offsetable)})</Link></div>}
       </> : <div className="actions"><ConfirmButton className="btn" label="Tedarikçi kartı aç" confirm="Aç" disabled={send.isPending} question="Bu müşteri için tedarikçi kartı açılacak (aynı vergi numaralı tedarikçi varsa ona bağlanır). Cariler ayrı kalır."
         onConfirm={() => send.mutate({ path: `/partners/customer/${customerId}/supplier` })} /></div>}
     </Card>
@@ -209,7 +211,7 @@ export function PartnerCard({ customerId, supplierId }: { customerId?: number; s
     <Card title="Müşteri olarak da çalışılıyor mu?" sub="Aynı firmaya satış da yapıyorsanız iki kart bağlanır">
       {l.customerId ? <>
         <Row to={`/musteriler/${l.customerId}`} title={l.customerTitle} sub="Müşteri kartı; bize borcu" right={money(l.customerBalance ?? 0)} />
-        <div className="actions">{l.offsetable > 0 && <Link className="btn" to={`/musteriler/${l.customerId}/mahsup`}>Mahsup et ({money(l.offsetable)})</Link>}
+        <div className="actions">{mayOffset && l.offsetable > 0 && <Link className="btn" to={`/musteriler/${l.customerId}/mahsup`}>Mahsup et ({money(l.offsetable)})</Link>}
           <ConfirmButton className="btn quiet" label="Bağı kaldır" confirm="Kaldır" disabled={send.isPending} question="İki kartın bağı kalkacak; cariler ve hareketler değişmez." onConfirm={() => send.mutate({ path: `/partners/supplier/${supplierId}/customer`, method: 'PUT' })} /></div>
       </> : <div className="field pad"><label htmlFor="bag-musteri">Müşteri kartına bağla</label><Dropdown id="bag-musteri" label="Müşteri" value={null} filter onChange={(v) => send.mutate({ path: `/partners/supplier/${supplierId}/customer?customerId=${v}`, method: 'PUT' })}
         options={(customers.data ?? []).map((c) => ({ id: c.id, label: c.label }))} /></div>}
@@ -237,14 +239,17 @@ interface Prices { listId: number | null; listName: string | null }
 
 /** Müşteri sayfasında fiyat listesi seçimi; yalnızca "Fiyat listeleri" özelliği açıkken görünür. */
 export function PriceListPicker({ customer }: { customer: Customer }) {
-  const on = useFeature('fiyat-listesi');
+  // Fiyat listesi Satış'ındır: satışı göremeyen müşteri sorumlusuna kutu çıkmaz, listeyi değiştirme izni olmayan yalnızca görür
+  const sees = useGet<Me>('/auth/me').data?.access.satis;
+  const on = useFeature('fiyat-listesi') && !!sees && sees !== 'NONE';
+  const edits = useMay('satis.fiyat');
   const lists = useGet<{ id: number; name: string; active: boolean }[]>('/price-lists', on);
   const current = useGet<Prices>(`/price-lists/prices?customerId=${customer.id}`, on);
   const send = useSend('Fiyat listesi kaydedildi');
   if (!on) return null;
   return (
     <Card title="Fiyat listesi" sub="Bu müşteriye satışta fiyatlar seçilen listeden önerilir" action={<Link className="btn small" to="/fiyat-listeleri">Listeler</Link>}>
-      <div className="field pad"><Dropdown label="Fiyat listesi" value={current.data?.listId ?? ''} disabled={send.isPending}
+      <div className="field pad"><Dropdown label="Fiyat listesi" value={current.data?.listId ?? ''} disabled={send.isPending || !edits}
         onChange={(v) => send.mutate({ path: `/price-lists/customer/${customer.id}${v === '' ? '' : `?listId=${v}`}`, method: 'PUT' })}
         options={[{ id: '', label: 'Yok, ürünün kendi fiyatı' }, ...(lists.data ?? []).filter((l) => l.active || l.id === current.data?.listId).map((l) => ({ id: l.id, label: l.name }))]} /></div>
     </Card>

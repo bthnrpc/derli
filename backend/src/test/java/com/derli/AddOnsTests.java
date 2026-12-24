@@ -167,7 +167,8 @@ class AddOnsTests {
         u.setUsername(calisan);
         u.setFullName("Masrafçı " + n);
         u.setPasswordHash("x");
-        u.setRole(AppUser.Role.MEMBER);
+        u.setRole(AppUser.Role.USER);
+        u.setAccessRoleId(TestRoles.id(jdbc, "Proje çalışanı"));
         Long userId = users.save(u).getId();
         jdbc.sql("insert into person (name, annual_leave_days, skills, active, user_id) values (:n, 14, '[]', true, :u)").param("n", "Masrafçı " + n).param("u", userId).update();
         long budget = num(ok("admin", post("/api/budgets"), "{\"name\":\"Seyahat " + n + "\",\"fromDay\":\"2026-01-01\",\"toDay\":\"2027-12-31\",\"amount\":5000,\"active\":true}"), "$.budget.id");

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { FilterBox } from '../../filter';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { type Me, type Option, useDefs, useGet, useSend } from '../../api';
+import { type Me, type Option, useDefs, useGet, useSend, may } from '../../api';
 import { Bars, Chart, seriesColor } from '../../charts';
 import { day, duration, fold, moment, num, today } from '../../format';
 import { Card, ConfirmButton, Facts, type FieldSpec, FormPage, Loaded, Page, Row, Stat, Table, useSub, Tabs } from '../../ui';
@@ -101,7 +101,7 @@ export function LeaveList({ rows, manager, showPerson }: { rows: Leave[]; manage
 
 export function LeaveForm({ me, people, personId, onClose }: { me: Me; people?: PersonDto[]; personId?: number; onClose: () => void }) {
   const types = useDefs('LEAVE_TYPE');
-  const manager = me.role === 'ADMIN' || me.role === 'OFFICE';
+  const manager = may(me, 'ik.hepsi');
   const send = useSend(manager ? 'İzin kaydedildi' : 'İzin talebiniz iletildi');
   if (!types.ready) return null;
   return <FormPage title={manager ? 'İzin gir' : 'İzin iste'} submit={manager ? 'Kaydet' : 'Talep et'} busy={send.isPending} onClose={onClose} initial={{ personId, fromDay: today(), toDay: today() }}

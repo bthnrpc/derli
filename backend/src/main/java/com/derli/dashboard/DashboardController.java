@@ -51,12 +51,12 @@ public class DashboardController {
     @GetMapping("/dashboard")
     Dashboard dashboard() {
         AppUser me = currentUser.get();
-        boolean tech = me.getRole() == AppUser.Role.TECHNICIAN || me.getRole() == AppUser.Role.MEMBER;
-        boolean member = me.getRole() == AppUser.Role.MEMBER; // servis ve müşteri bilgisi görmez
-        boolean noService = member || !access.can(Access.SERVIS);
+        boolean tech = !access.office();
+        boolean own = !access.has("servis.hepsi"); // yalnızca kendisine atanan ve atanmamış kayıtlar
+        boolean noService = !access.can(Access.SERVIS);
         String here = com.derli.common.BranchScope.and("branch_id");
         String active = noService ? "from ticket where false" : "from ticket where status in ('OPEN','IN_PROGRESS','WAITING_PART')" + here
-                + (tech ? " and (technician_id is null or technician_id = " + me.getId() + ")" : "");
+                + (own ? " and (technician_id is null or technician_id = " + me.getId() + ")" : "");
         // Açık bakım kaydı olan cihaz listeden düşer
         List<DueMaintenance> maintenance = noService ? List.of() : jdbc.sql("""
                 select d.id as device_id, c.id as customer_id, c.title as customer_title,
@@ -147,7 +147,7 @@ public class DashboardController {
 
     @GetMapping("/lookup/technicians")
     List<Option> technicians() {
-        return jdbc.sql("select id, full_name as label from app_user where active order by (role <> 'TECHNICIAN'), full_name")
+        return jdbc.sql("select a.id, a.full_name as label from app_user a where a.active and " + Access.sqlCan("a", Access.SERVIS) + " order by a.full_name")
                 .query(Option.class).list();
     }
 

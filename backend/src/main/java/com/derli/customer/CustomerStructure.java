@@ -24,6 +24,7 @@ import org.springframework.web.bind.annotation.*;
 public class CustomerStructure {
     private final JdbcClient jdbc;
     private final Balances balances;
+    private final com.derli.security.Access access;
     private final com.derli.collab.Activity activity;
     private final Statements statements;
 
@@ -83,8 +84,9 @@ public class CustomerStructure {
 
     /** Şubenin açık borcu: o şubeye ait belgelerde (fatura, faturasız satış, faturasız servis) kalan tutarların toplamı. */
     private Map<Long, BigDecimal> openBySite(Long customerId) {
-        Balances.Opens o = balances.open(customerId);
         Map<Long, BigDecimal> out = new HashMap<>();
+        if (!access.has("musteri.cari")) return out; // borcu göremeyene şubenin açık borcu da gitmez
+        Balances.Opens o = balances.open(customerId);
         add(out, o.invoices(), "select id, site_id from invoice where customer_id = :c and site_id is not null and status = 'ISSUED'", customerId);
         add(out, o.sales(), "select id, site_id from sale_order where customer_id = :c and site_id is not null and status = 'DONE' and source_kind is null", customerId);
         add(out, o.tickets(), "select id, site_id from ticket where customer_id = :c and site_id is not null and closed_unbilled", customerId);

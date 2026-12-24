@@ -29,6 +29,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 class FlowTests {
     private static final AtomicInteger SEQ = new AtomicInteger();
     @Autowired MockMvc mvc;
+    @Autowired org.springframework.jdbc.core.simple.JdbcClient jdbc;
     @Autowired AppUserRepository users;
     private int n;
 
@@ -41,7 +42,8 @@ class FlowTests {
                 u.setUsername(name);
                 u.setFullName(name);
                 u.setPasswordHash("x");
-                u.setRole(AppUser.Role.TECHNICIAN);
+                u.setRole(AppUser.Role.USER);
+                u.setAccessRoleId(TestRoles.id(jdbc, "Saha"));
                 users.save(u);
             }
     }

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { FilterBox, groupBy } from '../filter';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { type Age, type CodeOption, type Customer, type CustomerContact, type CustomerSite, type Device, type FirmGroup, type Given, type Invoice, type LedgerRow, type Me, type Option, type Settings, type TicketRow, useDebounced, useDefs, useGet, usePage, useSend } from '../api';
+import { type Age, type CodeOption, type Customer, type CustomerContact, type CustomerSite, type Device, type FirmGroup, type Given, type Invoice, type LedgerRow, type Me, type Option, type Settings, type TicketRow, useDebounced, useDefs, useGet, usePage, useSend, useMay } from '../api';
 import { Chart, monthLabel, seriesColor } from '../charts';
 import { type StatementData, PrintButton } from '../doc';
 import { day, fold, money, num, T, today } from '../format';
@@ -30,6 +30,8 @@ export function Customers() {
   const sources = useDefs('CUSTOMER_SOURCE');
   const firms = useGet<FirmGroup[]>('/customers/groups').data ?? [];
   const extra = useExtraFields('CUSTOMER');
+  // Bakiye, gecikmiş borç ve borca göre süzgeçler "hesap hareketlerini görür" izni ister
+  const cari = useMay('musteri.cari');
   const sorting = useSort();
   const f = (params.get('f') ?? 'tumu') as 'tumu' | 'borclu' | 'gecikmis' | 'pasif';
   const yas = params.get('yas') ?? '';
@@ -49,10 +51,10 @@ export function Customers() {
   const raw = (c: Customer) => extra.rawOf(by, c.id, page.extras) ?? ({ sehir: c.city ?? '', tur: String(c.groupId ?? ''), firma: String(c.firmGroupId ?? ''), edinme: String(c.sourceId ?? ''), referans: c.referrerName ?? '', personel: String(c.wonById ?? '') })[by] ?? '';
   return (
     <Page title="Müşteriler" action={<Link className="btn primary small" to="/musteriler/yeni">Yeni müşteri</Link>}
-      totals={[['Müşteri', num(page.total)], ['Bakiye', money(page.facets?.sums?.balance ?? 0)], ['Vadesi geçen', money(page.facets?.sums?.overdue ?? 0), (page.facets?.sums?.overdue ?? 0) > 0]]}>
+      totals={cari ? [['Müşteri', num(page.total)], ['Bakiye', money(page.facets?.sums?.balance ?? 0)], ['Vadesi geçen', money(page.facets?.sums?.overdue ?? 0), (page.facets?.sums?.overdue ?? 0) > 0]] : [['Müşteri', num(page.total)]]}>
       <FilterBox q={q} onQ={setQ} placeholder="Ad, bilinen ad, telefon, vergi no, şehir ara" groups={[
-        { label: 'Durum', value: f, onChange: (v: string) => go({ f: v }), options: [['tumu', 'Tümü'], ['borclu', 'Borçlu', counts?.borclu], ['gecikmis', 'Vadesi geçen', counts?.gecikmis], ['pasif', 'Pasif']] },
-        { label: 'Borcun yaşı', value: yas, onChange: (v: string) => go({ yas: v }), options: [['', 'Hepsi'], ...(page.facets?.ages ?? []).map((a): [string, string, number?] => [a.key, a.label, a.count]), ['tarih', 'Tarih ve tutar seç']],
+        { label: 'Durum', value: f, onChange: (v: string) => go({ f: v }), options: cari ? [['tumu', 'Tümü'], ['borclu', 'Borçlu', counts?.borclu], ['gecikmis', 'Vadesi geçen', counts?.gecikmis], ['pasif', 'Pasif']] : [['tumu', 'Tümü'], ['pasif', 'Pasif']] },
+        cari && { label: 'Borcun yaşı', value: yas, onChange: (v: string) => go({ yas: v }), options: [['', 'Hepsi'], ...(page.facets?.ages ?? []).map((a): [string, string, number?] => [a.key, a.label, a.count]), ['tarih', 'Tarih ve tutar seç']],
           // Serbest aralık: son hareketin tarihi ve en az borç; panelin içinde, seçenek seçilince açılır
           extra: custom && <><DateRange label="Son hareket" from={sonFrom} to={sonTo} onFrom={setSonFrom} onTo={setSonTo} /><label><span>En az borç (₺)</span><input inputMode="decimal" value={minBorc} onChange={(e) => setMinBorc(e.target.value.replace(',', '.'))} /></label></>,
           tag: custom ? [sonFrom || sonTo ? rangeText(sonFrom, sonTo) : '', minBorc ? `en az ${money(Number(minBorc) || 0)}` : ''].filter(Boolean).join(', ') || 'Tarih ve tutar seç' : undefined },
@@ -71,11 +73,11 @@ export function Customers() {
             { head: 'Tür', cell: (c) => groups.name(c.groupId), text: (c) => groups.name(c.groupId), sortKey: 'type' },
             { head: 'Edinme', cell: (c) => sources.name(c.sourceId), text: (c) => sources.name(c.sourceId), sortKey: 'source' },
             ...extra.columns(page.extras),
-            { head: 'Son hareket', cell: (c) => (c.lastMove ? day(c.lastMove) : ''), text: (c) => c.lastMove ?? '', sortKey: 'last' },
-            { head: 'Vadesi geçen', num: true, cell: (c) => (c.overdue > 0 ? <span className="neg">{money(c.overdue)}</span> : '–'), text: (c) => c.overdue, sortKey: 'overdue' },
-            { head: 'Bakiye', num: true, cell: (c) => money(c.balance), text: (c) => c.balance, sortKey: 'balance' },
+            ...(cari ? [{ head: 'Son hareket', cell: (c: Customer) => (c.lastMove ? day(c.lastMove) : ''), text: (c: Customer) => c.lastMove ?? '', sortKey: 'last' }] : []),
+            ...(cari ? [{ head: 'Vadesi geçen', num: true, cell: (c: Customer) => (c.overdue > 0 ? <span className="neg">{money(c.overdue)}</span> : '–'), text: (c: Customer) => c.overdue, sortKey: 'overdue' },
+            { head: 'Bakiye', num: true, cell: (c: Customer) => money(c.balance), text: (c: Customer) => c.balance, sortKey: 'balance' }] : []),
           ]}
-          phone={(c) => ({ title: c.title, sub: [c.alias, c.phone, c.city, c.firmGroupName].filter(Boolean).join(', '), right: <>{money(c.balance)}{c.overdue > 0 && <small className="neg">{money(c.overdue)} gecikmiş</small>}</> })} />}
+          phone={(c) => ({ title: c.title, sub: [c.alias, c.phone, c.city, c.firmGroupName].filter(Boolean).join(', '), right: cari && <>{money(c.balance)}{c.overdue > 0 && <small className="neg">{money(c.overdue)} gecikmiş</small>}</> })} />}
       </Loaded>
     </Page>
   );
@@ -133,6 +135,7 @@ export function CustomerPage({ me }: { me: Me }) {
   const [sub, open] = useSub();
   const tab = (params.get('t') ?? 'ozet') as Tab;
   // KURAL: sayfa açılırken yalnızca kart ve özet istenir; her sekmenin listesi o sekme açılınca yüklenir, formların verisi form açılınca
+  const cari = useMay('musteri.cari'), tahsil = useMay('musteri.tahsilat'), devir = useMay('musteri.devir');
   const main = !sub && tab === 'ozet';
   const q = useGet<Customer>(`/customers/${id}`);
   const summary = useGet<Summary>(`/customers/${id}/summary`);
@@ -212,7 +215,7 @@ export function CustomerPage({ me }: { me: Me }) {
 
   const received = (l: LedgerRow) => l.type === 'PAYMENT' || l.type === 'CHEQUE';
   const n = summary.data?.counts;
-  const tabs: [Tab, string, number?][] = [['ozet', 'Özet'], ['verilen', 'Verilenler', n?.given], ['alinan', 'Alınanlar', n?.received], ['hareket', 'Hesap hareketleri'],
+  const tabs: [Tab, string, number?][] = [['ozet', 'Özet'], ['verilen', 'Verilenler', n?.given], ...(cari ? [['alinan', 'Alınanlar', n?.received], ['hareket', 'Hesap hareketleri']] as [Tab, string, number?][] : []),
     ...(satis ? [['fatura', 'Faturalar', n?.invoices] as [Tab, string, number?]] : []), ...(servis ? [['servis', 'Servis', n?.tickets], ['cihaz', 'Cihazlar', n?.devices]] as [Tab, string, number?][] : [])];
   const year = today().slice(0, 4);
   const bought = summary.data?.boughtThisYear ?? 0;
@@ -223,14 +226,14 @@ export function CustomerPage({ me }: { me: Me }) {
       {c.phone && <a className="btn small" href={`tel:${c.phone.replace(/[^\d+]/g, '')}`}>Ara</a>}
       {servis && <Link className="btn small" to={`/servis/yeni?musteri=${c.id}`}>Servis aç</Link>}
       {satis && <Link className="btn small" to={`/satislar/yeni?musteri=${c.id}`}>Satış yap</Link>}
-      <button className="btn small" onClick={() => open('ekstre')}>Hesap ekstresi</button>
-      <button className="btn small" onClick={() => open('duzenle')}>Düzenle</button><button className="btn small primary" onClick={() => open('tahsilat')}>Tahsilat gir</button></>}>
+      {cari && <button className="btn small" onClick={() => open('ekstre')}>Hesap ekstresi</button>}
+      <button className="btn small" onClick={() => open('duzenle')}>Düzenle</button>{tahsil && <button className="btn small primary" onClick={() => open('tahsilat')}>Tahsilat gir</button>}</>}>
       <div className="stats">
-        <Stat label={c.balance < 0 ? 'Müşteri alacaklı' : 'Bakiye'} value={money(Math.abs(c.balance))} />
-        <Stat label="Vadesi geçen" value={money(c.overdue)} alert={c.overdue > 0} />
+        {cari && <Stat label={c.balance < 0 ? 'Müşteri alacaklı' : 'Bakiye'} value={money(Math.abs(c.balance))} />}
+        {cari && <Stat label="Vadesi geçen" value={money(c.overdue)} alert={c.overdue > 0} />}
         <Stat label={`${year} alışverişi`} value={money(bought)} hint="KDV hariç" />
         {servis && <Stat label="Açık servis" value={summary.data?.openTickets ?? 0} />}
-        {c.creditLimit != null && <Stat label="Risk limiti" value={money(c.creditLimit)} alert={c.balance > c.creditLimit} hint={c.balance > c.creditLimit ? 'Aşıldı' : `${money(c.creditLimit - c.balance)} kaldı`} />}
+        {cari && c.creditLimit != null && <Stat label="Risk limiti" value={money(c.creditLimit)} alert={c.balance > c.creditLimit} hint={c.balance > c.creditLimit ? 'Aşıldı' : `${money(c.creditLimit - c.balance)} kaldı`} />}
       </div>
       <Tabs value={tab} onChange={(v) => setParams({ t: v }, { replace: true })} options={tabs} />
       {tab === 'ozet' && (
@@ -241,29 +244,29 @@ export function CustomerPage({ me }: { me: Me }) {
               ['Referans eden', c.referrerId ? <Link className="link-plain" to={`/musteriler/${c.referrerId}`}>{c.referrerName}</Link> : c.referrerName], ['Kazandıran personel', c.wonByName], ['Not', c.note]]} /></Card>
             <Card title="Şubeler" sub="Aynı firmanın farklı adresteki yerleri; borç firmanın tek hesabında durur" action={<button className="btn small" onClick={() => open('sube:yeni')}>Şube ekle</button>}>
               {(sites.data ?? []).map((s) => <Row key={s.id} onClick={() => open(`sube:${s.id}`)} faded={!s.active} title={s.name} sub={[[s.address, s.district, s.city].filter(Boolean).join(', '), servis && s.devices > 0 && `${s.devices} cihaz`, s.payAccount, !s.active && 'Pasif'].filter(Boolean).join(' · ')}
-                right={s.open > 0 ? <>{money(s.open)}<small>açık borç</small></> : '›'} />)}
+                right={cari && s.open > 0 ? <>{money(s.open)}<small>açık borç</small></> : '›'} />)}
               {sites.data && !sites.data.length && <p className="muted">Şube yok. Firma tek adresteyse eklemeniz gerekmez.</p>}
-              {siteOpen > 0 && c.balance - siteOpen > 0.005 && <p className="muted">Şubeye bağlı olmayan belgelerde {money(c.balance - siteOpen)} açık borç var.</p>}
+              {cari && siteOpen > 0 && c.balance - siteOpen > 0.005 && <p className="muted">Şubeye bağlı olmayan belgelerde {money(c.balance - siteOpen)} açık borç var.</p>}
             </Card>
             <Card title="Yetkili kişiler" action={<button className="btn small" onClick={() => open('kisi:yeni')}>Kişi ekle</button>}>
               {(contacts.data ?? []).map((k) => <Row key={k.id} onClick={() => open(`kisi:${k.id}`)} title={k.name} sub={[k.role, k.siteName, k.email].filter(Boolean).join(' · ')} right={k.phone ?? '›'} />)}
               {contacts.data && !contacts.data.length && <p className="muted">Kişi yok. Firmada aradığınız, imza atan kişileri buraya ekleyin.</p>}
             </Card>
-            <Card title="Verilen ve alınan" sub="Son 12 ay: yazılan borç ve yapılan ödemeler"><Loaded q={summary}>{(x) => <Chart kind="group" series={[{ key: 'v', name: 'Borç yazılan', color: seriesColor(0) }, { key: 'a', name: 'Ödenen', color: seriesColor(2) }]} format={money}
-              data={x.flow.map((m) => ({ label: monthLabel(m.month), title: monthLabel(m.month, true), values: { v: m.given, a: m.paid } }))} />}</Loaded></Card>
+            {cari && <Card title="Verilen ve alınan" sub="Son 12 ay: yazılan borç ve yapılan ödemeler"><Loaded q={summary}>{(x) => <Chart kind="group" series={[{ key: 'v', name: 'Borç yazılan', color: seriesColor(0) }, { key: 'a', name: 'Ödenen', color: seriesColor(2) }]} format={money}
+              data={x.flow.map((m) => ({ label: monthLabel(m.month), title: monthLabel(m.month, true), values: { v: m.given, a: m.paid } }))} />}</Loaded></Card>}
             <Card title="En çok aldıkları">{summary.data?.top.length ? summary.data.top.map((x) => <Row key={x.name} title={x.name} sub={`Toplam ${num(x.qty)} ${x.unit}, son ${day(x.last)}`} right={money(x.amount)} />) : <p className="muted">Henüz bir şey verilmedi.</p>}</Card>
             {referred.length > 0 && <Card title="Referans olduğu müşteriler">{referred.map((x) => <Row key={x.id} to={`/musteriler/${x.id}`} title={x.title} sub={x.city} right="›" />)}</Card>}
             <PriceListPicker customer={c} />
             <PartnerCard customerId={c.id} />
             <ExtraCard entity="CUSTOMER" id={c.id} />
-            <div className="actions"><button className="btn danger" onClick={() => open('iade')}>Para iadesi yap</button></div>
+            {tahsil && <div className="actions"><button className="btn danger" onClick={() => open('iade')}>Para iadesi yap</button></div>}
           </div>
           <RecordSide entity="CUSTOMER" id={c.id} />
         </div>
       )}
       {tab === 'verilen' && <Loaded q={given}>{(r) => <GivenList rows={r} />}</Loaded>}
       {tab === 'alinan' && <Loaded q={ledger}>{(r) => <LedgerList rows={r.filter(received)} name="alinanlar" received />}</Loaded>}
-      {tab === 'hareket' && <><div className="actions"><button className="btn" onClick={() => open('devir:yeni')}>Devir hareketi ekle</button></div><Loaded q={ledger}>{(r) => <LedgerList rows={r} name="hesap-hareketleri" onCarry={(l) => open(`devir:${l.id}`)} />}</Loaded></>}
+      {tab === 'hareket' && <>{devir && <div className="actions"><button className="btn" onClick={() => open('devir:yeni')}>Devir hareketi ekle</button></div>}<Loaded q={ledger}>{(r) => <LedgerList rows={r} name="hesap-hareketleri" onCarry={devir ? (l) => open(`devir:${l.id}`) : undefined} />}</Loaded></>}
       {tab === 'fatura' && <CustomerInvoices customerId={c.id} />}
       {tab === 'servis' && <CustomerTickets customerId={c.id} />}
       {tab === 'cihaz' && <><div className="actions"><Link className="btn" to={`/cihazlar/yeni?musteri=${c.id}`}>Cihaz ekle</Link></div><CustomerDevices customerId={c.id} /></>}

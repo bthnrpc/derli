@@ -1,6 +1,6 @@
 import { type ReactNode, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { type Dashboard, isOffice, type Me, type TicketRow, useDefs, useGet, usePage, can } from '../api';
+import { type Dashboard, isOffice, type Me, type TicketRow, useDefs, useGet, usePage, can, may, canWrite } from '../api';
 import { Donut } from '../charts';
 import { day, L, money, num, T, today } from '../format';
 import { ModuleIcon, modulesFor } from '../modules';
@@ -17,8 +17,8 @@ const Empty = ({ children }: { children: ReactNode }) => <p className="muted">{c
 
 function Jobs({ me }: { me: Me }) {
   // Teknisyende kendi işleri, ofiste önce aciller ve atanmamışlar; sıradaki beş iş sunucudan istenir, bütün kayıtlar indirilmez
-  const mine = usePage<TicketRow>('/tickets/page', { f: isOffice(me) ? 'ACTIVE' : 'MINE', sort: 'queue' }, { size: 5 }).rows;
-  return <Card title={!isOffice(me) ? 'Üzerimdeki işler' : 'Sıradaki servisler'} action={<Link className="btn small quiet" to="/servis">Tümü</Link>}>
+  const mine = usePage<TicketRow>('/tickets/page', { f: may(me, 'servis.hepsi') ? 'ACTIVE' : 'MINE', sort: 'queue' }, { size: 5 }).rows;
+  return <Card title={!may(me, 'servis.hepsi') ? 'Üzerimdeki işler' : 'Sıradaki servisler'} action={<Link className="btn small quiet" to="/servis">Tümü</Link>}>
     {mine.length ? mine.map((t) => <TicketItem key={t.id} t={t} />) : <Empty>Bekleyen iş yok.</Empty>}
   </Card>;
 }
@@ -98,9 +98,10 @@ function ExpensePie() {
 }
 
 function Shortcuts({ me }: { me: Me }) {
-  const office = isOffice(me);
-  const items = ([[has(me, 'servis'), '/servis/yeni', 'Servis aç'], [has(me, 'proje'), '/isler/yeni', 'İş ekle'], [office, '/musteriler/yeni', 'Yeni müşteri'], [office && has(me, 'satis'), '/satislar/yeni', 'Satış yap'],
-    [office && has(me, 'satis'), '/alislar/yeni', 'Alış gir'], [office && has(me, 'stok'), '/stok/yeni', 'Yeni ürün'], [office && has(me, 'proje'), '/projeler/yeni', 'Yeni proje']] as [boolean, string, string][]).filter(([ok]) => ok);
+  // Kısayol yalnızca o uygulamada kayıt ekleyebilene çıkar
+  const w = (m: string, area = m) => has(me, m) && canWrite(me, area);
+  const items = ([[w('servis'), '/servis/yeni', 'Servis aç'], [w('proje'), '/isler/yeni', 'İş ekle'], [canWrite(me, 'musteri'), '/musteriler/yeni', 'Yeni müşteri'], [w('satis'), '/satislar/yeni', 'Satış yap'],
+    [w('satinalma'), '/alislar/yeni', 'Alış gir'], [w('stok'), '/stok/yeni', 'Yeni ürün'], [w('proje') && may(me, 'proje.hepsi'), '/projeler/yeni', 'Yeni proje']] as [boolean, string, string][]).filter(([ok]) => ok);
   return <Card title="Hızlı işlemler"><div className="actions">{items.map(([, to, label]) => <Link key={to} className="btn small" to={to}>{label}</Link>)}</div></Card>;
 }
 
@@ -133,23 +134,25 @@ interface Widget { key: string; name: string; wide?: boolean; full?: boolean; on
 const office = (m: string) => (me: Me) => isOffice(me) && has(me, m);
 /** Para gösteren kutular finans yetkisi ister. */
 const finance = (me: Me) => isOffice(me) && has(me, 'satis') && can(me, 'finans');
+/** Kazanç raporundan beslenen kutular ayrıca rapor iznini ister. */
+const report = (me: Me) => finance(me) && may(me, 'finans.rapor');
 /** on: ilk açılışta görünenler. Sıra, varsayılan dizilimdir. */
 const WIDGETS: Widget[] = [
   { key: 'uygulamalar', name: 'Uygulamalar', full: true, on: true, can: () => true, el: (me) => <Apps me={me} /> },
   { key: 'saat', name: 'Giriş çıkış', on: true, can: (me) => has(me, 'personel'), el: () => <Clock /> },
   { key: 'servisler', name: 'Sıradaki servisler', on: true, can: (me) => has(me, 'servis'), el: (me) => <Jobs me={me} /> },
-  { key: 'kazanc', name: 'Aylık kazanç grafiği', wide: true, on: true, can: finance, el: () => <EarningsCard /> },
+  { key: 'kazanc', name: 'Aylık kazanç grafiği', wide: true, on: true, can: report, el: () => <EarningsCard /> },
   { key: 'para', name: 'Para özeti', on: true, can: finance, el: (me) => <MoneyCard me={me} /> },
   { key: 'servis-durum', name: 'Pasta: servisler duruma göre', on: true, can: (me) => has(me, 'servis'), el: () => <TicketStatusPie /> },
   { key: 'isler', name: 'Üzerimdeki proje işleri', on: true, can: (me) => has(me, 'proje'), el: () => <Work /> },
-  { key: 'gelir-kaynak', name: 'Pasta: gelir kaynağa göre', on: true, can: finance, el: () => <IncomeSourcePie /> },
+  { key: 'gelir-kaynak', name: 'Pasta: gelir kaynağa göre', on: true, can: report, el: () => <IncomeSourcePie /> },
   { key: 'bakim', name: 'Bakımı gelen cihazlar', on: true, can: (me) => has(me, 'servis'), el: () => <Maintenance /> },
   { key: 'cekler', name: 'Vadesi gelen çek ve senet', on: true, can: finance, el: () => <ChequesCard /> },
   { key: 'stok', name: 'Azalan stok', on: true, can: office('stok'), el: () => <LowStock /> },
-  { key: 'servis-teknisyen', name: 'Pasta: açık servisler teknisyene göre', can: (me) => isOffice(me) && has(me, 'servis'), el: () => <TicketTechPie /> },
+  { key: 'servis-teknisyen', name: 'Pasta: açık servisler teknisyene göre', can: (me) => may(me, 'servis.hepsi') && has(me, 'servis'), el: () => <TicketTechPie /> },
   { key: 'is-durum', name: 'Pasta: proje işleri duruma göre', can: (me) => has(me, 'proje'), el: () => <TaskStatusPie /> },
-  { key: 'gelir-musteri', name: 'Pasta: gelir müşteriye göre', can: finance, el: () => <IncomeCustomerPie /> },
-  { key: 'gider', name: 'Pasta: giderler türüne göre', can: finance, el: () => <ExpensePie /> },
+  { key: 'gelir-musteri', name: 'Pasta: gelir müşteriye göre', can: report, el: () => <IncomeCustomerPie /> },
+  { key: 'gider', name: 'Pasta: giderler türüne göre', can: report, el: () => <ExpensePie /> },
   { key: 'musteri-edinme', name: 'Pasta: müşteriler edinme şekline göre', can: (me) => isOffice(me) && can(me, 'musteri'), el: () => <CustomerSourcePie /> },
   { key: 'kisayol', name: 'Hızlı işlemler', can: () => true, el: (me) => <Shortcuts me={me} /> },
 ];

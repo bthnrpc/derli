@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ProjectService {
     private final JdbcClient jdbc;
     private final CurrentUser currentUser;
+    private final com.derli.security.Access access;
 
     public record Project(Long id, long version, String key, String name, String kind, String status, Long customerId, String customerTitle, String description,
                           LocalDate startOn, LocalDate dueOn, Long planId, String planName, Long sourceId) {}
@@ -27,8 +28,7 @@ public class ProjectService {
             """;
 
     public boolean manager() {
-        AppUser.Role r = currentUser.get().getRole();
-        return r == AppUser.Role.ADMIN || r == AppUser.Role.OFFICE;
+        return access.has("proje.hepsi");
     }
 
     public void requireManager() {

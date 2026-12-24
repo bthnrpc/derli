@@ -27,6 +27,8 @@ public class ProductLists {
     private static final Map<String, String> SORT = Map.of("name", "tr_norm(p.name)", "sku", "p.sku", "type", "p.type_id", "cost", "p.avg_cost", "price", "p.sale_price", "stock", "p.stock_qty");
 
     private final JdbcClient jdbc;
+
+    private final com.derli.security.Access access;
     private final SettingsController settings;
 
     @GetMapping("/page")
@@ -42,6 +44,7 @@ public class ProductLists {
             default -> full.and("p.active");
         }
         boolean byType = "tur".equals(p.get("group"));
+        boolean cost = access.has("stok.maliyet");
         // Şube seçiliyken seçili şubelerdeki miktar da döner; stok_qty her zaman şirket toplamıdır
         String here = BranchScope.all() ? "cast(null as numeric)" : "coalesce((select sum(b.qty) from branch_stock b where b.product_id = p.id and b.branch_id in (:branches)), 0)";
         if (!BranchScope.all()) full.param("branches", BranchScope.ids());
@@ -49,14 +52,14 @@ public class ProductLists {
         List<ProductController.ProductDto> rows = full.bind(jdbc.sql("select p.id, p.sku, p.name, p.type_id, p.unit, p.sale_price, p.vat_rate, p.stock_qty, p.avg_cost, p.min_stock, p.max_stock, p.active, " + WARN + ", " + LOW
                 + ", p.accounting_code, " + here + ", p.tracked" + FROM + full.sql() + " order by " + order + " limit :limit offset :offset")).param("limit", Paging.size(size)).param("offset", Paging.offset(page, size))
                 .query((rs, n) -> new ProductController.ProductDto(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getObject(4, Long.class), rs.getString(5), rs.getBigDecimal(6), rs.getInt(7), rs.getBigDecimal(8),
-                        rs.getBigDecimal(9), rs.getBigDecimal(10), rs.getBigDecimal(11), rs.getBoolean(12), rs.getBigDecimal(13), rs.getBoolean(14), rs.getString(15), rs.getBigDecimal(16), rs.getBoolean(17))).list();
+                        rs.getBigDecimal(9), rs.getBigDecimal(10), rs.getBigDecimal(11), rs.getBoolean(12), rs.getBigDecimal(13), rs.getBoolean(14), rs.getString(15), rs.getBigDecimal(16), rs.getBoolean(17)).costFor(cost)).list();
         Paging.Where count = full.copy();
         long total = count.bind(jdbc.sql("select count(*)" + FROM + full.sql())).query(Long.class).single();
         Map<String, Object> facets = new LinkedHashMap<>();
         if (!Paging.first(page)) return new Paging.Page<>(rows, total, facets);
         // Üstteki özet bütün ürünler üzerinden, süzgeç sayıları arama ve tür uygulanmış ürünler üzerindendir
         facets.put("stats", jdbc.sql("select coalesce(sum(p.stock_qty * p.avg_cost), 0), count(*) filter (where p.active), count(*) filter (where p.active and " + LOW + "), count(*) filter (where p.active and p.stock_qty = 0)" + FROM)
-                .param("warn", settings.get().lowStockDefault()).query((rs, n) -> Map.of("value", rs.getBigDecimal(1), "active", rs.getLong(2), "low", rs.getLong(3), "out", rs.getLong(4))).single());
+                .param("warn", settings.get().lowStockDefault()).query((rs, n) -> Map.of("value", cost ? rs.getBigDecimal(1) : java.math.BigDecimal.ZERO, "active", rs.getLong(2), "low", rs.getLong(3), "out", rs.getLong(4))).single());
         facets.put("counts", base.bind(jdbc.sql("select count(*) filter (where p.active and " + LOW + "), count(*) filter (where p.active and p.stock_qty = 0)" + FROM + base.sql()))
                 .query((rs, n) -> Map.of("azalan", rs.getLong(1), "biten", rs.getLong(2))).single());
         if (byType) facets.put("groups", Paging.groups(jdbc, FROM, full, "p.type_id"));

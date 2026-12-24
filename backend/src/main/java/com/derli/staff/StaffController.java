@@ -29,6 +29,7 @@ import tools.jackson.databind.ObjectMapper;
 public class StaffController {
     private final JdbcClient jdbc;
     private final CurrentUser currentUser;
+    private final com.derli.security.Access access;
     private final Definitions definitions;
     private final Notifier notifier;
     private final ObjectMapper json;
@@ -57,8 +58,7 @@ public class StaffController {
     public record Work(LocalDate date, String kind, String code, String title, String link, int minutes, String note) {}
 
     private boolean manager() {
-        AppUser.Role r = currentUser.get().getRole();
-        return r == AppUser.Role.ADMIN || r == AppUser.Role.OFFICE;
+        return access.has("ik.hepsi");
     }
 
     private Optional<Long> myPerson() {
@@ -277,7 +277,7 @@ public class StaffController {
         String when = in.fromDay().equals(in.toDay()) ? in.fromDay().format(tr) + (in.halfDay() ? " (yarım gün)" : "") : in.fromDay().format(tr) + " - " + in.toDay().format(tr);
         boolean sent = modules.has(com.derli.settings.Modules.TALEP)
                 && requests.openFor("LEAVE", currentUser.get().getId(), person, type.name() + ": " + when, in.note() == null || in.note().isBlank() ? null : in.note().trim(), "LEAVE", leave, null, null).isPresent();
-        if (!sent) notifier.send(jdbc.sql("select id from app_user where role in ('ADMIN','OFFICE') and active").query(Long.class).list(), "%s izin istedi: %s – %s".formatted(p.name(), in.fromDay(), in.toDay()), "/calisanlar?t=izin");
+        if (!sent) notifier.send(jdbc.sql("select a.id from app_user a where a.active and " + com.derli.security.Access.sqlHas("a", "ik.hepsi")).query(Long.class).list(), "%s izin istedi: %s – %s".formatted(p.name(), in.fromDay(), in.toDay()), "/calisanlar?t=izin");
     }
 
     /** İzin talebi onay zincirinde karara bağlandı: izin kesinleşir, reddedilir ya da (çalışan vazgeçtiyse) silinir. */

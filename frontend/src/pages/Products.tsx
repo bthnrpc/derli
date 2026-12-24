@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { FilterBox, groupBy } from '../filter';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { type Device, type Me, type Product, type Settings, type StockMove, useDebounced, useDefs, useGet, usePage, useSend, useVatRates } from '../api';
+import { type Device, type Me, type Product, type Settings, type StockMove, useDebounced, useDefs, useGet, usePage, useSend, useVatRates, useMay } from '../api';
 import { Chart, seriesColor } from '../charts';
 import { money, moment, num, T, dayOf } from '../format';
 import { Card, type Column, Facts, type FieldSpec, FormPage, Loaded, Page, Row, Stat, Table, useSort, useSub } from '../ui';
@@ -21,18 +21,19 @@ export function Products() {
   const types = useDefs('PRODUCT_TYPE');
   const sorting = useSort();
   const stok = useStok();
+  const cost = useMay('stok.maliyet');
   const page = usePage<Product, { stats: { value: number; active: number; low: number; out: number }; counts: { azalan: number; biten: number }; groups?: Record<string, number> }>('/products/page', { q: useDebounced(q), f, type, group: by, ...sorting.params });
   const st = page.facets?.stats;
   return (
     <Page title={stok ? 'Stok' : 'Ürünler ve hizmetler'} action={<Link className="btn primary small" to="/stok/yeni">{stok ? 'Yeni ürün' : 'Yeni ürün ya da hizmet'}</Link>}>
-      <div className="stats" hidden={!stok}><Stat label="Stok değeri" value={money(st?.value ?? 0)} hint="Ortalama maliyetle" /><Stat label="Ürün" value={st?.active ?? 0} /><Stat label="Azalan" value={st?.low ?? 0} alert={(st?.low ?? 0) > 0} /><Stat label="Biten" value={st?.out ?? 0} /></div>
+      <div className="stats" hidden={!stok}>{cost && <Stat label="Stok değeri" value={money(st?.value ?? 0)} hint="Ortalama maliyetle" />}<Stat label="Ürün" value={st?.active ?? 0} /><Stat label="Azalan" value={st?.low ?? 0} alert={(st?.low ?? 0) > 0} /><Stat label="Biten" value={st?.out ?? 0} /></div>
       <FilterBox q={q} onQ={setQ} placeholder="Ürün adı, stok kodu ara" groups={[{ label: 'Stok', value: f, onChange: setF, options: [['aktif', 'Tümü'], ['azalan', 'Azalan', page.facets?.counts.azalan], ['biten', 'Biten', page.facets?.counts.biten], ['pasif', 'Pasif']] }, { label: 'Tür', value: type, onChange: setType, options: [['', 'Tüm türler'], ...types.all.map((d): [string, string] => [String(d.id), d.name])] }, groupBy(by, setBy, [['tur', 'Türe göre']])]} />
       <Loaded q={page.q}>
         {() => <Table rows={page.rows} rowKey={(p) => p.id} to={(p) => `/stok/${p.id}`} faded={(p) => !p.active} csv="stok" group={!by ? undefined : (p) => types.all.find((d) => d.id === p.typeId)?.name ?? 'Türsüz'} empty={q ? 'Eşleşen ürün yok.' : 'Bu listede ürün yok.'}
           paged={{ ...page, sort: sorting.sort, onSort: sorting.setSort, groupCount: by ? (p) => page.facets?.groups?.[String(p.typeId ?? '')] : undefined }}
           columns={only([
             { head: 'Ürün', cell: (p) => p.name, text: (p) => p.name, sortKey: 'name' }, { head: 'Stok kodu', cell: (p) => p.sku, text: (p) => p.sku, sortKey: 'sku' }, { head: 'Tür', cell: (p) => types.name(p.typeId), text: (p) => types.name(p.typeId), sortKey: 'type' },
-            { head: 'Alış ort.', num: true, cell: (p) => money(p.avgCost), text: (p) => p.avgCost, sortKey: 'cost' }, { head: 'Satış', num: true, cell: (p) => money(p.salePrice), text: (p) => p.salePrice, sortKey: 'price' },
+            ...(cost ? [{ head: 'Alış ort.', num: true, cell: (p: Product) => money(p.avgCost), text: (p: Product) => p.avgCost, sortKey: 'cost' }] : []), { head: 'Satış', num: true, cell: (p) => money(p.salePrice), text: (p) => p.salePrice, sortKey: 'price' },
             { head: 'Uyarı sınırı', num: true, cell: (p) => (p.warnAt ? num(p.warnAt) : 'Yok'), text: (p) => p.warnAt }, { head: 'Stok', num: true, cell: (p) => (!p.tracked ? <span className="badge gray">Hizmet</span> : <>{p.low && <span className="badge red">Azaldı</span>} {num(p.hereQty ?? p.stockQty)} {p.unit}{p.hereQty != null && p.hereQty !== p.stockQty && <small>Toplam {num(p.stockQty)}</small>}</>), text: (p) => (p.tracked ? p.stockQty : ''), sortKey: 'stock' },
           ], (c) => stok || !['Alış ort.', 'Uyarı sınırı', 'Stok'].includes(String(c.head)))}
           phone={(p) => ({ title: p.name, sub: `${p.sku}, ${money(p.salePrice)}`, right: !stok ? money(p.salePrice) : !p.tracked ? <span className="badge gray">Hizmet</span> : <>{num(p.hereQty ?? p.stockQty)} {p.unit}{p.low && <span className="badge red">Azaldı</span>}</> })} />}
@@ -76,7 +77,9 @@ export function ProductPage() {
   const types = useDefs('PRODUCT_TYPE');
   // Teknik servis modülü açıksa bu üründen kiraya verilmiş cihazlar görünür
   const servis = !!useGet<Me>('/auth/me').data?.modules.includes('servis');
-  const rented = usePage<Device>('/devices/page', { productId: id, where: 'RENTED' }, { size: 200, enabled: servis }).rows;
+  const devices = useMay('servis.hepsi');
+  const rented = usePage<Device>('/devices/page', { productId: id, where: 'RENTED' }, { size: 200, enabled: servis && devices }).rows;
+  const mayMove = useMay('stok.hareket'), cost = useMay('stok.maliyet');
   const [sub, open] = useSub();
   const send = useSend('Kaydedildi');
   const p = q.data;
@@ -93,13 +96,13 @@ export function ProductPage() {
   if (sub === 'sayim') return <FormPage title="Sayım düzeltmesi" sub={p.name} busy={send.isPending} onClose={close} initial={{ counted: p.stockQty }} onSubmit={(v) => post('/count', v)} fields={[{ name: 'counted', label: 'Sayılan miktar', type: 'number', required: true }, { name: 'note', label: 'Neden', required: true }]} />;
   const history = [...(moves.data ?? [])].reverse().slice(-30).map((m) => ({ label: dayOf(m.createdAt).replace(/ \d{4}$/, ''), title: `${moment(m.createdAt)}, ${T[m.type]}`, values: { s: m.balanceAfter } }));
   return (
-    <Page title={p.name} sub={`${p.sku}, ${types.name(p.typeId)}`} back="/stok" action={<><button className="btn small" onClick={() => open('duzenle')}>Düzenle</button>{p.tracked && stok && <><button className="btn small" onClick={() => open('sayim')}>Sayım</button><button className="btn small primary" onClick={() => open('giris')}>Stok girişi</button></>}</>}>
-      <div className="stats">{p.tracked && stok ? <Stat label="Stok" value={`${num(p.stockQty)} ${p.unit}`} alert={p.low} hint={p.warnAt ? `${num(p.warnAt)} kalınca uyarılır` : 'Uyarı kapalı'} /> : <Stat label="Stok" value="Tutulmuyor" hint={stok ? 'Hizmet: miktarı izlenmez' : 'Stok takibi kapalı'} />}<Stat label="Satış fiyatı" value={money(p.salePrice)} hint={`KDV %${p.vatRate} hariç`} /><Stat label="Ortalama alış" value={money(p.avgCost)} /><Stat label="Kâr payı" value={p.salePrice > 0 ? `%${num(Math.round(((p.salePrice - p.avgCost) / p.salePrice) * 100))}` : '–'} hint="Satış fiyatına göre" /></div>
+    <Page title={p.name} sub={`${p.sku}, ${types.name(p.typeId)}`} back="/stok" action={<><button className="btn small" onClick={() => open('duzenle')}>Düzenle</button>{p.tracked && stok && mayMove && <><button className="btn small" onClick={() => open('sayim')}>Sayım</button><button className="btn small primary" onClick={() => open('giris')}>Stok girişi</button></>}</>}>
+      <div className="stats">{p.tracked && stok ? <Stat label="Stok" value={`${num(p.stockQty)} ${p.unit}`} alert={p.low} hint={p.warnAt ? `${num(p.warnAt)} kalınca uyarılır` : 'Uyarı kapalı'} /> : <Stat label="Stok" value="Tutulmuyor" hint={stok ? 'Hizmet: miktarı izlenmez' : 'Stok takibi kapalı'} />}<Stat label="Satış fiyatı" value={money(p.salePrice)} hint={`KDV %${p.vatRate} hariç`} />{cost && <><Stat label="Ortalama alış" value={money(p.avgCost)} /><Stat label="Kâr payı" value={p.salePrice > 0 ? `%${num(Math.round(((p.salePrice - p.avgCost) / p.salePrice) * 100))}` : '–'} hint="Satış fiyatına göre" /></>}</div>
       <div className="grid main">
         <Loaded q={moves}>{(r) => <Table rows={r} rowKey={(m) => m.id} csv={`stok-${p.sku}`} empty="Hareket yok."
           columns={[{ head: 'İşlem', cell: (m) => T[m.type], text: (m) => T[m.type], sort: (m) => T[m.type] }, { head: 'Tarih', cell: (m) => moment(m.createdAt), text: (m) => moment(m.createdAt), sort: (m) => m.createdAt }, { head: 'Belge / not', cell: (m) => [m.reference, m.note].filter(Boolean).join(', '), text: (m) => [m.reference, m.note].filter(Boolean).join(', ') }, { head: 'Miktar', num: true, cell: (m) => `${m.qty > 0 ? '+' : ''}${num(m.qty)}`, text: (m) => m.qty, sort: (m) => m.qty }, { head: 'Kalan', num: true, cell: (m) => num(m.balanceAfter), text: (m) => m.balanceAfter }]}
           phone={(m) => ({ title: T[m.type], sub: [moment(m.createdAt), m.reference, m.note].filter(Boolean).join(', '), right: <>{m.qty > 0 && '+'}{num(m.qty)}<small>Kalan {num(m.balanceAfter)}</small></> })} />}</Loaded>
-        <div className="stack"><ShelfCard productId={p.id} />{rented.length > 0 && <Card title="Kirada olanlar" sub={`${rented.length} adet müşteride; stok sayısına dahil değil, mülkiyeti bizde`}>{rented.map((d) => <Row key={d.id} to={`/cihazlar/${d.id}`} title={d.customerTitle} sub={`${d.brand} ${d.model}, ${d.serialNo}`} right="›" />)}</Card>}{split.length > 1 && <Card title="Şubelere göre stok" sub="Giriş, çıkış ve sayım seçili şubeye işlenir" action={<button className="btn small" onClick={() => open('transfer')}>Transfer</button>}>{split.map((b) => <Row key={b.branchId} title={b.name} right={`${num(b.qty)} ${p.unit}`} />)}</Card>}{history.length > 1 && <Card title="Stok seyri"><Chart kind="area" height={180} series={[{ key: 's', name: 'Stok', color: seriesColor(0) }]} data={history} /></Card>}<Card title="Değer"><Facts items={[['Stok değeri', money(p.stockQty * p.avgCost)], ['Sipariş hedefi', p.maxStock ? num(p.maxStock) : null]]} /></Card></div>
+        <div className="stack"><ShelfCard productId={p.id} />{rented.length > 0 && <Card title="Kirada olanlar" sub={`${rented.length} adet müşteride; stok sayısına dahil değil, mülkiyeti bizde`}>{rented.map((d) => <Row key={d.id} to={`/cihazlar/${d.id}`} title={d.customerTitle} sub={`${d.brand} ${d.model}, ${d.serialNo}`} right="›" />)}</Card>}{split.length > 1 && <Card title="Şubelere göre stok" sub="Giriş, çıkış ve sayım seçili şubeye işlenir" action={mayMove && <button className="btn small" onClick={() => open('transfer')}>Transfer</button>}>{split.map((b) => <Row key={b.branchId} title={b.name} right={`${num(b.qty)} ${p.unit}`} />)}</Card>}{history.length > 1 && <Card title="Stok seyri"><Chart kind="area" height={180} series={[{ key: 's', name: 'Stok', color: seriesColor(0) }]} data={history} /></Card>}<Card title="Değer"><Facts items={[['Stok değeri', cost ? money(p.stockQty * p.avgCost) : null], ['Sipariş hedefi', p.maxStock ? num(p.maxStock) : null]]} /></Card></div>
       </div>
     </Page>
   );

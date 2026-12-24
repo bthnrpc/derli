@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { type ProductOption, useDefs, useGet, useSend } from '../api';
+import { type ProductOption, useDefs, useGet, useSend, useMay } from '../api';
 import { day, money, num, parseNumber } from '../format';
 import { Dropdown } from '../select';
 import { Card, ConfirmButton, Loaded, Page, Picker, Table } from '../ui';
@@ -22,9 +22,10 @@ export function listPrice(items: PriceItem[], product: { id: number; typeId?: nu
 
 /** Fiyat listeleri: müşteriye bağlanan özel fiyat ve indirim kuralları. Satış uygulamasının "Fiyat listeleri" özelliği açıkken görünür. */
 export function PriceLists() {
+  const edits = useMay('satis.fiyat');
   const q = useGet<PriceList[]>('/price-lists');
   return (
-    <Page title="Fiyat listeleri" action={<Link className="btn small primary" to="/fiyat-listeleri/yeni">Yeni fiyat listesi</Link>}>
+    <Page title="Fiyat listeleri" action={edits && <Link className="btn small primary" to="/fiyat-listeleri/yeni">Yeni fiyat listesi</Link>}>
       <Loaded q={q}>{(rows) => <Table rows={rows} rowKey={(l) => l.id} to={(l) => `/fiyat-listeleri/${l.id}`} faded={(l) => !l.active} empty="Fiyat listesi yok. Bayiye, okula ya da toplu alıma özel fiyat vermek için bir liste açıp müşteriye bağlayın."
         columns={[{ head: 'Liste', cell: (l) => <>{l.name}{l.note && <small>{l.note}</small>}</>, sort: (l) => l.name }, { head: 'Kural', num: true, cell: (l) => num(l.items), sort: (l) => l.items },
           { head: 'Bağlı müşteri', num: true, cell: (l) => num(l.customers), sort: (l) => l.customers }, { head: 'Durum', cell: (l) => <span className={`badge ${l.active ? 'green' : 'gray'}`}>{l.active ? 'Açık' : 'Pasif'}</span> }]}
@@ -41,6 +42,7 @@ export function PriceListPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const isNew = id === 'yeni';
+  const edits = useMay('satis.fiyat');
   const q = useGet<Detail>(`/price-lists/${id}`, !isNew);
   const products = useGet<ProductOption[]>('/lookup/products').data ?? [];
   const types = useDefs('PRODUCT_TYPE');
@@ -95,8 +97,9 @@ export function PriceListPage() {
         <div className="actions"><button className="btn" onClick={() => setRows((x) => [...x, blank()])}>Kural ekle</button></div>
       </Card>
       <p className="muted">Listeyi müşteriye bağlamak için müşterinin sayfasındaki "Fiyat listesi" kutusunu kullanın. Satışta fiyat listeden önerilir, satırda değiştirilebilir; kaydedilmiş satışın fiyatı sonradan değişmez.</p>
-      {q.data && q.data.list.customers === 0 && <div className="actions"><ConfirmButton className="btn danger" label="Listeyi sil" confirm="Sil" disabled={send.isPending} question={`${name} silinsin mi?`} onConfirm={() => send.mutate({ path: `/price-lists/${id}`, method: 'DELETE' }, { onSuccess: () => navigate('/fiyat-listeleri', { replace: true }) })} /></div>}
-      <div className="dock"><button className="btn primary" disabled={!valid || send.isPending} onClick={() => send.mutate({ path: isNew ? '/price-lists' : `/price-lists/${id}`, method: isNew ? 'POST' : 'PUT', body: { name, note: note || null, active, items } },
+      {edits && q.data && q.data.list.customers === 0 && <div className="actions"><ConfirmButton className="btn danger" label="Listeyi sil" confirm="Sil" disabled={send.isPending} question={`${name} silinsin mi?`} onConfirm={() => send.mutate({ path: `/price-lists/${id}`, method: 'DELETE' }, { onSuccess: () => navigate('/fiyat-listeleri', { replace: true }) })} /></div>}
+      {!edits && <p className="muted">Fiyat listelerini değiştirme yetkiniz yok; yalnızca görebilirsiniz.</p>}
+      <div className="dock" hidden={!edits}><button className="btn primary" disabled={!valid || send.isPending || !edits} onClick={() => send.mutate({ path: isNew ? '/price-lists' : `/price-lists/${id}`, method: isNew ? 'POST' : 'PUT', body: { name, note: note || null, active, items } },
         { onSuccess: (r) => navigate(`/fiyat-listeleri/${r.list.id}`, { replace: true }) })}>{send.isPending ? 'Kaydediliyor…' : 'Kaydet'}</button></div>
     </Page>
   );

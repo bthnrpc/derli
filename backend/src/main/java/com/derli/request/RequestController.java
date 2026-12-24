@@ -36,6 +36,7 @@ import org.springframework.web.bind.annotation.*;
 public class RequestController {
     private final JdbcClient jdbc;
     private final CurrentUser currentUser;
+    private final com.derli.security.Access access;
     private final Activity activity;
     private final Notifier notifier;
     private final DocumentNumbers numbers;
@@ -86,8 +87,7 @@ public class RequestController {
     }
 
     private boolean office() {
-        AppUser.Role r = currentUser.get().getRole();
-        return r == AppUser.Role.ADMIN || r == AppUser.Role.OFFICE;
+        return access.has("talep.hepsi");
     }
 
     private JdbcClient.StatementSpec scoped(String sql) {
@@ -313,7 +313,7 @@ public class RequestController {
             publish(id, "APPROVED");
             // Satınalma talebi onaylanınca alışı yapacak olan ofise haber gider
             if (jdbc.sql("select d.behavior from request r join definition d on d.id = r.type_id where r.id = :r").param("r", id).query(String.class).single().equals("PURCHASE"))
-                notifier.send(jdbc.sql("select id from app_user where role in ('ADMIN','OFFICE') and active").query(Long.class).list(), "Onaylanan talep alınmayı bekliyor: " + no + " " + title, "/talepler/" + id);
+                notifier.send(jdbc.sql("select a.id from app_user a where a.active and " + com.derli.security.Access.sqlHas("a", "talep.hepsi")).query(Long.class).list(), "Onaylanan talep alınmayı bekliyor: " + no + " " + title, "/talepler/" + id);
             return;
         }
         jdbc.sql("update request_step set status = 'PENDING' where id = :s").param("s", next.get()[0]).update();
@@ -426,8 +426,7 @@ public class RequestController {
                 public boolean visibleTo(Long id, Long userId) {
                     return jdbc.sql("""
                             select count(*) from request r where r.id = :i and (r.user_id = :u or exists (select 1 from request_step s where s.request_id = r.id and s.approver_user_id = :u)
-                              or exists (select 1 from app_user a where a.id = :u and a.role in ('ADMIN','OFFICE')))
-                            """).param("i", id).param("u", userId).query(Long.class).single() > 0;
+                              or exists (select 1 from app_user a where a.id = :u and """ + com.derli.security.Access.sqlHas("a", "talep.hepsi") + "))").param("i", id).param("u", userId).query(Long.class).single() > 0;
                 }
             };
         }

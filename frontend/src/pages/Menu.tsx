@@ -2,9 +2,8 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { getTheme, setTheme, type Theme } from '../theme';
 import { useQueryClient } from '@tanstack/react-query';
-import { api, isOffice, type Me, type Org, pickBranches, usePickedBranches, useGet, useSend } from '../api';
+import { api, type Me, type Org, pickBranches, usePickedBranches, useGet, useSend } from '../api';
 import type { Inbox } from './Notifications';
-import { T } from '../format';
 import { toast } from '../toast';
 import { Card, FormPage, Page, useSub } from '../ui';
 
@@ -29,7 +28,7 @@ export function AccountRows({ me, onInbox, inboxLink }: { me: Me; onInbox?: () =
   const news = inbox.data?.unseen ? `${inbox.data.unseen} yeni` : '';
   return (
     <div className="acct">
-      <div className="acct-who"><span className="avatar">{me.fullName.split(' ').map((w) => w[0]).slice(0, 2).join('')}</span><div><b>{me.fullName}</b><small>{me.username} · {T[me.role]}</small></div></div>
+      <div className="acct-who"><span className="avatar">{me.fullName.split(' ').map((w) => w[0]).slice(0, 2).join('')}</span><div><b>{me.fullName}</b><small>{me.username} · {me.roleName}</small></div></div>
       {allowed.length > 1 && org && (
         <div className="acct-branches" role="group" aria-label="Şube">
           <label><input type="checkbox" checked={!picked.length} onChange={() => pick([])} /><b>Bütün şubeler</b></label>
@@ -45,7 +44,7 @@ export function AccountRows({ me, onInbox, inboxLink }: { me: Me; onInbox?: () =
       {!onInbox && inboxLink && <Link to="/bildirimler">Bildirimler{news && <i>{news}</i>}</Link>}
       {me.modules.includes('personel') && <Link to="/mesaim">Mesaim ve izinlerim</Link>}
       <Link to="/hesap?s=sifre">Şifre değiştir</Link>
-      {isOffice(me) && <Link to="/ayarlar">Ayarlar</Link>}
+      {me.role === 'ADMIN' && <Link to="/ayarlar">Ayarlar</Link>}
       <div className="acct-theme" role="group" aria-label="Görünüm"><span>Görünüm</span>
         {([['light', 'Açık'], ['dark', 'Koyu'], ['system', 'Cihaz']] as [Theme, string][]).map(([v, l]) => <button key={v} type="button" aria-pressed={theme === v} onClick={() => { setTheme(v); setShown(v); }}>{l}</button>)}
       </div>

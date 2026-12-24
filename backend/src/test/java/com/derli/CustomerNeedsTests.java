@@ -47,7 +47,8 @@ class CustomerNeedsTests {
             u.setUsername("teknik");
             u.setFullName("Teknik Usta");
             u.setPasswordHash("x");
-            u.setRole(AppUser.Role.TECHNICIAN);
+            u.setRole(AppUser.Role.USER);
+                u.setAccessRoleId(TestRoles.id(jdbc, "Saha"));
             users.save(u);
         }
     }

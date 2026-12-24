@@ -6,7 +6,7 @@ import { useDrag } from '../drag';
 import { Avatar } from '../inline';
 import { Dropdown, PickButton } from '../select';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { api, type DeviceOption, type Me, type Option, type ProductOption, type Settings, type TicketDetail, type TicketRow, useDebounced, useDefs, useGet, usePage, useSend } from '../api';
+import { api, type DeviceOption, type Me, type Option, type ProductOption, type Settings, type TicketDetail, type TicketRow, useDebounced, useDefs, useGet, usePage, useSend, may, isOffice } from '../api';
 import { toast } from '../toast';
 import { day, duration, L, money, num, T, today } from '../format';
 import { Card, type Column, ConfirmButton, FormPage, Loaded, Page, type Paged, Picker, Row, Search, Table, Tabs, usePeriod, useSort, useSub } from '../ui';
@@ -44,8 +44,8 @@ export function Tickets({ me }: { me: Me }) {
   const [period, , periodExtra, range] = usePeriod();
   const types = useDefs('TICKET_TYPE');
   const board = params.get('g') === 'pano';
-  const office = me.role === 'ADMIN' || me.role === 'OFFICE';
-  const filters = FILTERS.filter(([k]) => (k !== 'TO_INVOICE' || (me.role !== 'TECHNICIAN' && me.modules.includes('satis'))));
+  const office = isOffice(me);
+  const filters = FILTERS.filter(([k]) => (k !== 'TO_INVOICE' || (may(me, 'servis.ucret') && me.modules.includes('satis'))));
   const current = (params.get('f') ?? 'ACTIVE') as Filter;
   const set = (k: string, v: string) => setParams((p) => { p.set(k, v); return p; }, { replace: true });
   const extra = useExtraFields('TICKET', office);
@@ -55,7 +55,7 @@ export function Tickets({ me }: { me: Me }) {
   const [state, setState] = useState('');
   const [where, setWhere] = useState('');
   const sorting = useSort();
-  const techs = useGet<Option[]>('/lookup/technicians', me.role !== 'TECHNICIAN').data ?? [];
+  const techs = useGet<Option[]>('/lookup/technicians', may(me, 'servis.hepsi')).data ?? [];
   const common = { q: useDebounced(q), where, tech, type, fault, ...range };
   // Pano açık işleri ve bizdeki cihazları gösterir; liste seçili süzgeçle sayfa sayfa gelir
   const page = usePage<TicketRow, TicketFacets>('/tickets/page', board ? { ...common, active: true } : { ...common, f: current, state, group: by, ...sorting.params, ...extra.params }, { size: board ? 500 : 50 });
@@ -68,7 +68,7 @@ export function Tickets({ me }: { me: Me }) {
       <FilterBox q={q} onQ={setQ} placeholder="Müşteri, cihaz, seri no, arıza ara" groups={[!board && { label: 'Hazır süzgeç', value: current, onChange: (v: string) => set('f', v), base: 'ALL', options: filters.map(([k, l]): [string, string, number?] => [k, l, k === 'ALL' ? undefined : f?.presets[k]]) },
         !board && { label: 'Durum', value: state, onChange: widen(setState), options: [['', 'Tüm durumlar'], ...states.states.filter((x) => x.active || f?.states[x.id]).map((x): [string, string, number?] => [String(x.id), x.name, f?.states[x.id] ?? 0])] },
         { label: 'Cihaz nerede', value: where, onChange: widen(setWhere), options: [['', 'Her yerde'], ...WHERE.map(([k, l]): [string, string, number?] => [k, l, f?.where[k] ?? 0])] },
-        me.role !== 'TECHNICIAN' && { label: 'Teknisyen', value: tech, onChange: setTech, options: [['', 'Tüm teknisyenler'], ...techs.map((x): [string, string] => [String(x.id), x.label]), ['0', 'Atanmamış']] },
+        may(me, 'servis.hepsi') && { label: 'Teknisyen', value: tech, onChange: setTech, options: [['', 'Tüm teknisyenler'], ...techs.map((x): [string, string] => [String(x.id), x.label]), ['0', 'Atanmamış']] },
         { label: 'Tür', value: type, onChange: setType, options: [['', 'Tüm türler'], ...types.all.map((d): [string, string] => [String(d.id), d.name])] }, { label: 'Arıza grubu', value: fault, onChange: setFault, options: [['', 'Tüm arızalar'], ...faults.all.map((d): [string, string] => [String(d.id), d.name]), ['0', 'Grubu seçilmemiş']] }, period, ...(board ? [] : extra.groups), !board && groupBy(by, setBy, [['state', 'Duruma göre'], ['where', 'Cihazın yerine göre'], ['tech', 'Teknisyene göre'], ['customer', 'Müşteriye göre'], ['fault', 'Arıza grubuna göre'], ...extra.groupOptions])]}>{periodExtra}</FilterBox>
       <Loaded q={page.q}>{() => (board ? <><Board rows={page.rows} />{page.total > page.rows.length && <p className="muted">Panoda en yeni {page.rows.length} açık iş gösteriliyor; toplam {page.total}. Daraltmak için arama ya da süzgeç kullanın.</p>}</>
         : <TicketTable rows={page.rows} csv="servis-kayitlari" paged={{ ...page, sort: sorting.sort, onSort: sorting.setSort, groupCount: by ? (t) => f?.groups?.[raw(t)] : undefined }}
@@ -185,7 +185,7 @@ export function NewTicket({ me }: { me: Me }) {
   const [chosen, setType] = useState<number | null>(null);
   const [urgent, setUrgent] = useState(false);
   const [complaint, setComplaint] = useState(maintenance ? 'Periyodik bakım' : '');
-  const [tech, setTech] = useState(me.role === 'TECHNICIAN' ? String(me.id) : '');
+  const [tech, setTech] = useState(!may(me, 'servis.hepsi') ? String(me.id) : '');
   const where = usePlace(params.get('yer') === 'atolye' ? 'CARRY_IN' : 'ON_SITE');
   const typeId = chosen ?? (types.active.find((d) => d.behavior === (maintenance ? 'MAINTENANCE' : 'REPAIR')) ?? types.active[0])?.id;
   const owned = (devices.data ?? []).filter((d) => !customerId || d.customerId === customerId);
@@ -206,7 +206,7 @@ export function NewTicket({ me }: { me: Me }) {
           <small>{also.length ? `${also.length + 1} cihaz için ayrı kayıt açılır ve birbirine bağlanır; garanti, sözleşme ve sayaç her cihazda ayrı tutulur.` : 'Seçerseniz her cihaz için ayrı kayıt açılır ve aynı ziyarete bağlanır.'}</small></div>}
         {where.ui(!!deviceId)}
         <div className="cell field"><label htmlFor="complaint">Arıza veya yapılacak iş *</label><textarea id="complaint" rows={4} value={complaint} onChange={(e) => setComplaint(e.target.value)} /></div>
-        {me.role !== 'TECHNICIAN' && <div className="cell field"><label htmlFor="tech">Teknisyen</label><Dropdown id="tech" label="Teknisyen" value={tech} onChange={(v) => setTech(String(v))} options={[{ id: '', label: 'Sonra atanacak' }, ...(techs.data ?? []).map((t) => ({ id: String(t.id), label: t.label }))]} /></div>}
+        {may(me, 'servis.hepsi') && <div className="cell field"><label htmlFor="tech">Teknisyen</label><Dropdown id="tech" label="Teknisyen" value={tech} onChange={(v) => setTech(String(v))} options={[{ id: '', label: 'Sonra atanacak' }, ...(techs.data ?? []).map((t) => ({ id: String(t.id), label: t.label }))]} /></div>}
         <label className="check cell"><input type="checkbox" checked={urgent} onChange={(e) => setUrgent(e.target.checked)} /><span>Acil</span></label>
       </div>
       <div className="dock"><button className="btn primary" disabled={!customerId || !typeId || !complaint.trim() || !where.ok(!!deviceId) || send.isPending || busy} onClick={save}>{send.isPending || busy ? 'Açılıyor…' : also.length ? `${also.length + 1} kaydı aç` : 'Kaydı aç'}</button></div>
@@ -223,7 +223,9 @@ export function TicketPage({ me }: { me: Me }) {
 function Detail({ d, me }: { d: TicketDetail; me: Me }) {
   const t = d.ticket;
   const base = `/tickets/${t.id}`;
-  const office = me.role !== 'TECHNICIAN';
+  // office: ücretlendirir ve faturalar. wide: bütün kayıtları görür, başkasına atar
+  const office = may(me, 'servis.ucret');
+  const wide = may(me, 'servis.hepsi');
   const [stok, satis] = [me.modules.includes('stok'), me.modules.includes('satis')];
   const closed = !isOpen(t);
   const navigate = useNavigate();
@@ -234,8 +236,8 @@ function Detail({ d, me }: { d: TicketDetail; me: Me }) {
   const [sub, open] = useSub();
   const send = useSend<{ invoiceId: number }>('Kaydedildi');
   const products = useGet<ProductOption[]>('/lookup/products', sub === 'parca');
-  const settings = useGet<Settings>('/settings', office);
-  const techs = useGet<Option[]>('/lookup/technicians', office);
+  const settings = useGet<Settings>('/settings', isOffice(me));
+  const techs = useGet<Option[]>('/lookup/technicians', wide);
   const run = (path: string, method: string, body: unknown = {}, close = false) => send.mutate({ path: base + path, method, body }, { onSuccess: () => close && open(null) });
   const setStatus = (status: string, resolution?: string, close = false) => run('/status', 'PUT', { status, resolution }, close);
   const form = { busy: send.isPending, onClose: () => open(null), sub: `${t.no}, ${t.customerTitle}` };
@@ -280,7 +282,7 @@ function Detail({ d, me }: { d: TicketDetail; me: Me }) {
       {billing && <ConfirmButton className="btn small" label="Cari servis olarak kapat" confirm="Cari servis olarak kapat" disabled={send.isPending}
         question={d.billableNet > 0 ? `Fatura kesilmeyecek. Müşteriye ${money(d.billableNet)} borç yazılacak (cari satışta ve cari serviste KDV eklenmez). Sonradan geri alabilirsiniz.` : 'Yansıyacak tutar yok; borç yazılmaz, kayıt yalnızca fatura bekleyenlerden çıkar.'} onConfirm={() => run('/close-unbilled', 'POST')} />}
       {satis && billing && <button className="btn small primary" disabled={!canInvoice || send.isPending} title={canInvoice ? undefined : 'Faturalanacak tutar yok'} onClick={invoice}>Fatura oluştur</button>}
-      {office && t.closedUnbilled && (d.unbilledAmount ?? 0) > 0 && <Link className="btn small primary" to={`/musteriler/${t.customerId}?s=tahsilat&belge=TICKET:${t.id}&tutar=${d.unbilledAmount}`}>Tahsilat gir</Link>}
+      {may(me, 'musteri.tahsilat') && t.closedUnbilled && (d.unbilledAmount ?? 0) > 0 && <Link className="btn small primary" to={`/musteriler/${t.customerId}?s=tahsilat&belge=TICKET:${t.id}&tutar=${d.unbilledAmount}`}>Tahsilat gir</Link>}
       {satis && office && d.invoiceId && <Link className="btn small" to={`/faturalar/${d.invoiceId}`}>Faturayı aç</Link>}
     </>}>
       <div className="grid main">
@@ -288,16 +290,16 @@ function Detail({ d, me }: { d: TicketDetail; me: Me }) {
           <Card>
             <div className="sum">
               <div className="sum-wide"><small>Yapılacak iş</small><p>{t.complaint}</p>{d.resolution && <p><b>Yapılan işlem: </b>{d.resolution}</p>}</div>
-              <div><small>Müşteri</small>{office ? <Link className="link-text" to={`/musteriler/${t.customerId}`}>{t.customerTitle}</Link> : <b>{t.customerTitle}</b>}{d.siteName && <span className="muted">Şube: {d.siteName}</span>}{d.customerAddress && <span className="muted">{d.customerAddress}</span>}
+              <div><small>Müşteri</small>{me.access.musteri !== 'NONE' ? <Link className="link-text" to={`/musteriler/${t.customerId}`}>{t.customerTitle}</Link> : <b>{t.customerTitle}</b>}{d.siteName && <span className="muted">Şube: {d.siteName}</span>}{d.customerAddress && <span className="muted">{d.customerAddress}</span>}
                 {(d.customerPhone || d.customerAddress) && <span className="inline">
                   {d.customerPhone && <a className="btn small" href={`tel:${d.customerPhone.replace(/[^\d+]/g, '')}`}>Ara</a>}
                   {d.customerAddress && <a className="btn small" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(d.customerAddress)}`}>Yol tarifi</a>}
                 </span>}</div>
-              <div><small>Cihaz</small>{!device ? <b>Kayıtlı değil</b> : office && t.deviceId ? <Link className="link-text" to={`/cihazlar/${t.deviceId}`}>{device}</Link> : <b>{device}</b>}{d.deviceLocation && <span className="muted">{d.deviceLocation}</span>}
+              <div><small>Cihaz</small>{!device ? <b>Kayıtlı değil</b> : wide && t.deviceId ? <Link className="link-text" to={`/cihazlar/${t.deviceId}`}>{device}</Link> : <b>{device}</b>}{d.deviceLocation && <span className="muted">{d.deviceLocation}</span>}
                 {meter.data?.ours ? <span className="badge blue">Bizim, kirada</span> : meter.data?.origin && <span className="badge gray">{meter.data.origin === 'SOLD' ? 'Bizden satın aldı' : 'Başka yerden almış'}</span>}
                 {meter.data?.readOn && <span className="muted">Son sayaç: S/B {num(meter.data.bw)}{d.deviceColor ? `, renkli ${num(meter.data.color)}` : ''} ({day(meter.data.readOn!)})</span>}
                 {!closed && <span className="inline">{t.deviceId && <button className="btn small" onClick={() => open('sayac')}>Sayaç oku</button>}{!workshopJob && <button className="btn small" onClick={() => open(device ? 'teslimal' : 'atolye')}>Atölyeye al</button>}{!siblings.data?.length && <Link className="btn small" to={`/servis/yeni?musteri=${t.customerId}&ziyaret=${t.id}`}>Başka cihaz ekle</Link>}</span>}</div>
-              <div><small>Teknisyen</small><b>{t.technicianName ?? 'Henüz atanmadı'}</b>{!closed && (office ? <PickButton title="Teknisyen" className="btn small" options={[{ id: '', label: 'Atanmamış' }, ...(techs.data ?? [])]} value={[t.technicianId ?? '']} onPick={(v) => run('/technician', 'PUT', { technicianId: v || null })}>{t.technicianId ? 'Değiştir' : 'Ata'}</PickButton> : !t.technicianId && <button className="btn small" onClick={() => run('/technician', 'PUT', { technicianId: me.id })}>Üstüme al</button>)}</div>
+              <div><small>Teknisyen</small><b>{t.technicianName ?? 'Henüz atanmadı'}</b>{!closed && (wide ? <PickButton title="Teknisyen" className="btn small" options={[{ id: '', label: 'Atanmamış' }, ...(techs.data ?? [])]} value={[t.technicianId ?? '']} onPick={(v) => run('/technician', 'PUT', { technicianId: v || null })}>{t.technicianId ? 'Değiştir' : 'Ata'}</PickButton> : !t.technicianId && <button className="btn small" onClick={() => run('/technician', 'PUT', { technicianId: me.id })}>Üstüme al</button>)}</div>
               <div><small>Müşteriye yansıyacak</small><b>{money(d.billableNet)}</b><span className="muted">İşçilik {d.laborCovered ? 'ücretsiz' : t.laborFee != null ? `${money(t.laborFee)}${d.totalMinutes ? ` (${duration(d.totalMinutes)}, saati ${money(t.laborFee / (d.totalMinutes / 60))})` : ''}` : `${money(d.laborRate)}/saat${d.totalMinutes ? ` × ${duration(d.totalMinutes)}` : ''}`}, parça {d.partsCovered ? 'ücretsiz' : 'ücretli'}. KDV hariç.</span>
                 {t.closedUnbilled && <span className="muted">Cari servis olarak kapatıldı{(d.unbilledAmount ?? 0) > 0 ? `, müşteriye ${money(d.unbilledAmount!)} borç yazıldı` : ', borç yazılmadı'}.</span>}
                 {satis && billing && !canInvoice && <span className="neg">Faturalanacak tutar yok: süre ya da parça girilmemiş, ya da iş garanti veya sözleşme kapsamında ücretsiz.</span>}
@@ -312,7 +314,7 @@ function Detail({ d, me }: { d: TicketDetail; me: Me }) {
           </Card>}
           <Card title={stok ? 'Çalışma ve parçalar' : 'Çalışma'} sub={d.work.length ? `Toplam ${duration(d.totalMinutes)}` : undefined} action={!closed && <><button className="btn small" onClick={() => open('sure')}>Süre ekle</button>{stok && <button className="btn small" onClick={() => open('parca')}>Parça ekle</button>}</>}>
             {d.work.map((w) => <Row key={w.id} title={duration(w.minutes)} sub={[w.userName, day(w.date), w.note].filter(Boolean).join(', ')}
-              right={!closed && (office || w.userId === me.id) && <ConfirmButton className="btn small quiet" label="Sil" question={`${duration(w.minutes)} çalışma silinsin mi?`} confirm="Sil" onConfirm={() => run(`/work/${w.id}`, 'DELETE')} />} />)}
+              right={!closed && (wide || w.userId === me.id) && <ConfirmButton className="btn small quiet" label="Sil" question={`${duration(w.minutes)} çalışma silinsin mi?`} confirm="Sil" onConfirm={() => run(`/work/${w.id}`, 'DELETE')} />} />)}
             {stok && d.parts.map((p) => <Row key={p.id} title={p.name} sub={`${num(p.qty)} ${p.unit} × ${money(p.unitPrice)}`}
               right={<>{money(p.net)}{!closed && <ConfirmButton className="btn small quiet" label="Çıkar" question={`${p.name} kayıttan çıkarılıp stoğa geri eklensin mi?`} confirm="Çıkar" onConfirm={() => run(`/parts/${p.id}`, 'DELETE')} />}</>} />)}
             {!d.work.length && !(stok && d.parts.length) && <p className="muted">{stok ? 'Henüz süre ya da parça girilmedi.' : 'Henüz süre girilmedi.'}</p>}

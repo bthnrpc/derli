@@ -24,7 +24,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 /**
  * HttpOnly oturum çerezi + CSRF. Token tarayıcı JS'ine hiç verilmez.
- * Varsayılan kural kapalı: /api altında açıkça izin verilmeyen her şey ofis/yönetici rolü ister.
+ * Burada yalnızca oturum ve yöneticiye özel uçlar denetlenir; bölüm düzeyi, özel izin ve "bir bölüme ait olmayan uç ofis ister" kuralı Access'tedir.
  */
 @Configuration
 public class SecurityConfig implements WebMvcConfigurer {
@@ -46,18 +46,8 @@ public class SecurityConfig implements WebMvcConfigurer {
                 .csrf(csrf -> csrf.spa())
                 .authorizeHttpRequests(a -> a
                         .requestMatchers("/api/auth/login", "/api/auth/csrf", "/api/signup", "/api/signup/info", "/api/public/**").permitAll()
-                        .requestMatchers("/api/lookup/customers", "/api/lookup/devices", "/api/lookup/products", "/api/lookup/customer-sites").hasAnyRole("ADMIN", "OFFICE", "TECHNICIAN")
-                        .requestMatchers("/api/auth/**", "/api/lookup/**", "/api/dashboard", "/api/notifications/**", "/api/comments/**", "/api/files/**", "/api/extra/**").authenticated()
-                        // Proje ve iş erişimini ProjectService üyeliğe göre denetler
-                        .requestMatchers("/api/projects/**", "/api/tasks/**").authenticated()
-                        // Puantajda herkes yalnızca kendini görür, StaffController denetler
-                        .requestMatchers("/api/staff/**").authenticated()
-                        // Talebi her çalışan açar; kimin neyi göreceğini RequestController denetler. Onay zincirini yalnız yönetici değiştirir
+                        // Onay zincirini yalnız yönetici değiştirir
                         .requestMatchers(HttpMethod.PUT, "/api/requests/rules/**").hasRole("ADMIN")
-                        .requestMatchers("/api/requests/**", "/api/requests").authenticated()
-                        .requestMatchers("/api/tickets/**").hasAnyRole("ADMIN", "OFFICE", "TECHNICIAN")
-                        // Bilgi defterini herkes okur ve yazar; kayıt geçmişini kaydı görebilen görür (RecordAccess denetler)
-                        .requestMatchers("/api/kb/**", "/api/kb", "/api/activity/**").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/org").authenticated()
                         .requestMatchers("/api/users/**", "/api/roles/**", "/api/org/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/settings").hasRole("ADMIN")
@@ -68,7 +58,7 @@ public class SecurityConfig implements WebMvcConfigurer {
                         .requestMatchers(HttpMethod.PUT, "/api/modules/**", "/api/features/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/modules/**").hasRole("ADMIN")
                         .requestMatchers("/api/modules/firms/**").hasRole("ADMIN")
-                        .requestMatchers("/api/**").hasAnyRole("ADMIN", "OFFICE")
+                        .requestMatchers("/api/**").authenticated()
                         .anyRequest().permitAll())
                 .exceptionHandling(e -> e.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
                 .formLogin(f -> f.disable())

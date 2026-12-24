@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { type Contract, type Customer, type Me, type Option, type ProductOption, type SiteOption, useDebounced, useGet, usePage, useSend, useVatRates } from '../api';
+import { type Contract, type Customer, type Me, type Option, type ProductOption, type SiteOption, useDebounced, useGet, usePage, useSend, useVatRates, useMay } from '../api';
 import { Dropdown } from '../select';
 import { type DocData, PrintButton } from '../doc';
 import { FilterBox } from '../filter';
@@ -126,6 +126,7 @@ export function NewSaleOrder({ quote }: { quote?: boolean }) {
 
 export function SalePage() {
   const { id } = useParams();
+  const mayBill = useMay('satis.fatura');
   const servis = !!useGet<Me>('/auth/me').data?.modules.includes('servis');
   const navigate = useNavigate();
   const q = useGet<Detail>(`/sales/${id}`);
@@ -146,7 +147,7 @@ export function SalePage() {
       <Stage s={s} /><PrintButton doc={doc} />
       {s.status === 'QUOTE' && <ConfirmButton className="btn small primary" label="Onayla" confirm="Satışa çevir" question="Teklif satışa dönsün ve ürünler stoktan düşsün mü?" onConfirm={() => confirm(true)} disabled={send.isPending} />}
       {s.sourceKind === 'SERVICE' && servis && <Link className="btn small" to={`/servis/${s.sourceId}`}>Servis kaydını aç</Link>}
-      {!s.sourceKind && s.status === 'CONFIRMED' && !invoiced(s) && <button className="btn small primary" disabled={bill.isPending} onClick={() => bill.mutate({ path: `/sales/${s.id}/invoice` }, { onSuccess: (r) => navigate(`/faturalar/${r.invoiceId}`) })}>Fatura oluştur</button>}
+      {mayBill && !s.sourceKind && s.status === 'CONFIRMED' && !invoiced(s) && <button className="btn small primary" disabled={bill.isPending} onClick={() => bill.mutate({ path: `/sales/${s.id}/invoice` }, { onSuccess: (r) => navigate(`/faturalar/${r.invoiceId}`) })}>Fatura oluştur</button>}
       {!s.sourceKind && s.status === 'CONFIRMED' && !invoiced(s) && <ConfirmButton className="btn small" label="Cari satış olarak tamamla" confirm="Tamamla" question={`Bu satışa fatura kesilmeyecek ve fatura bekleyenler listesinden çıkacak. Müşteriye ${money(s.net)} borç yazılır (cari satışta ve cari serviste KDV eklenmez).`} onConfirm={() => send.mutate({ path: `/sales/${s.id}/done` })} disabled={send.isPending} />}
       {!s.sourceKind && s.status === 'DONE' && <button className="btn small" disabled={send.isPending} onClick={() => send.mutate({ path: `/sales/${s.id}/reopen` })}>Yeniden aç</button>}
       {invoiced(s) && <Link className="btn small" to={`/faturalar/${s.invoiceId}`}>Faturayı aç</Link>}

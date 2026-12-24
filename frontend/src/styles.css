@@ -917,3 +917,17 @@ button.bar-search { cursor: pointer; font: inherit; }
 .page-totals > div { display: grid; text-align: right; line-height: 1.15; }
 .page-totals dt { font-size: 0.8rem; color: var(--muted); } .page-totals dd { margin: 0; font: 650 1.12rem var(--head); color: var(--title); } .page-totals dd.neg { color: var(--bad, #b42318); }
 @media (max-width: 720px) { .page-totals { gap: 12px; } .page-totals dd { font-size: 0.92rem; } }
+/* Rol ekranı: uygulamanın düzeyi, altında o uygulamanın özel izinleri */
+.perm-area + .perm-area { border-top: 1px solid var(--line); }
+.perm-area .row.perm { border: 0; }
+.perm-list { display: grid; gap: 2px; padding: 0 16px 12px 28px; }
+.perm-list .check-row { display: flex; align-items: flex-start; gap: 10px; padding: 5px 0; }
+.perm-list .check-row input { margin-top: 2px; }
+.perm-list .check-row span { display: grid; }
+.perm-list .check-row small { color: var(--muted); font-size: 0.86em; }
+@media (max-width: 619px) {
+  .perm-area .row.perm .row-main { flex: 1 1 100%; }
+  .perm-area .row.perm .seg { display: flex; width: 100%; }
+  .perm-area .row.perm .seg button { flex: 1; min-height: 44px; padding: 0 4px; }
+  .perm-list { padding-left: 16px; }
+}

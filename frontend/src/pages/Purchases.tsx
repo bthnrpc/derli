@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { FilterBox } from '../filter';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { type Me, type ProductOption, useDebounced, useDefs, useGet, usePage, useSend, useVatRates } from '../api';
+import { type Me, type ProductOption, useDebounced, useDefs, useGet, usePage, useSend, useVatRates, useMay } from '../api';
 import { Dropdown } from '../select';
 import { Chart, monthLabel, seriesColor } from '../charts';
 import { day, fold, money, num, parseNumber, today } from '../format';
@@ -127,13 +127,14 @@ export function NewPurchase() {
 
 export function PurchasePage() {
   const { id } = useParams();
+  const mayPay = useMay('satinalma.odeme');
   const q = useGet<PurchaseDetail>(`/purchases/${id}`);
   const send = useSend('Alış iptal edildi');
   if (!q.data) return <Page title="Alış faturası" back="/alislar"><Loaded q={q}>{() => null}</Loaded></Page>;
   const { purchase: p, lines, assets, requestId, requestNo } = q.data;
   const where = (l: (typeof lines)[number]) => [USE[l.useKind], l.departmentName, l.projectName, l.ticketNo, l.budgetName && `${l.budgetName} bütçesi`].filter(Boolean).join(', ');
   return (
-    <Page title={p.no} sub={p.supplierTitle} back="/alislar" action={<><StateBadge p={p} />{p.openAmount > 0 && <Link className="btn small primary" to={`/tedarikciler/${p.supplierId}?s=odeme`}>Ödeme gir</Link>}</>}>
+    <Page title={p.no} sub={p.supplierTitle} back="/alislar" action={<><StateBadge p={p} />{mayPay && p.openAmount > 0 && <Link className="btn small primary" to={`/tedarikciler/${p.supplierId}?s=odeme`}>Ödeme gir</Link>}</>}>
       <div className="grid main">
         <div className="stack"><Table rows={lines} rowKey={(l) => l.id} empty="" columns={[{ head: 'Kalem', cell: (l) => <>{l.description} {l.expenseTypeId && <span className="badge gray">Gider</span>}</> }, { head: 'Nereye', cell: (l) => where(l) }, { head: 'Miktar', num: true, cell: (l) => `${num(l.qty)} ${l.unit}` }, { head: 'Birim fiyat', num: true, cell: (l) => `${num(l.unitPrice)} ₺` }, { head: 'KDV', num: true, cell: (l) => `%${l.vatRate}` }, { head: 'Tutar', num: true, cell: (l) => money(l.net) }]}
           phone={(l) => ({ title: l.description, sub: `${num(l.qty)} ${l.unit} × ${num(l.unitPrice)} ₺, KDV %${l.vatRate}`, right: money(l.net) })} />
@@ -173,6 +174,7 @@ export function NewSupplier() {
 
 export function SupplierPage() {
   const { id } = useParams();
+  const mayPay = useMay('satinalma.odeme');
   const q = useGet<Supplier>(`/suppliers/${id}`);
   const ledger = useGet<Entry[]>(`/suppliers/${id}/ledger`);
   const purchaseSort = useSort();
@@ -188,7 +190,7 @@ export function SupplierPage() {
     fields={[{ name: 'amount', label: 'Tutar (₺)', type: 'number', required: true, half: true }, { name: 'date', label: 'Tarih', type: 'date', required: true, half: true }, { name: 'methodId', label: 'Ödeme yöntemi', type: 'select', required: true, options: methods.options }, { name: 'note', label: 'Not' }]} onSubmit={(v) => send.mutate({ path: `/suppliers/${s.id}/payments`, body: { ...v, methodId: Number(v.methodId) } }, done)} />;
   const type: Record<string, string> = { PURCHASE: 'Alış', PURCHASE_CANCEL: 'Alış iptali', PAYMENT: 'Ödeme', PURCHASE_RETURN: 'Tedarikçiye iade', PURCHASE_RETURN_CANCEL: 'İade iptali' };
   return (
-    <Page title={s.title} sub={s.city} back="/tedarikciler" action={<>{s.phone && <a className="btn small" href={`tel:${s.phone.replace(/[^\d+]/g, '')}`}>Ara</a>}<button className="btn small" onClick={() => open('duzenle')}>Düzenle</button><Link className="btn small" to={`/alislar/yeni?tedarikci=${s.id}`}>Alış gir</Link><button className="btn small primary" onClick={() => open('odeme')}>Ödeme gir</button></>}>
+    <Page title={s.title} sub={s.city} back="/tedarikciler" action={<>{s.phone && <a className="btn small" href={`tel:${s.phone.replace(/[^\d+]/g, '')}`}>Ara</a>}<button className="btn small" onClick={() => open('duzenle')}>Düzenle</button><Link className="btn small" to={`/alislar/yeni?tedarikci=${s.id}`}>Alış gir</Link>{mayPay && <button className="btn small primary" onClick={() => open('odeme')}>Ödeme gir</button>}</>}>
       <div className="stats"><Stat label={s.balance < 0 ? 'Alacağımız' : 'Borcumuz'} value={money(Math.abs(s.balance))} /><Stat label="Vadesi geçen" value={money(s.overdue)} alert={s.overdue > 0} /></div>
       <div className="grid main">
         <Loaded q={purchases.q}>{() => <PurchaseTable rows={purchases.rows} hideSupplier paged={{ ...purchases, sort: purchaseSort.sort, onSort: purchaseSort.setSort }} />}</Loaded>

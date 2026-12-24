@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { FilterBox, groupBy } from '../../filter';
 import { Avatar, EditArea, EditList, EditTitle, InputRow, PickRow, ReadRow } from '../../inline';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { type Me, type Option, useDefs, useGet, useSend } from '../../api';
+import { type Me, type Option, useDefs, useGet, useSend, may } from '../../api';
 import { day, duration, fold, moment, num, today } from '../../format';
 import { Card, ConfirmButton, type FieldSpec, FormPage, Loaded, Page, Row, useSub, type Values } from '../../ui';
 import { RecordSide } from '../Collab';
@@ -60,7 +60,7 @@ export function NewTask({ me }: { me: Me }) {
     return <Page title="Hangi projeye?" back="/islerim" narrow><Loaded q={projects}>{() => active.length ? <Card>{active.map((s) => <Row key={s.project.id} onClick={() => setProject(s.project.id)} title={s.project.name} sub={s.project.key} right="›" />)}</Card> : <div className="card hint">Önce bir proje açılmalı.</div>}</Loaded></Page>;
   }
   if (!form.ready) return null;
-  const mine = me.role !== 'ADMIN' && me.role !== 'OFFICE';
+  const mine = !may(me, 'proje.hepsi');
   return <FormPage title="Yeni iş" sub={form.project!.summary.project.name} submit="İşi aç" busy={send.isPending} onClose={() => navigate(-1)} fields={form.fields.filter((f) => f.name !== 'progress')} initial={{ priority: 'NORMAL', parentId: Number(params.get('ust')) || null, assigneeId: mine ? me.id : null }}
     onSubmit={(v) => send.mutate({ path: '/tasks', body: { projectId, ...form.body(v) } }, { onSuccess: (r) => navigate(`/isler/${r.id}`, { replace: true }) })} />;
 }
@@ -84,7 +84,7 @@ function Detail({ d, me }: { d: TaskDetail; me: Me }) {
   const send = useSend('Kaydedildi');
   const quiet = useSend();
   const close = () => open(null);
-  const manager = me.role === 'ADMIN' || me.role === 'OFFICE';
+  const manager = may(me, 'proje.hepsi');
   const run = (path: string, method = 'POST', body: unknown = {}, done?: () => void) => send.mutate({ path: base + path, method, body }, { onSuccess: done });
   // Art arda yapılan değişiklikler birbirini ezmesin: son gönderilen hal, sunucudan yenisi gelene kadar burada tutulur
   const fresh = { version: t.version, parentId: t.parentId, title: t.title, description: d.description, typeId: t.typeId, priority: t.priority, statusId: t.statusId, assigneeId: t.assigneeId, startOn: t.startOn, dueOn: t.dueOn,

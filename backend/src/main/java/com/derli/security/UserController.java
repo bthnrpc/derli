@@ -20,20 +20,23 @@ public class UserController {
 
     public record UserDto(Long id, String username, String fullName, AppUser.Role role, boolean active, Long roleId, String roleName, List<Long> branchIds) {}
 
-    private record RoleRow(Long id, String name, AppUser.Role kind, boolean builtIn) {}
+    private record RoleRow(Long id, String name, String kind, boolean builtIn) {
+        AppUser.Role role() { return kind.equals("ADMIN") ? AppUser.Role.ADMIN : AppUser.Role.USER; }
+    }
 
     private List<RoleRow> roles() {
         return jdbc.sql("select id, name, kind, built_in from access_role").query(RoleRow.class).list();
     }
 
     private UserDto dto(AppUser u, List<RoleRow> roles) {
-        RoleRow r = roles.stream().filter(x -> u.getAccessRoleId() == null ? x.builtIn() && x.kind() == u.getRole() : x.id().equals(u.getAccessRoleId())).findFirst().orElseThrow();
-        return new UserDto(u.getId(), u.getUsername(), u.getFullName(), u.getRole(), u.isActive(), r.id(), r.name(),
+        // Yalnızca ilk yöneticinin rolü boş olabilir; rolü olmayan başka kullanıcının yetkisi yoktur
+        RoleRow r = roles.stream().filter(x -> u.getAccessRoleId() == null ? u.getRole() == AppUser.Role.ADMIN && x.role() == AppUser.Role.ADMIN : x.id().equals(u.getAccessRoleId())).findFirst().orElse(null);
+        return new UserDto(u.getId(), u.getUsername(), u.getFullName(), u.getRole(), u.isActive(), r == null ? null : r.id(), r == null ? "Rol verilmemiş" : r.name(),
                 jdbc.sql("select branch_id from app_user_branch where user_id = :u order by branch_id").param("u", u.getId()).query(Long.class).list());
     }
-    /** branchIds: görebildiği şubeler, boşsa hepsi; null gelirse dokunulmaz. password düzenlemede boş bırakılırsa değişmez. roleId verilirse o rol atanır; verilmezse role türünün hazır rolü. */
+    /** branchIds: görebildiği şubeler, boşsa hepsi; null gelirse dokunulmaz. password düzenlemede boş bırakılırsa değişmez. Rol zorunludur: hazır yetki yoktur. */
     public record UserInput(@NotBlank @Size(max = 60) String username, @NotBlank @Size(max = 120) String fullName,
-                            AppUser.Role role, Long roleId, boolean active, @Size(max = 72) String password, List<Long> branchIds) {}
+                            Long roleId, boolean active, @Size(max = 72) String password, List<Long> branchIds) {}
 
     @GetMapping
     List<UserDto> list() {
@@ -49,8 +52,8 @@ public class UserController {
     @PutMapping("/{id}")
     UserDto update(@PathVariable Long id, @Valid @RequestBody UserInput in) {
         AppUser u = users.findById(id).orElseThrow(() -> ApiException.notFound("Kullanıcı"));
-        if (u.getId().equals(currentUser.get().getId()) && (!in.active() || pick(in).kind() != u.getRole()))
-            throw ApiException.rule("Kendi rolünüzü değiştiremez veya hesabınızı pasifleştiremezsiniz");
+        if (u.getId().equals(currentUser.get().getId()) && (!in.active() || pick(in).role() != AppUser.Role.ADMIN))
+            throw ApiException.rule("Kendi yöneticiliğinizi kaldıramaz veya hesabınızı pasifleştiremezsiniz");
         return save(u, in);
     }
 
@@ -64,7 +67,7 @@ public class UserController {
         u.setUsername(in.username().trim());
         u.setFullName(in.fullName().trim());
         RoleRow r = pick(in);
-        u.setRole(r.kind());
+        u.setRole(r.role());
         u.setAccessRoleId(r.id());
         u.setActive(in.active());
         AppUser saved = users.save(u);
@@ -76,7 +79,7 @@ public class UserController {
     }
 
     private RoleRow pick(UserInput in) {
-        if (in.roleId() == null && in.role() == null) throw ApiException.rule("Rol seçin");
-        return roles().stream().filter(x -> in.roleId() != null ? x.id().equals(in.roleId()) : x.builtIn() && x.kind() == in.role()).findFirst().orElseThrow(() -> ApiException.notFound("Rol"));
+        if (in.roleId() == null) throw ApiException.rule("Rol seçin");
+        return roles().stream().filter(x -> x.id().equals(in.roleId())).findFirst().orElseThrow(() -> ApiException.notFound("Rol"));
     }
 }

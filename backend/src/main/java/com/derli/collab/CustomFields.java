@@ -27,9 +27,11 @@ public class CustomFields {
     private final Modules modules;
     private final Map<String, RecordAccess> records;
     private final com.derli.security.CurrentUser currentUser;
+    private final com.derli.security.Access access;
 
-    CustomFields(JdbcClient jdbc, ObjectMapper json, Modules modules, List<RecordAccess> records, com.derli.security.CurrentUser currentUser) {
+    CustomFields(JdbcClient jdbc, ObjectMapper json, Modules modules, List<RecordAccess> records, com.derli.security.CurrentUser currentUser, com.derli.security.Access access) {
         this.currentUser = currentUser;
+        this.access = access;
         this.jdbc = jdbc;
         this.json = json;
         this.modules = modules;
@@ -82,8 +84,7 @@ public class CustomFields {
     @GetMapping("/extra/{entity}")
     List<ListValue> listValues(@PathVariable String entity) {
         record(entity);
-        var role = currentUser.get().getRole();
-        if (role != com.derli.security.AppUser.Role.ADMIN && role != com.derli.security.AppUser.Role.OFFICE) throw ApiException.forbidden();
+        if (!access.office()) throw ApiException.forbidden();
         return jdbc.sql("select v.entity_id, v.field_id, v.value from custom_value v join custom_field f on f.id = v.field_id where f.entity = :e and f.active").param("e", entity).query(ListValue.class).list();
     }
 

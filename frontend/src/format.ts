@@ -53,5 +53,5 @@ export const T: Record<string, string> = {
   INVOICE: 'Fatura', INVOICE_CANCEL: 'Fatura iptali', SALE_CANCEL: 'Cari satış geri alındı',
   SERVICE_CANCEL: 'Cari servis geri alındı', PAYMENT_CANCEL: 'Tahsilat iptali', REFUND: 'Para iadesi', CARRY: 'Devir', INVOICE_RETURN: 'İade faturası', INVOICE_RETURN_CANCEL: 'İade faturası iptali',
   CHEQUE: 'Çek', NOTE: 'Senet', CHEQUE_RETURN: 'Çek/senet iadesi',
-  ADMIN: 'Yönetici', OFFICE: 'Ofis', TECHNICIAN: 'Teknisyen', MEMBER: 'Çalışan',
+  ADMIN: 'Yönetici',
 };

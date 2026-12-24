@@ -15,6 +15,7 @@ class ServiceRecords {
     private final TicketService tickets;
     private final DeviceRepository devices;
     private final CurrentUser currentUser;
+    private final com.derli.security.Access access;
 
     @Bean
     RecordAccess ticketRecord() {
@@ -61,7 +62,7 @@ class ServiceRecords {
 
             @Override
             public void read(Long id) {
-                if (currentUser.get().getRole() == AppUser.Role.MEMBER || currentUser.isTechnician()) throw ApiException.forbidden();
+                if (!access.has("servis.hepsi")) throw ApiException.forbidden();
                 if (!devices.existsById(id)) throw ApiException.notFound("Cihaz");
             }
 

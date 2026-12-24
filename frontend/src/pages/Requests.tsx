@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { isOffice, type Me, useDefs, useGet, useSend } from '../api';
+import { type Me, useDefs, useGet, useSend, may } from '../api';
 import { FilterBox } from '../filter';
 import { day, fold, money, parseNumber, today, dayOf } from '../format';
 import { Dropdown } from '../select';
@@ -30,7 +30,7 @@ type Scope = 'mine' | 'decide' | 'purchase' | 'all';
 /** Talepler: herkes kendi talebini, onaylayan kendisine geleni, ofis hepsini görür. */
 export function Requests({ me }: { me: Me }) {
   const [params, setParams] = useSearchParams();
-  const office = isOffice(me);
+  const office = may(me, 'talep.hepsi');
   const scope = (params.get('l') ?? 'mine') as Scope;
   const [text, setText] = useState('');
   const [state, setState] = useState('');
@@ -120,8 +120,8 @@ export function RequestPage({ me }: { me: Me }) {
           <Card title="Bilgiler"><Facts items={[['İsteyen', r.requester], ['Tarih', dayOf(r.createdAt)], [r.behavior === 'EXPENSE' ? 'Tutar' : 'Tahmini tutar', r.amount != null ? money(r.amount) : null], ['Masrafın türü', d.expenseTypeName], ['Harcama tarihi', d.spentOn && day(d.spentOn)], ['Ödendi', d.paidOn && `${day(d.paidOn)}, ${d.paidMethod}`], ['Ne zamana lazım', r.neededOn && day(r.neededOn)],
             ['Alınınca nereye', r.useKind && USE[r.useKind]], ['Birim', d.departmentName], ['Proje', d.projectId && (me.modules.includes('proje') ? <Link className="link-plain" to={`/projeler/${d.projectId}`}>{d.projectName}</Link> : d.projectName)],
             ['Servis kaydı', d.ticketId && (me.modules.includes('servis') ? <Link className="link-plain" to={`/servis/${d.ticketId}`}>{d.ticketNo}</Link> : d.ticketNo)],
-            ['Bütçe', r.budgetName && (isOffice(me) && me.modules.includes('satinalma') ? <Link className="link-plain" to={`/butceler/${r.budgetId}`}>{r.budgetName}</Link> : r.budgetName)],
-            ['Alış', d.purchaseId && (isOffice(me) ? <Link className="link-plain" to={`/alislar/${d.purchaseId}`}>{d.purchaseNo}</Link> : d.purchaseNo)], ['Açıklama', d.description]]} />
+            ['Bütçe', r.budgetName && (me.modules.includes('satinalma') ? <Link className="link-plain" to={`/butceler/${r.budgetId}`}>{r.budgetName}</Link> : r.budgetName)],
+            ['Alış', d.purchaseId && (me.modules.includes('satinalma') ? <Link className="link-plain" to={`/alislar/${d.purchaseId}`}>{d.purchaseNo}</Link> : d.purchaseNo)], ['Açıklama', d.description]]} />
             {over && <p className="form-error">Bütçede {money(d.budgetRemaining!)} var, talep {money(r.amount!)}: onaylanırsa bütçe aşılır.</p>}
           </Card>
           <Card title="Onay zinciri" sub="Talep sırayla bu kişilerin onayından geçer">

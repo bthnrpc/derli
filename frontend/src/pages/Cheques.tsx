@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { FilterBox } from '../filter';
 import { useParams, useSearchParams } from 'react-router-dom';
-import { type Cheque, type Option, useDebounced, useGet, usePage, useSend } from '../api';
+import { type Cheque, type Option, useDebounced, useGet, usePage, useSend, useMay } from '../api';
 import { Chart, monthLabel, seriesColor } from '../charts';
 import { day, L, money, T, today } from '../format';
 import { Badge, Card, ConfirmButton, Facts, FormPage, Loaded, Page, Stat, Table, useSort, useSub } from '../ui';
@@ -12,6 +12,7 @@ const ACTION: Record<string, string> = { PORTFOLIO: 'Portföye geri al', DEPOSIT
 const waiting = (c: Cheque) => ['PORTFOLIO', 'DEPOSITED'].includes(c.status);
 
 export function Cheques() {
+  const edits = useMay('finans.hareket');
   const customers = useGet<Option[]>('/lookup/customers');
   const [f, setF] = useState<'bekleyen' | 'ENDORSED' | 'COLLECTED' | 'BOUNCED' | 'hepsi'>('bekleyen');
   const [q, setQ] = useState('');
@@ -32,7 +33,7 @@ export function Cheques() {
   const st = page.facets?.stats;
   const months = page.facets?.months ?? [];
   return (
-    <Page title="Çek ve senet" action={<button className="btn primary small" onClick={() => open('yeni')}>Yeni</button>}>
+    <Page title="Çek ve senet" action={edits && <button className="btn primary small" onClick={() => open('yeni')}>Yeni</button>}>
       <div className="stats"><Stat label="Bekleyen" value={money(st?.waiting ?? 0)} hint={`${st?.waitingCount ?? 0} adet`} /><Stat label="Vadesi geçmiş" value={money(st?.overdue ?? 0)} alert={(st?.overdue ?? 0) > 0} /><Stat label="Karşılıksız" value={money(st?.bounced ?? 0)} alert={(st?.bounced ?? 0) > 0} /></div>
       <FilterBox q={q} onQ={setQ} placeholder="Müşteri, seri no, banka ara" groups={[{ label: 'Durum', value: f, onChange: setF, base: 'hepsi', options: [['bekleyen', 'Bekleyen', st?.waitingCount], ['ENDORSED', 'Ciro edilen'], ['COLLECTED', 'Tahsil edilen'], ['BOUNCED', 'Karşılıksız'], ['hepsi', 'Hepsi']] }, { label: 'Tür', value: kind, onChange: setKind, options: [['', 'Çek ve senet'], ['CHEQUE', 'Çek'], ['NOTE', 'Senet']] }]} />
       <Loaded q={page.q}>{() => <Table rows={page.rows} rowKey={(c) => c.id} to={(c) => `/cekler/${c.id}`} csv="cek-senet" empty="Bu listede çek veya senet yok." paged={{ ...page, sort: sorting.sort, onSort: sorting.setSort }}
@@ -45,6 +46,7 @@ export function Cheques() {
 
 export function ChequePage() {
   const { id } = useParams();
+  const edits = useMay('finans.hareket');
   const list = useGet<Cheque[]>('/cheques');
   const send = useSend('Durum güncellendi');
   const [sub, open] = useSub();
@@ -56,7 +58,7 @@ export function ChequePage() {
     <Page title={`${T[c.kind]} ${c.serialNo}`} sub={c.customerTitle} back="/cekler" action={<Badge map="chequeStatus" value={c.status} />}>
       <div className="grid main"><div className="stack">
       <Card><Facts items={[['Tutar', <b key="t">{money(c.amount)}</b>], ['Vade', day(c.dueOn)], ['Müşteri', c.customerTitle], ['Banka', c.bank], ['Keşideci', c.drawer], ['Ciro edilen', c.endorsedTo], ['Alınma', day(c.receivedOn)], ['Not', c.note]]} /></Card>
-      {c.next.length > 0 && <Card title="Ne oldu?"><div className="actions">{c.next.map((s) => s === 'ENDORSED' ? <button key={s} className="btn" onClick={() => open('ciro')}>{ACTION[s]}</button>
+      {edits && c.next.length > 0 && <Card title="Ne oldu?"><div className="actions">{c.next.map((s) => s === 'ENDORSED' ? <button key={s} className="btn" onClick={() => open('ciro')}>{ACTION[s]}</button>
         : <ConfirmButton key={s} label={ACTION[s]} confirm="Onayla" disabled={send.isPending} onConfirm={() => move(s)} question={s === 'BOUNCED' || (s === 'RETURNED' && c.status !== 'BOUNCED') ? `${money(c.amount)} müşterinin borcuna geri yazılacak.` : `Durum "${L.chequeStatus[s][0]}" olarak değişecek.`} />)}</div></Card>}
       </div><RecordSide entity="CHEQUE" id={c.id} /></div>
     </Page>

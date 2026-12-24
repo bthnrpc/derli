@@ -64,7 +64,7 @@ public class HelpController {
     @GetMapping("/api/help/options")
     @Transactional(readOnly = true)
     Options options() {
-        return new Options(types(), jdbc.sql("select id, full_name as name from app_user where active and role in ('ADMIN','OFFICE') order by full_name").query(Option.class).list());
+        return new Options(types(), jdbc.sql("select a.id, a.full_name as name from app_user a where a.active and " + com.derli.security.Access.sqlCan("a", com.derli.security.Access.DESTEK) + " order by a.full_name").query(Option.class).list());
     }
 
     private List<Option> types() {
@@ -252,7 +252,7 @@ public class HelpController {
     }
 
     private List<Long> office() {
-        return jdbc.sql("select id from app_user where active and role in ('ADMIN','OFFICE')").query(Long.class).list();
+        return jdbc.sql("select a.id from app_user a where a.active and " + com.derli.security.Access.sqlCan("a", com.derli.security.Access.DESTEK)).query(Long.class).list();
     }
 
     private static boolean has(Map<String, String> p, String key) {

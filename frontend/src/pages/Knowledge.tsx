@@ -101,7 +101,7 @@ export function ArticlePage({ me }: { me: Me }) {
   const d = q.data;
   if (!d) return <Page title="Yazı" back="/bilgi"><Loaded q={q}>{() => null}</Loaded></Page>;
   const a = d.article;
-  const office = me.role === 'ADMIN' || me.role === 'OFFICE';
+  const office = me.access.bilgi === 'FULL';
   const heads = parse(a.body).filter((b) => b.id);
   return (
     <Page title={a.title} sub={a.topicId ? topics.name(a.topicId) : undefined} back="/bilgi" action={<Link className="btn small" to={`/bilgi/${a.id}/duzenle`}>Düzenle</Link>}>

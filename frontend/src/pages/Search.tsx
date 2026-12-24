@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { type DeviceOption, isOffice, type Me, type Option, type ProductOption, type TicketRow, useDebounced, useGet, usePage } from '../api';
+import { type DeviceOption, isOffice, type Me, type Option, type ProductOption, type TicketRow, useDebounced, useGet, usePage, may } from '../api';
 import { fold } from '../format';
 import type { PersonDto } from './plan/types';
 import type { Summary, Task } from './work/types';
@@ -11,15 +11,15 @@ export function SearchBody({ me }: { me: Me }) {
   const [q, setQ] = useState('');
   const office = isOffice(me);
   const has = (m: string) => me.modules.includes(m);
-  const customers = useGet<Option[]>('/lookup/customers', office);
-  const devices = useGet<DeviceOption[]>('/lookup/devices', office && has('servis'));
-  const products = useGet<ProductOption[]>('/lookup/products', office && has('stok'));
+  const customers = useGet<Option[]>('/lookup/customers', me.access.musteri !== 'NONE');
+  const devices = useGet<DeviceOption[]>('/lookup/devices', has('servis') && may(me, 'servis.hepsi'));
+  const products = useGet<ProductOption[]>('/lookup/products', has('stok'));
   // Servis kayıtları sunucuda aranır; bütün kayıtlar indirilmez
   const tickets = usePage<TicketRow>('/tickets/page', { q: useDebounced(q) }, { size: 8, enabled: has('servis') && q.trim().length > 1 });
-  const people = useGet<PersonDto[]>('/people', office);
+  const people = useGet<PersonDto[]>('/people', office && may(me, 'ik.hepsi'));
   const projects = useGet<Summary[]>('/projects', has('proje'));
   const tasks = useGet<Task[]>('/tasks', has('proje'));
-  const suppliers = useGet<{ id: number; title: string }[]>('/suppliers', office && has('satis'));
+  const suppliers = useGet<{ id: number; title: string }[]>('/suppliers', has('satinalma'));
   const words = fold(q).split(/\s+/).filter(Boolean);
   const hit = (s: string) => words.every((w) => fold(s).includes(w));
   const groups: [string, { key: string; to: string; title: string; sub?: string }[]][] = !words.length ? [] : [

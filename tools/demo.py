@@ -42,8 +42,13 @@ api = login(username, password)
 if api("/customers"):
     sys.exit("Veritabanı boş değil, örnek veri yüklenmedi.")
 
-for u, name, role in [("mehmet", "Mehmet Usta", "TECHNICIAN"), ("ayse", "Ayşe Teknik", "TECHNICIAN"), ("ofis", "Elif Ofis", "OFFICE")]:
-    api("/users", {"username": u, "fullName": name, "role": role, "active": True, "password": "derli-demo"})
+# Hazır rol yoktur: roller açık uygulamalara göre önerilen şablonlardan açılır
+templates = {t["name"]: t for t in api("/roles/options")["templates"]}
+roles = {}
+for t in ["Teknisyen", "Ofis çalışanı"]:
+    roles[t] = api("/roles", {"name": t, "permissions": templates[t]["levels"], "perms": templates[t]["perms"]})["id"]
+for u, name, role in [("mehmet", "Mehmet Usta", "Teknisyen"), ("ayse", "Ayşe Teknik", "Teknisyen"), ("ofis", "Elif Ofis", "Ofis çalışanı")]:
+    api("/users", {"username": u, "fullName": name, "roleId": roles[role], "active": True, "password": "derli-demo"})
 defs = {d["name"]: d["id"] for d in api("/lookup/definitions")}
 tech = {t["label"]: t["id"] for t in api("/lookup/technicians")}
 

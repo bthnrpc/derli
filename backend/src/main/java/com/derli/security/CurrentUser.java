@@ -27,14 +27,10 @@ public class CurrentUser {
         if (req != null && req.getAttribute(KEY, org.springframework.web.context.request.RequestAttributes.SCOPE_REQUEST) instanceof AppUser cached && cached.getUsername().equals(name)) return cached;
         AppUser u = users.findByUsername(name)
                 .filter(AppUser::isActive)
-                .filter(x -> auth.getAuthorities().stream()
-                        .anyMatch(a -> ("ROLE_" + x.getRole()).equals(a.getAuthority())))
+                // Yöneticiliği verilen ya da alınan kullanıcının açık oturumu geçersizdir; diğer yetkiler her istekte rolden okunur
+                .filter(x -> (x.getRole() == AppUser.Role.ADMIN) == auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN")))
                 .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "Oturum geçersiz, tekrar giriş yapın"));
         if (req != null) req.setAttribute(KEY, u, org.springframework.web.context.request.RequestAttributes.SCOPE_REQUEST);
         return u;
-    }
-
-    public boolean isTechnician() {
-        return get().getRole() == AppUser.Role.TECHNICIAN;
     }
 }

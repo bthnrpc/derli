@@ -49,6 +49,7 @@ public class TicketService {
     private final MeterService meters;
     private final DocumentNumbers numbers;
     private final CurrentUser currentUser;
+    private final com.derli.security.Access access;
     private final SettingsController settings;
     private final Definitions definitions;
     private final Modules modules;
@@ -80,8 +81,8 @@ public class TicketService {
         Ticket t = tickets.findById(id).orElseThrow(() -> ApiException.notFound("Servis kaydı"));
         com.derli.common.BranchScope.guard(t.getBranchId());
         AppUser me = currentUser.get();
-        if (me.getRole() == AppUser.Role.MEMBER) throw ApiException.forbidden();
-        if (me.getRole() == AppUser.Role.TECHNICIAN && t.getTechnician() != null
+        if (!access.can(com.derli.security.Access.SERVIS)) throw ApiException.forbidden();
+        if (!access.has("servis.hepsi") && t.getTechnician() != null
                 && !t.getTechnician().getId().equals(me.getId())) throw ApiException.forbidden();
         return t;
     }
@@ -233,8 +234,8 @@ public class TicketService {
     public Ticket assign(Long id, Long technicianId) {
         Ticket t = editable(id);
         AppUser me = currentUser.get();
-        if (me.getRole() == AppUser.Role.TECHNICIAN && !Objects.equals(me.getId(), technicianId))
-            throw ApiException.rule("Teknisyen kaydı yalnızca kendi üstüne alabilir");
+        if (!access.has("servis.hepsi") && !Objects.equals(me.getId(), technicianId))
+            throw ApiException.rule("Kaydı yalnızca kendi üstünüze alabilirsiniz");
         AppUser tech = technicianId == null ? null : users.findById(technicianId).filter(AppUser::isActive)
                 .orElseThrow(() -> ApiException.notFound("Teknisyen"));
         t.setTechnician(tech);
@@ -375,7 +376,7 @@ public class TicketService {
         WorkLog w = logs.findById(workId).filter(x -> x.getTicket() != null && x.getTicket().getId().equals(id))
                 .orElseThrow(() -> ApiException.notFound("Çalışma kaydı"));
         AppUser me = currentUser.get();
-        if (me.getRole() == AppUser.Role.TECHNICIAN && !w.getUser().getId().equals(me.getId())) throw ApiException.forbidden();
+        if (!access.has("servis.hepsi") && !w.getUser().getId().equals(me.getId())) throw ApiException.forbidden();
         log(t, "Çalışma silindi: %d dk".formatted(w.getMinutes()));
         logs.delete(w);
     }
@@ -504,7 +505,7 @@ public class TicketService {
     }
 
     private void requireOffice() {
-        if (currentUser.isTechnician()) throw ApiException.forbidden();
+        access.require("servis.ucret");
     }
 
     private void log(Ticket t, String message) {

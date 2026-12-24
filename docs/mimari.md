@@ -230,7 +230,54 @@ Tezgâhta tek adımda satış ve tahsilat. Ürün adıyla aranır ya da stok kod
 
 Müşterinin sorusu, şikâyeti, isteği: servis kaydından farkı cihaz, parça ve ücret olmaması, yazışma olmasıdır. Konu türü tanım listesidir (`HELP_TYPE`). **Durumlar sabittir**, süre hesabı onlara baktığı için: bizde bekliyor, müşteri bekleniyor, çözüldü, iptal. Cevap süresi hedefi ayardır (`help_sla_hours`); hedefi geçen "bizde bekleyen" talep gecikmiş sayılır; ofis cevap yazınca talep müşteriye geçer, müşteri yazınca yeniden bize döner ve süre baştan başlar. **Herkese açık form** (`/destek-formu`, Ayarlar > Yardım masası'ndan açılır, varsayılan kapalı): müşteri giriş yapmadan talep bırakır, verilen bağlantıdan (`/destek-takip/<anahtar>`) cevabı izler ve yazar; çalışanın adı müşteriye gösterilmez. Kötüye kullanıma karşı gizli alan ve saatlik sınır vardır. Uçlar `/api/public/help/**` altındadır ve oturum istemez; herkese açık yeni uç yazılırsa aynı önek kullanılır. Teknik servis açıksa talepten "Servis kaydı aç" ile servise geçilir. Cevap e-postayla gönderilmez (izleme sayfasından okunur).
 
-## 10. Baştan sona bir örnek: fuar
+## 10. Yetki: rol, uygulama yetkisi, özel izin (`security/Access`)
+
+Kullanıcı kararı (24 Aralık 2026): "her uygulama için ayrı yetki verilebilsin, uygulamanın içinde de yetkilendirme olsun; hazır yetki gelmesin, teknik servis yoksa teknisyen rolü de olmasın."
+
+**Rol türü yoktur.** Kullanıcı ya yöneticidir (`app_user.role = ADMIN`; her şeyi yapar, ayarları, kullanıcıları, rolleri ve uygulamaları yönetir) ya da yetkisi tamamen rolünden gelir (`USER`). Rolü olmayan kullanıcı açılamaz ve hiçbir şey göremez; "varsayılan yetki" diye bir şey yoktur. Hazır tek rol "Yönetici"dir. Eski Ofis, Teknisyen ve Çalışan türleri V57'de sıradan, düzenlenebilir rollere döndü (kullanıcısı olanlar aynı yetkiyle kaldı, olmayanlar silindi).
+
+**İki katman:**
+
+| Katman | Ne | Nerede tanımlı | Saklandığı yer |
+|---|---|---|---|
+| Uygulama yetkisi | Her uygulamanın kendi bölümü: görmez, görür, düzenler, siler | `Access.AREAS`: Müşteriler ve Bilgi defteri + `Modules.CATALOG`'daki her uygulama (anahtar aynıdır; yalnız `personel` → `ik`) | `access_role_area` |
+| Özel izin | Uygulamanın içindeki tek iş | `Access.PERMS` (anahtar `bölüm.ad`) | `access_role_perm` |
+
+Düzeyler: okuma (GET) "görür", değişiklik "düzenler", kaydı silme ve iptal (`DELETE`, `/cancel`) "siler" ister. Kaydın içindeki bir satırı çıkarmak ya da çalışanın kendi isteğini geri çekmek "düzenler" ile yapılır (`Access.LINES`: servis kaydından parça ve çalışma, kendi giriş çıkışı ve izin isteği, kendi talebinden vazgeçme).
+
+**Özel izinler** (bölümü kapalıysa izin de sayılmaz):
+
+| İzin | Ne açar | Nasıl denetlenir |
+|---|---|---|
+| `musteri.cari` | Hesap hareketleri, tahsilat kaydı, ekstre; bakiye, gecikmiş borç, şubenin açık borcu (yoksa sunucu sıfır gönderir) | uç kuralı + kod |
+| `musteri.tahsilat` | Tahsilat girme, düzeltme, iptal, para iadesi | uç kuralı |
+| `musteri.devir` | Devir hareketi girme, düzeltme, silme | uç kuralı |
+| `servis.hepsi` | Bütün servis kayıtları ve müşteri cihazları; yoksa yalnız kendine atanan ve atanmamış | kod + uç kuralı (`/api/devices`) |
+| `servis.ucret` | Ücretlendirme, teklif, fatura, cari servis kapatma, sözleşmeler | kod + uç kuralı (`/api/contracts`) |
+| `stok.hareket` | Stok girişi, sayım, transfer | uç kuralı |
+| `stok.maliyet` | Alış maliyeti ve stok değeri (yoksa sunucu maliyeti göndermez) | kod |
+| `satis.fatura` | Fatura kesme (satıştan fatura, taslağı kesinleştirme, satış noktasında "Fatura kes") | uç kuralı + kod |
+| `satis.iade` | İade ve fiyat farkı faturası | uç kuralı |
+| `satis.fiyat` | Fiyat listelerini değiştirme | uç kuralı |
+| `satinalma.butce` | Bütçe açma ve değiştirme | uç kuralı |
+| `satinalma.odeme` | Tedarikçiye ödeme, mahsup | uç kuralı |
+| `finans.hareket` | Kasa, banka, çek hareketi | uç kuralı |
+| `finans.rapor` | Kazanç raporu | uç kuralı |
+| `finans.muhasebe` | Muhasebe programına aktarım | uç kuralı |
+| `proje.hepsi` | Bütün projeler, plan, şablon, Jira; yoksa yalnız üyesi olduğu projeler | kod + uç kuralı |
+| `ik.hepsi` | Bütün çalışanların puantajı, izni, özlüğü, organizasyon; yoksa yalnız kendi mesaisi | kod + uç kuralı |
+| `talep.hepsi` | Bütün talepler, talebi alışa ve ödemeye çevirme; yoksa kendi talebi ve onayına gelen | kod |
+| `firsat.hepsi` | Bütün fırsatlar; yoksa sorumlusu olduğu ve sahipsiz olanlar | kod |
+| `abonelik.fatura` | Dönem faturalama | uç kuralı |
+| `pos.gunsonu` | Gün sonu | uç kuralı |
+
+**Denetim tek yerdedir (`Access.preHandle`):** (1) adres hangi bölümdeyse (`PATHS`; birden çok uygulamanın kullandığı uçlar `SHARED`) o düzey aranır; (2) iznin uç kuralı adresle eşleşiyorsa izin de aranır; (3) hiçbir bölüme ait olmayan genel uçlar (ayarları okuma, e-posta, arama) "paylaşılan kayıtlarla çalışan" kullanıcı ister (`Access.office()`: yalnızca kendi servis kaydını, kendi projesini, kendi mesaisini ve talebini gören bunun dışındadır); herkese açık ortak uçlar `COMMON` listesindedir. `SecurityConfig` yalnız oturumu ve yöneticiye özel uçları denetler. Yetki her istekte rolden okunur: rol değişince kullanıcının yeniden girmesi gerekmez.
+
+**Rol şablonları (`Access.TEMPLATES`)** hazır rol değildir: "Yeni rol" formunu doldurur, kaydetmeden önce değiştirilir. Şablon yalnızca kendi uygulaması açıkken önerilir (Teknik servis yoksa "Teknisyen" ve "Servis sorumlusu", Satış noktası yoksa "Kasiyer" çıkmaz); kapalı uygulamanın bölümü ve izni şablondan düşer. Rol ekranı da yalnızca açık uygulamaların bölümlerini gösterir (`GET /api/roles/options`); kapalı uygulamanın kayıtlı yetkisi silinmez, uygulama açılınca geri gelir.
+
+**Yeni uygulama yazarken:** (1) uçları `Access.PATHS`'e kendi bölümüyle yazılır (bölüm katalogdan kendiliğinden doğar); (2) içinde herkese verilmeyecek iş varsa `PERMS`'e eklenir: uçla ayrılabiliyorsa kuralı yazılır, kayıt düzeyindeyse kodda `access.has("bolum.izin")` sorulur, SQL'de alıcı seçerken `Access.sqlCan / sqlHas / sqlOffice`; (3) "yalnız kendi kaydı" ayrımı varsa izin `bolum.hepsi` adını alır ve `OWN_SCOPE`'a yazılır; (4) uygun bir şablon varsa `TEMPLATES`'e eklenir; (5) arayüzde menü `modules.tsx`'te `area` ile, içerideki düğme `useMay('bolum.izin')` ile gizlenir (asıl denetim sunucudadır). Kodda `AppUser.Role` yalnızca yönetici mi diye sorulur; "ofis mi, teknisyen mi" diye tür sorulmaz.
+
+## 11. Baştan sona bir örnek: fuar
 
 1. Satınalma > Bütçeler'de "2027 Fuarı" açılır: 200.000 ₺, bütçe sahibi pazarlama müdürü.
 2. Pazarlamadan bir çalışan Talepler'de "Fuar için stant, 40.000 ₺" ister; bütçe olarak 2027 Fuarı'nı, "nereye gidecek" olarak birimin kullanımını seçer.
@@ -239,12 +286,12 @@ Müşterinin sorusu, şikâyeti, isteği: servis kaydından farkı cihaz, parça
 5. Ofis talepten "Alış gir" der; form talepten dolar. Fatura 38.000 ₺ geldiyse harcanan 38.000 ₺ olur, bekleyen sıfırlanır, kalan 162.000 ₺ olur. Talep "alındı" olarak kapanır.
 6. Aynı fuar için alınan iki dizüstü bilgisayar "demirbaş" satırıyla girilir: bütçeden düşer, iki demirbaş kaydı açılır, çalışanlara zimmetlenir. Fuarda dağıtılacak kalemler "stoğa" alınırsa stok artar.
 
-## 11. Henüz olmayanlar
+## 12. Henüz olmayanlar
 
 - Ücretli modüllerin hangileri olacağı (karar bekliyor).
 - Bir satırı birden çok bütçeye bölmek; bütçe aşımını engelleme seçeneği.
 - Avans ve fazla mesai talep türleri; talebe tanımlı alan bağlamak.
 - Aynı ziyaretteki birkaç servis kaydını tek satışta ve tek faturada toplamak.
 - Aboneliğin zamanlanmış (kendiliğinden) faturalanması; satış noktasında kasa açılış kapanış sayımı ve parçalı ödeme; yardım masasında e-postayla cevap ve e-postadan talep açma; fırsatta takvimli hatırlatma; kiralamada aynı kayıtta birden çok ürün.
-- Yeni uygulamaların yetki bölümü yoktur: fırsat ve yardım masası Müşteriler'in, abonelik, kiralama ve satış noktası Satış'ın yetkisiyle açılır.
+- Kayıt düzeyinde daha ince yetki (yalnız kendi şubesinin müşterisi, yalnız kendi açtığı satış gibi) yoktur. Alan düzeyinde gizleme yalnızca bakiye (`musteri.cari`) ve maliyet (`stok.maliyet`) içindir.
 - Tek firmalı (on-prem) kurulumda sektör paketiyle başlatma; EBYS yapılmayacak.

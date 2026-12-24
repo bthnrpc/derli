@@ -14,6 +14,7 @@ import org.springframework.context.annotation.Configuration;
 class ContractRecords {
     private final ContractRepository contracts;
     private final CurrentUser currentUser;
+    private final com.derli.security.Access access;
 
     @Bean
     RecordAccess contractRecord() {
@@ -25,8 +26,7 @@ class ContractRecords {
 
             @Override
             public void read(Long id) {
-                AppUser.Role role = currentUser.get().getRole();
-                if (role != AppUser.Role.ADMIN && role != AppUser.Role.OFFICE) throw ApiException.forbidden();
+                if (!access.has("servis.ucret")) throw ApiException.forbidden();
                 if (!contracts.existsById(id)) throw ApiException.notFound("Sözleşme");
             }
 

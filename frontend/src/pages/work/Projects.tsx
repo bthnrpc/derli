@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { FilterBox } from '../../filter';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { type Me, type Option, useGet, useSend } from '../../api';
+import { type Me, type Option, useGet, useSend, may } from '../../api';
 import { day, fold, num, today } from '../../format';
 import { type FieldSpec, FormPage, Loaded, Page, rememberList } from '../../ui';
 import type { PlanRow } from '../plan/types';
@@ -25,7 +25,7 @@ export function Projects({ me }: { me: Me }) {
   const list = useGet<Summary[]>('/projects');
   const [q, setQ] = useState('');
   const [f, setF] = useState<'PROJECT' | 'MAINTENANCE' | 'DONE' | 'ALL'>('PROJECT');
-  const manager = me.role === 'ADMIN' || me.role === 'OFFICE';
+  const manager = may(me, 'proje.hepsi');
   const base = (list.data ?? []).filter((s) => fold(`${s.project.key} ${s.project.name} ${s.project.customerTitle ?? ''}`).includes(fold(q)));
   const test = { PROJECT: (s: Summary) => s.project.status === 'ACTIVE' && s.project.kind === 'PROJECT', MAINTENANCE: (s: Summary) => s.project.status === 'ACTIVE' && s.project.kind === 'MAINTENANCE', DONE: (s: Summary) => s.project.status === 'DONE', ALL: () => true };
   const rows = base.filter(test[f]);

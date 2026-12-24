@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { type Option, type ProductOption, type SiteOption, useDebounced, useGet, usePage, useSend, useVatRates } from '../api';
+import { type Option, type ProductOption, type SiteOption, useDebounced, useGet, usePage, useSend, useVatRates, useMay } from '../api';
 import { FilterBox } from '../filter';
 import { day, editNumber, money, num, parseNumber, today } from '../format';
 import { Dropdown } from '../select';
@@ -20,6 +20,7 @@ const Badge = ({ s }: { s: Subscription }) => (s.due ? <span className="badge re
 
 /** Abonelikler: düzenli aralıkla faturalanan işler. Vadesi gelenler tek tek ya da topluca faturalanır; her dönem bir satış üretir. */
 export function Subscriptions() {
+  const mayBill = useMay('abonelik.fatura');
   const [q, setQ] = useState('');
   const [f, setF] = useState('aktif');
   const sorting = useSort();
@@ -29,7 +30,7 @@ export function Subscriptions() {
   const due = c?.vadesi ?? 0;
   return (
     <Page title="Abonelikler" action={<><Link className="btn primary small" to="/abonelikler/yeni">Yeni abonelik</Link>
-      {due > 0 && <ConfirmButton className="btn small" label={`Vadesi gelenleri faturala (${due})`} confirm="Faturala" disabled={send.isPending}
+      {mayBill && due > 0 && <ConfirmButton className="btn small" label={`Vadesi gelenleri faturala (${due})`} confirm="Faturala" disabled={send.isPending}
         question={`${due} aboneliğin sıradaki dönemi için satış ve fatura taslağı oluşturulacak. Taslaklar Faturalar ekranında kesilir.`} onConfirm={() => send.mutate({ path: '/subscriptions/bill-due' })} />}</>}
       totals={[['Abonelik', num(page.total)], ['Aylık düzenli gelir', money(page.facets?.sums.monthly ?? 0)], ['Faturalanacak', num(due), due > 0]]}>
       <FilterBox q={q} onQ={setQ} placeholder="Müşteri, abonelik adı ya da no ara" groups={[{ label: 'Durum', value: f, onChange: setF,
@@ -118,11 +119,12 @@ export function SubscriptionForm() {
 
 /** Faturalanan dönemler: her biri bir satıştır. Satışı iptal edilen dönem yeniden faturalanabilir. */
 export function PeriodsCard({ periods, busy, onRebill }: { periods: Period[]; busy: boolean; onRebill: (periodId: number) => void }) {
+  const mayBill = useMay('abonelik.fatura');
   return (
     <Card title="Faturalanan dönemler" sub="Her dönem bir satıştır; tahsilat ve fatura satışın sayfasından izlenir">
       {periods.map((p) => <Row key={p.id} to={`/satislar/${p.saleId}`} faded={p.saleStatus === 'CANCELLED'} title={`${day(p.fromDay)} - ${day(p.toDay)}`}
         sub={[p.saleNo, p.saleStatus === 'CANCELLED' ? 'satış iptal edildi' : p.invoiceNo ? `fatura ${p.invoiceNo}` : p.invoiceId ? 'fatura taslağı' : p.saleStatus === 'DONE' ? 'cari satış' : 'fatura bekliyor'].join(', ')}
-        right={p.redo ? <button className="btn small" disabled={busy} onClick={(e) => { e.preventDefault(); onRebill(p.id); }}>Yeniden faturala</button> : money(p.total)} />)}
+        right={p.redo && mayBill ? <button className="btn small" disabled={busy} onClick={(e) => { e.preventDefault(); onRebill(p.id); }}>Yeniden faturala</button> : money(p.total)} />)}
       {!periods.length && <p className="muted">Henüz faturalanan dönem yok.</p>}
     </Card>
   );
@@ -130,6 +132,7 @@ export function PeriodsCard({ periods, busy, onRebill }: { periods: Period[]; bu
 
 export function SubscriptionPage() {
   const { id } = useParams();
+  const mayBill = useMay('abonelik.fatura');
   const q = useGet<SubDetail>(`/subscriptions/${id}`);
   const [sub, open] = useSub();
   const send = useSend('Kaydedildi');
@@ -144,8 +147,8 @@ export function SubscriptionPage() {
   return (
     <Page title={s.title} sub={`${s.no}, ${s.customerTitle}`} back={rental ? '/kiralamalar' : '/abonelikler'} action={<>
       <Badge s={s} />
-      {s.status === 'ACTIVE' && <ConfirmButton className="btn small" label="Yalnız satış aç" confirm="Satış aç" disabled={send.isPending} question={`${span} için satış açılacak, fatura taslağı oluşturulmayacak. Satışı sonra faturalayabilir ya da cari satış olarak tamamlayabilirsiniz.`} onConfirm={() => run('/bill', { invoice: false })} />}
-      {s.status === 'ACTIVE' && <ConfirmButton className="btn small primary" label="Dönemi faturala" confirm="Faturala" disabled={send.isPending} question={`${span} için ${money(s.net)} (KDV hariç) tutarında satış ve fatura taslağı oluşturulacak.`} onConfirm={() => run('/bill')} />}</>}>
+      {mayBill && s.status === 'ACTIVE' && <ConfirmButton className="btn small" label="Yalnız satış aç" confirm="Satış aç" disabled={send.isPending} question={`${span} için satış açılacak, fatura taslağı oluşturulmayacak. Satışı sonra faturalayabilir ya da cari satış olarak tamamlayabilirsiniz.`} onConfirm={() => run('/bill', { invoice: false })} />}
+      {mayBill && s.status === 'ACTIVE' && <ConfirmButton className="btn small primary" label="Dönemi faturala" confirm="Faturala" disabled={send.isPending} question={`${span} için ${money(s.net)} (KDV hariç) tutarında satış ve fatura taslağı oluşturulacak.`} onConfirm={() => run('/bill')} />}</>}>
       <div className="grid main">
         <div className="stack">
           <Card title="Kalemler" action={!rental && s.status !== 'ENDED' && <Link className="btn small" to={`/abonelikler/${s.id}/duzenle`}>Düzenle</Link>}>

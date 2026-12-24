@@ -102,7 +102,8 @@ export function useSend<R = unknown>(success?: string) {
 }
 
 // ---- Tipler
-export type Role = 'ADMIN' | 'OFFICE' | 'TECHNICIAN' | 'MEMBER';
+/** Yönetici her şeyi yapar; diğer herkesin yetkisi rolünden gelir (access ve perms). */
+export type Role = 'ADMIN' | 'USER';
 export interface Branch { id: number; companyId: number; name: string; active: boolean }
 export interface Company { id: number; name: string; taxNo: string | null; taxOffice: string | null; address: string | null; active: boolean; branches: Branch[] }
 /** allowed: kullanıcının seçebileceği şubeler. */
@@ -111,7 +112,7 @@ export type Level = 'NONE' | 'READ' | 'WRITE' | 'FULL';
 /** access: bölüm başına yetki (musteri, servis, stok, satis, satinalma, finans, proje, ik). modules: firmada açık olan ve kullanıcının görebildiği modüller (servis, stok, satis, satinalma, finans, proje, personel). */
 /** Borcun yaşı dilimi: borçlu müşterinin son hareketinden bugüne geçen süre. Dilimleri sunucu Ayarlar'daki sınırlardan üretir (adı ve kaçar müşteri). */
 export interface Age { key: string; label: string; count: number; amount: number }
-export interface Me { id: number; username: string; fullName: string; role: Role; modules: string[]; access: Record<string, Level>; features: string[] }
+export interface Me { id: number; username: string; fullName: string; role: Role; modules: string[]; access: Record<string, Level>; features: string[]; /** Özel izinler (musteri.tahsilat, servis.hepsi gibi). */ perms: string[]; /** Paylaşılan kayıtlarla çalışır; yalnız kendi işini ve mesaisini gören değildir. */ office: boolean; roleName: string }
 export interface Option { id: number; label: string }
 export interface DeviceOption extends Option { customerId: number }
 export interface ProductOption extends Option { unit: string; stockQty: number; salePrice: number; vatRate: number; tracked: boolean; typeId: number | null }
@@ -227,7 +228,11 @@ export function useVatRates(keep?: number | null) {
 }
 export interface FileRow { id: number; userId: number; userName: string; name: string; contentType: string; size: number; createdAt: string }
 export interface CommentRow { id: number; userId: number; userName: string; body: string; createdAt: string }
-export const isOffice = (me: Me) => me.role === 'ADMIN' || me.role === 'OFFICE';
+export const isOffice = (me: Me) => me.office;
+/** Özel izin: uygulamanın içindeki tek bir iş (tahsilat girer, fatura keser, bütün kayıtları görür). */
+export const may = (me: Me | undefined, perm: string) => !!me?.perms.includes(perm);
+/** Oturumdaki kullanıcının özel izni; düğme ve sekme gizlemek için. Asıl denetim sunucudadır. */
+export const useMay = (perm: string) => may(useGet<Me>('/auth/me').data, perm);
 export const can = (me: Me, area: string) => me.access[area] !== 'NONE';
 export const canWrite = (me: Me, area: string) => me.access[area] === 'WRITE' || me.access[area] === 'FULL';
 

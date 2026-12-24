@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { type Me, type Option, type ProductOption, useDebounced, useGet, usePage, useSend, useVatRates } from '../api';
+import { type Me, type Option, type ProductOption, useDebounced, useGet, usePage, useSend, useVatRates, useMay } from '../api';
 import { FilterBox } from '../filter';
 import { day, money, num, today } from '../format';
 import { Card, ConfirmButton, Facts, FormPage, Loaded, Page, Table, useSort, useSub } from '../ui';
@@ -63,6 +63,7 @@ export function NewRental() {
 export function RentalPage() {
   const { id } = useParams();
   const q = useGet<Detail>(`/rentals/${id}`);
+  const mayBill = useMay('abonelik.fatura');
   const me = useGet<Me>('/auth/me').data;
   const [sub, open] = useSub();
   const send = useSend('Kaydedildi');
@@ -84,7 +85,7 @@ export function RentalPage() {
     <Page title={`${r.productName}${r.serialNo ? `, ${r.serialNo}` : ''}`} sub={`${r.no}, ${r.customerTitle}`} back="/kiralamalar" action={<>
       <Badge r={r} />
       {out && <button className="btn small" onClick={() => open('don')}>Geri al</button>}
-      {out && r.subscriptionId && billing.data?.subscription.status === 'ACTIVE' && <ConfirmButton className="btn small primary" label="Kirayı faturala" confirm="Faturala" disabled={send.isPending}
+      {mayBill && out && r.subscriptionId && billing.data?.subscription.status === 'ACTIVE' && <ConfirmButton className="btn small primary" label="Kirayı faturala" confirm="Faturala" disabled={send.isPending}
         question={`${day(billing.data.subscription.nextDay)} tarihinden başlayan dönem için ${money(r.price)} (KDV hariç) kira satışı ve fatura taslağı oluşturulacak.`} onConfirm={() => send.mutate({ path: `/subscriptions/${r.subscriptionId}/bill` })} />}</>}>
       <div className="grid main">
         <div className="stack">

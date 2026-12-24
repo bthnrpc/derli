@@ -22,6 +22,7 @@ public class ProductController {
     private final StockService stock;
     private final SettingsController settings;
     private final Definitions definitions;
+    private final com.derli.security.Access access;
     private final org.springframework.jdbc.core.simple.JdbcClient jdbc;
 
     public record ProductInput(@NotBlank @Size(max = 60) String sku, @NotBlank @Size(max = 200) String name,
@@ -35,6 +36,11 @@ public class ProductController {
                              int vatRate, BigDecimal stockQty, BigDecimal avgCost, BigDecimal minStock, BigDecimal maxStock,
                              boolean active, BigDecimal warnAt, boolean low, String accountingCode, BigDecimal hereQty, boolean tracked) {
         /** hereQty: şube seçiliyken seçili şubelerdeki miktar; seçim yokken boş. stockQty her zaman şirket toplamıdır. */
+        /** "Maliyeti görür" izni olmayana maliyet gönderilmez. */
+        public ProductDto costFor(boolean sees) {
+            return sees ? this : new ProductDto(id, sku, name, typeId, unit, salePrice, vatRate, stockQty, null, minStock, maxStock, active, warnAt, low, accountingCode, hereQty, tracked);
+        }
+
         ProductDto here(BigDecimal q) {
             return new ProductDto(id, sku, name, typeId, unit, salePrice, vatRate, stockQty, avgCost, minStock, maxStock, active, warnAt, low, accountingCode, q, tracked);
         }
@@ -60,10 +66,10 @@ public class ProductController {
     @GetMapping
     List<ProductDto> list(@RequestParam(defaultValue = "") String q) {
         BigDecimal warn = settings.get().lowStockDefault();
-        if (com.derli.common.BranchScope.all()) return products.search(q.trim()).stream().map(p -> ProductDto.of(p, warn)).toList();
+        if (com.derli.common.BranchScope.all()) return products.search(q.trim()).stream().map(p -> ProductDto.of(p, warn).costFor(access.has("stok.maliyet"))).toList();
         java.util.Map<Long, BigDecimal> here = new java.util.HashMap<>();
         jdbc.sql("select product_id, sum(qty) from branch_stock where branch_id in (:b) group by product_id").param("b", com.derli.common.BranchScope.ids()).query((rs, n) -> here.put(rs.getLong(1), rs.getBigDecimal(2))).list();
-        return products.search(q.trim()).stream().map(p -> ProductDto.of(p, warn).here(here.getOrDefault(p.getId(), BigDecimal.ZERO))).toList();
+        return products.search(q.trim()).stream().map(p -> ProductDto.of(p, warn).here(here.getOrDefault(p.getId(), BigDecimal.ZERO)).costFor(access.has("stok.maliyet"))).toList();
     }
 
     @GetMapping("/{id}")
@@ -115,12 +121,12 @@ public class ProductController {
     @GetMapping("/{id}/moves")
     List<MoveDto> moves(@PathVariable Long id) {
         return moves.findTop100ByProductIdOrderByIdDesc(id).stream().map(m -> new MoveDto(m.getId(), m.getType(),
-                m.getQty(), m.getUnitCost(), m.getBalanceAfter(), m.getReference(), m.getNote(), m.getCreatedAt(),
+                m.getQty(), access.has("stok.maliyet") ? m.getUnitCost() : null, m.getBalanceAfter(), m.getReference(), m.getNote(), m.getCreatedAt(),
                 m.getCreatedBy())).toList();
     }
 
     private ProductDto dto(Product p) {
-        return ProductDto.of(p, settings.get().lowStockDefault());
+        return ProductDto.of(p, settings.get().lowStockDefault()).costFor(access.has("stok.maliyet"));
     }
 
     private Product find(Long id) {

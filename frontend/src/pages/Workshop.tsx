@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { type FileRow, type Me, isOffice, type Place, type TicketDetail, type TicketRow, useGet } from '../api';
+import { type FileRow, type Me, type Place, type TicketDetail, type TicketRow, useGet, may } from '../api';
 import { day, money, moment, today } from '../format';
 import { Card, ConfirmButton, Facts, type FieldSpec, FormPage, Loaded, Page } from '../ui';
 import { SIGNATURE } from './Signature';
@@ -36,7 +36,7 @@ export function workshopPage(sub: string | null, d: TicketDetail, me: Me, run: (
   if (sub === 'teslimal') return <FormPage {...form} title="Cihazı teslim al" submit="Teslim aldım" fields={[{ name: 'note', label: 'Kim teslim etti?' }]} onSubmit={(v) => run('/custody', 'POST', { to: 'WORKSHOP', note: v.note }, true)} />;
   if (sub === 'disservis') return <FormPage {...form} title="Dış servise gönder" submit="Gönderildi" fields={[{ name: 'note', label: 'Nereye?', required: true, hint: 'Örn. yetkili servis adı, kargo no' }]} onSubmit={(v) => run('/custody', 'POST', { to: 'EXTERNAL', note: v.note }, true)} />;
   if (sub === 'teslim') return <FormPage {...form} title="Cihazı teslim et" submit="Teslim ettim" initial={{ note: t.customerTitle }} fields={[{ name: 'note', label: 'Kim teslim aldı?', required: true }]} onSubmit={(v) => run('/custody', 'POST', { to: 'DELIVERED', note: v.note }, true)} />;
-  if (sub === 'teklif' && isOffice(me)) return <FormPage {...form} title="Teklif" initial={{ amount: d.quoteAmount ?? (d.billableNet || null), note: d.quoteNote, status: t.quoteStatus === 'NONE' ? 'WAITING' : t.quoteStatus }}
+  if (sub === 'teklif' && may(me, 'servis.ucret')) return <FormPage {...form} title="Teklif" initial={{ amount: d.quoteAmount ?? (d.billableNet || null), note: d.quoteNote, status: t.quoteStatus === 'NONE' ? 'WAITING' : t.quoteStatus }}
     fields={[{ name: 'amount', label: 'Tahmini tutar (₺, KDV hariç)', type: 'number', required: true }, { name: 'status', label: 'Müşteri ne dedi?', type: 'select', options: [{ value: 'WAITING', label: 'Cevap bekleniyor' }, { value: 'APPROVED', label: 'Onayladı' }, { value: 'REJECTED', label: 'Kabul etmedi' }] }, { name: 'note', label: 'Teklifin içeriği', type: 'area' }]}
     onSubmit={(v) => run('/quote', 'PUT', v, true)} />;
   return null;

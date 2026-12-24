@@ -47,19 +47,20 @@ class RequestTests {
         amir = "amir" + n;
         sahip = "sahip" + n;
         // Birim: yöneticisi amir, üyesi çalışan. Bütçe sahibi ayrı bir kişidir.
-        amirPerson = person(amir, "Amir " + n, AppUser.Role.OFFICE);
-        sahipPerson = person(sahip, "Bütçe Sahibi " + n, AppUser.Role.OFFICE);
-        calisanPerson = person(calisan, "Çalışan " + n, AppUser.Role.MEMBER);
+        amirPerson = person(amir, "Amir " + n, "Ofis çalışanı");
+        sahipPerson = person(sahip, "Bütçe Sahibi " + n, "Ofis çalışanı");
+        calisanPerson = person(calisan, "Çalışan " + n, "Proje çalışanı");
         department = jdbc.sql("insert into department (name, manager_id) values (:n, :m) returning id").param("n", "Pazarlama " + n).param("m", amirPerson).query(Long.class).single();
         jdbc.sql("update person set department_id = :d where id in (:a, :c)").param("d", department).param("a", amirPerson).param("c", calisanPerson).update();
     }
 
-    private long person(String username, String name, AppUser.Role role) {
+    private long person(String username, String name, String role) {
         AppUser u = new AppUser();
         u.setUsername(username);
         u.setFullName(name);
         u.setPasswordHash("x");
-        u.setRole(role);
+        u.setRole(AppUser.Role.USER);
+        u.setAccessRoleId(TestRoles.id(jdbc, role));
         Long user = users.save(u).getId();
         return jdbc.sql("insert into person (name, annual_leave_days, skills, active, user_id) values (:n, 14, '[]', true, :u) returning id").param("n", name).param("u", user).query(Long.class).single();
     }
@@ -85,7 +86,7 @@ class RequestTests {
 
         // Görünürlük: çalışan kendi talebini, amir onayına geleni görür; ilgisiz çalışan göremez, sırası gelmeyen onaylayamaz
         String other = "yabanci" + n;
-        person(other, "Yabancı " + n, AppUser.Role.MEMBER);
+        person(other, "Yabancı " + n, "Proje çalışanı");
         assertThat(send(other, get("/api/requests/" + request), null).getStatus()).isEqualTo(404);
         assertThat(ids(ok(other, get("/api/requests?scope=all"), null))).doesNotContain(request);
         assertThat(ids(ok(amir, get("/api/requests?scope=decide"), null))).contains(request);

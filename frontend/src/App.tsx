@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { type CSSProperties, type FormEvent, useEffect, useState } from 'react';
 import { Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { api, ApiError, can, isOffice, type Me, type Org, usePickedBranches, useGet } from './api';
+import { api, ApiError, can, type Me, type Org, usePickedBranches, useGet, may } from './api';
 import { type Module, ModuleIcon, modulesFor } from './modules';
 import { ChequePage, Cheques } from './pages/Cheques';
 import { ContractPage, Contracts, NewContract } from './pages/Contracts';
@@ -56,14 +56,13 @@ export function App() {
   if (me.error instanceof ApiError && me.error.status === 401) return <Login />;
   // Bağlantı anlık koparsa eldeki veriyle devam edilir
   if (!me.data) return <div className="hint"><p>{me.error?.message}</p><button className="btn" onClick={() => me.refetch()}>Tekrar dene</button></div>;
-  // Çalışan rolü servis bilgisini görmez
-  return <Shell user={me.data.role === 'MEMBER' ? { ...me.data, modules: me.data.modules.filter((m) => m === 'proje' || m === 'personel') } : me.data} />;
+  return <Shell user={me.data} />;
 }
 
 function Shell({ user }: { user: Me }) {
   const { pathname } = useLocation();
   const modules = modulesFor(user);
-  const office = isOffice(user);
+  const admin = user.role === 'ADMIN';
   const inbox = useGet<Inbox>('/notifications', true, 60_000);
   const unseen = inbox.data?.unseen ?? 0;
   const has = (m: string) => user.modules.includes(m);
@@ -144,42 +143,46 @@ function Shell({ user }: { user: Me }) {
             <Route path="/servis/:id/fis" element={<Receipt />} />
             <Route path="/servis/:id/imza" element={<Signature />} />
             <Route path="/atolye" element={<Workshop />} />
+          </>
+        )}
+        {can(user, 'bilgi') && (
+          <>
             <Route path="/bilgi" element={<Knowledge />} />
             <Route path="/bilgi/yeni" element={<ArticleForm />} />
             <Route path="/bilgi/:id" element={<ArticlePage me={user} />} />
             <Route path="/bilgi/:id/duzenle" element={<ArticleForm />} />
           </>
         )}
-        {office && (
+        {(
           <>
             {can(user, 'musteri') && <><Route path="/musteriler" element={<Customers />} /><Route path="/musteriler/yeni" element={<NewCustomer />} /><Route path="/musteriler/grup/:id" element={<FirmGroupPage me={user} />} /><Route path="/musteriler/:id" element={<CustomerPage me={user} />} /><Route path="/tahsilatlar/:id" element={<PaymentPage />} /></>}
-            {can(user, 'ik') && <><Route path="/calisanlar" element={<Staff me={user} />} /><Route path="/organizasyon" element={<Organization />} /><Route path="/calisanlar/yeni" element={<NewStaff />} /><Route path="/calisanlar/:id" element={<StaffPage me={user} />} /></>}
-            <Route path="/ayarlar/:section?" element={<SettingsPage me={user} />} />
-            <Route path="/uygulamalar" element={<Apps me={user} />} />
+            {can(user, 'ik') && may(user, 'ik.hepsi') && <><Route path="/calisanlar" element={<Staff me={user} />} /><Route path="/organizasyon" element={<Organization />} /><Route path="/calisanlar/yeni" element={<NewStaff />} /><Route path="/calisanlar/:id" element={<StaffPage me={user} />} /></>}
+            {admin && <Route path="/ayarlar/:section?" element={<SettingsPage me={user} />} />}
+            {admin && <Route path="/uygulamalar" element={<Apps me={user} />} />}
           </>
         )}
-        {office && has('servis') && (
+        {has('servis') && may(user, 'servis.hepsi') && (
           <>
             <Route path="/cihazlar" element={<Devices />} />
             <Route path="/cihazlar/yeni" element={<NewDevice />} />
             <Route path="/cihazlar/:id" element={<DevicePage me={user} />} />
           </>
         )}
-        {office && has('servis') && has('satis') && (
+        {has('servis') && has('satis') && may(user, 'servis.ucret') && (
           <>
             <Route path="/sozlesmeler" element={<Contracts />} />
             <Route path="/sozlesmeler/yeni" element={<NewContract />} />
             <Route path="/sozlesmeler/:id" element={<ContractPage />} />
           </>
         )}
-        {office && (has('stok') || has('satis') || has('satinalma') || has('servis')) && (
+        {(has('stok') || has('satis') || has('satinalma')) && (
           <>
             <Route path="/stok" element={<Products />} />
             <Route path="/stok/yeni" element={<NewProduct />} />
             <Route path="/stok/:id" element={<ProductPage />} />
           </>
         )}
-        {office && has('satis') && can(user, 'satis') && (
+        {has('satis') && (
           <>
             <Route path="/satislar" element={<Sales />} />
             <Route path="/satislar/yeni" element={<NewSaleOrder />} />
@@ -194,11 +197,11 @@ function Shell({ user }: { user: Me }) {
             <Route path="/musteriler/:id/mahsup" element={<OffsetPage />} />
           </>
         )}
-        {office && has('firsat') && can(user, 'musteri') && <><Route path="/firsatlar" element={<Leads />} /><Route path="/firsatlar/yeni" element={<NewLead />} /><Route path="/firsatlar/:id" element={<LeadPage />} /></>}
-        {office && has('destek') && can(user, 'musteri') && <><Route path="/destek" element={<HelpRequests />} /><Route path="/destek/yeni" element={<NewHelp />} /><Route path="/destek/:id" element={<HelpPage />} /></>}
-        {office && has('abonelik') && can(user, 'satis') && <><Route path="/abonelikler" element={<Subscriptions />} /><Route path="/abonelikler/yeni" element={<SubscriptionForm />} /><Route path="/abonelikler/:id" element={<SubscriptionPage />} /><Route path="/abonelikler/:id/duzenle" element={<SubscriptionForm />} /></>}
-        {office && has('kiralama') && can(user, 'satis') && <><Route path="/kiralamalar" element={<Rentals />} /><Route path="/kiralamalar/yeni" element={<NewRental />} /><Route path="/kiralamalar/:id" element={<RentalPage />} /></>}
-        {office && has('pos') && can(user, 'satis') && <><Route path="/satis-noktasi" element={<Pos />} /><Route path="/satis-noktasi/gun-sonu" element={<PosDay />} /></>}
+        {has('firsat') && <><Route path="/firsatlar" element={<Leads />} /><Route path="/firsatlar/yeni" element={<NewLead />} /><Route path="/firsatlar/:id" element={<LeadPage />} /></>}
+        {has('destek') && <><Route path="/destek" element={<HelpRequests />} /><Route path="/destek/yeni" element={<NewHelp />} /><Route path="/destek/:id" element={<HelpPage />} /></>}
+        {has('abonelik') && <><Route path="/abonelikler" element={<Subscriptions />} /><Route path="/abonelikler/yeni" element={<SubscriptionForm />} /><Route path="/abonelikler/:id" element={<SubscriptionPage />} /><Route path="/abonelikler/:id/duzenle" element={<SubscriptionForm />} /></>}
+        {has('kiralama') && <><Route path="/kiralamalar" element={<Rentals />} /><Route path="/kiralamalar/yeni" element={<NewRental />} /><Route path="/kiralamalar/:id" element={<RentalPage />} /></>}
+        {has('pos') && <><Route path="/satis-noktasi" element={<Pos />} />{may(user, 'pos.gunsonu') && <Route path="/satis-noktasi/gun-sonu" element={<PosDay />} />}</>}
         {has('talep') && (
           <>
             <Route path="/talepler" element={<Requests me={user} />} />
@@ -206,7 +209,7 @@ function Shell({ user }: { user: Me }) {
             <Route path="/talepler/:id" element={<RequestPage me={user} />} />
           </>
         )}
-        {office && has('satinalma') && can(user, 'satinalma') && (
+        {has('satinalma') && (
           <>
             <Route path="/alislar" element={<Purchases />} />
             <Route path="/alislar/yeni" element={<NewPurchase />} />
@@ -223,16 +226,16 @@ function Shell({ user }: { user: Me }) {
             <Route path="/demirbaslar/:id" element={<AssetPage />} />
           </>
         )}
-        {office && has('finans') && can(user, 'finans') && (
+        {has('finans') && (
           <>
             <Route path="/finans" element={<Finance />} />
-            <Route path="/kazanc" element={<Earnings />} />
-            <Route path="/muhasebe" element={<Accounting />} />
+            {may(user, 'finans.rapor') && <Route path="/kazanc" element={<Earnings />} />}
+            {may(user, 'finans.muhasebe') && <Route path="/muhasebe" element={<Accounting />} />}
             <Route path="/cekler" element={<Cheques />} />
             <Route path="/cekler/:id" element={<ChequePage />} />
           </>
         )}
-        {office && has('proje') && (
+        {has('proje') && may(user, 'proje.hepsi') && (
           <>
             <Route path="/sablonlar" element={<Templates />} />
             <Route path="/sablonlar/:id" element={<TemplatePage />} />
@@ -244,9 +247,9 @@ function Shell({ user }: { user: Me }) {
         {has('proje') && (
           <>
             <Route path="/projeler" element={<Projects me={user} />} />
-            {office && <Route path="/projeler/yeni" element={<NewProject />} />}
-            {office && <Route path="/projeler/jira" element={<JiraImport />} />}
-            {office && <><Route path="/jira" element={<JiraHome />} /><Route path="/jira/ayarlar" element={<JiraSettings me={user} />} /><Route path="/jira/p/:key" element={<JiraBoard />} /></>}
+            {may(user, 'proje.hepsi') && <Route path="/projeler/yeni" element={<NewProject />} />}
+            {may(user, 'proje.hepsi') && <Route path="/projeler/jira" element={<JiraImport />} />}
+            {may(user, 'proje.hepsi') && <><Route path="/jira" element={<JiraHome />} /><Route path="/jira/ayarlar" element={<JiraSettings me={user} />} /><Route path="/jira/p/:key" element={<JiraBoard />} /></>}
             <Route path="/projeler/:id" element={<ProjectPage me={user} />} />
             <Route path="/islerim" element={<MyTasks />} />
             <Route path="/isler/yeni" element={<NewTask me={user} />} />

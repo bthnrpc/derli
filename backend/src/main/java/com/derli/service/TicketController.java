@@ -32,6 +32,7 @@ public class TicketController {
     private final CustomerRepository customers;
     private final DeviceRepository devices;
     private final CurrentUser currentUser;
+    private final com.derli.security.Access access;
     private final com.derli.settings.SettingsController settings;
     private final org.springframework.jdbc.core.simple.JdbcClient jdbc;
 
@@ -85,7 +86,7 @@ public class TicketController {
     @GetMapping
     List<TicketRow> list(@RequestParam(defaultValue = "0") long customerId, @RequestParam(defaultValue = "0") long deviceId) {
         AppUser me = currentUser.get();
-        long technicianId = me.getRole() == AppUser.Role.TECHNICIAN ? me.getId() : 0;
+        long technicianId = !access.has("servis.hepsi") ? me.getId() : 0;
         Set<Long> toInvoice = technicianId == 0 ? tickets.idsToInvoice() : Set.of();
         return tickets.list(customerId, deviceId, technicianId).stream().filter(t -> com.derli.common.BranchScope.sees(t.getBranchId()))
                 .map(t -> TicketRow.of(t, toInvoice.contains(t.getId()))).toList();

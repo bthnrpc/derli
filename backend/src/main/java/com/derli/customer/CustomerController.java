@@ -26,6 +26,7 @@ public class CustomerController {
     private final LedgerService ledger;
     private final com.derli.finance.MoneyService money;
     private final Balances balances;
+    private final com.derli.security.Access access;
     private final JdbcClient jdbc;
     private final com.derli.collab.Activity activity;
     private final Definitions definitions;
@@ -81,17 +82,22 @@ public class CustomerController {
     public record PaymentEdit(@Size(max = 500) String note, @Size(max = 160) String senderAccount) {}
     public record RefundInput(@NotNull @Positive @Digits(integer = 13, fraction = 2) BigDecimal amount, @NotNull Long methodId, @NotNull @PastOrPresent LocalDate date, @Size(max = 500) String note) {}
 
+    /** "Hesap hareketlerini görür" izni olmayana bakiye ve gecikmiş borç gönderilmez (sıfır gider). */
+    private Balances.Balance seen(Balances.Balance b) {
+        return access.has("musteri.cari") ? b : Balances.ZERO;
+    }
+
     @GetMapping
     List<CustomerDto> list(@RequestParam(defaultValue = "") String q) {
         var all = balances.all();
         Names n = names();
         return customers.search(q.trim()).stream()
-                .map(c -> CustomerDto.of(c, all.getOrDefault(c.getId(), Balances.ZERO), n)).toList();
+                .map(c -> CustomerDto.of(c, seen(all.getOrDefault(c.getId(), Balances.ZERO)), n)).toList();
     }
 
     @GetMapping("/{id}")
     CustomerDto get(@PathVariable Long id) {
-        return CustomerDto.of(find(id), balances.of(id), names());
+        return CustomerDto.of(find(id), seen(balances.of(id)), names());
     }
 
     @PostMapping
@@ -135,7 +141,7 @@ public class CustomerController {
             ledger.carry(c, e.date(), a[0], a[1], blankToNull(e.note()), blankToNull(e.method()));
         }
         activity.log("CUSTOMER", id, in.size() == 1 ? "Devir hareketi girildi: " + carryText(in.get(0).date(), amounts(in.get(0))[0], amounts(in.get(0))[1]) : in.size() + " devir hareketi girildi");
-        return CustomerDto.of(c, balances.of(id), names());
+        return CustomerDto.of(c, seen(balances.of(id)), names());
     }
 
     /** Devir hareketi düzeltilir: tarih, borç, tahsilat ve açıklama. Eski ve yeni değer müşterinin geçmişine yazılır. */
@@ -226,7 +232,7 @@ public class CustomerController {
         activity.flow("PAYMENT", e.getId(), "Tahsilat girildi" + (no == null ? "" : " (" + no + ")"));
         activity.log("CUSTOMER", id, paid);
         if (linked && !in.linkKind().equals("TICKET")) activity.log(in.linkKind(), in.linkId(), paid);
-        return CustomerDto.of(c, balances.of(id), names());
+        return CustomerDto.of(c, seen(balances.of(id)), names());
     }
 
     @GetMapping("/payments/{entryId}")
@@ -267,7 +273,7 @@ public class CustomerController {
         ledger.refund(c, method, in.date(), in.amount(), blankToNull(in.note()));
         money.post(money.accountOf(in.methodId()), in.date(), in.amount().negate(), "CUSTOMER", c.getTitle() + " (para iadesi)", null);
         activity.log("CUSTOMER", id, "Para iadesi: " + in.amount().toPlainString() + " ₺, " + method);
-        return CustomerDto.of(c, balances.of(id), names());
+        return CustomerDto.of(c, seen(balances.of(id)), names());
     }
 
     /** Bu müşteriden daha önce para gelen hesaplar ve şubelerin ödeme hesapları; tahsilat formunda öneri olarak çıkar. */
@@ -323,7 +329,7 @@ public class CustomerController {
         if (staff && in.wonById() != null && jdbc.sql("select count(*) from person where id = :i").param("i", in.wonById()).query(Long.class).single() == 0) throw ApiException.notFound("Çalışan");
         c.setWonById(staff ? in.wonById() : null);
         customers.saveAndFlush(c);
-        return CustomerDto.of(c, balances.of(c.getId()), names());
+        return CustomerDto.of(c, seen(balances.of(c.getId())), names());
     }
 
     /** Firma grubu seçilir ya da adı yazılarak o anda oluşturulur; aynı ad ikinci kez açılmaz. */

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { type Me, useGet, useSend } from '../api';
+import { type Me, useGet, useSend, useMay } from '../api';
 import { FilterBox } from '../filter';
 import { day, fold, money, today } from '../format';
 import { Card, ConfirmButton, Facts, type FieldSpec, FormPage, Loaded, Page, Row, Stat, Table, useSub } from '../ui';
@@ -32,11 +32,12 @@ export function Budgets() {
   const q = useGet<Budget[]>('/budgets');
   const [text, setText] = useState('');
   const [f, setF] = useState<'acik' | 'asan' | 'kapali' | 'hepsi'>('acik');
+  const edits = useMay('satinalma.butce');
   const all = q.data ?? [];
   const shown = all.filter((b) => (f === 'hepsi' || (f === 'acik' && b.active) || (f === 'kapali' && !b.active) || (f === 'asan' && b.remaining < 0)) && fold(`${b.name} ${b.departmentName ?? ''} ${b.projectName ?? ''}`).includes(fold(text)));
   const open = all.filter((b) => b.active);
   return (
-    <Page title="Bütçeler" sub="Harcama ne için yapılıyor, ne kadar ayrıldı, ne kadar kaldı" action={<Link className="btn small primary" to="/butceler/yeni">Yeni bütçe</Link>}>
+    <Page title="Bütçeler" sub="Harcama ne için yapılıyor, ne kadar ayrıldı, ne kadar kaldı" action={edits && <Link className="btn small primary" to="/butceler/yeni">Yeni bütçe</Link>}>
       <div className="stats"><Stat label="Ayrılan" value={money(open.reduce((s, b) => s + b.amount, 0))} hint={`${open.length} açık bütçe`} /><Stat label="Harcanan" value={money(open.reduce((s, b) => s + b.spent, 0))} hint="KDV hariç" />
         <Stat label="Onaylanmış, alınacak" value={money(open.reduce((s, b) => s + b.reserved, 0))} /><Stat label="Aşan bütçe" value={open.filter((b) => b.remaining < 0).length} alert={open.some((b) => b.remaining < 0)} /></div>
       <FilterBox q={text} onQ={setText} placeholder="Bütçe, birim, proje ara" groups={[{ label: 'Durum', value: f, onChange: setF, options: [['acik', 'Açık'], ['asan', 'Aşanlar', all.filter((b) => b.remaining < 0).length], ['kapali', 'Kapalı'], ['hepsi', 'Hepsi']] }]} />
@@ -80,6 +81,7 @@ export function NewBudget() {
 
 export function BudgetPage({ me }: { me: Me }) {
   const { id } = useParams();
+  const edits = useMay('satinalma.butce');
   const navigate = useNavigate();
   const q = useGet<BudgetDetail>(`/budgets/${id}`);
   const [sub, open] = useSub();
@@ -90,7 +92,7 @@ export function BudgetPage({ me }: { me: Me }) {
   const unused = !spends.length && !requests.length && b.spent === 0;
   return (
     <Page title={b.name} sub={[b.departmentName, b.projectName, `${day(b.fromDay)} - ${day(b.toDay)}`].filter(Boolean).join(', ')} back="/butceler"
-      action={<>{!b.active && <span className="badge gray">Kapalı</span>}{b.remaining < 0 && <span className="badge red">Aşıldı</span>}<button className="btn small" onClick={() => open('duzenle')}>Düzenle</button></>}>
+      action={<>{!b.active && <span className="badge gray">Kapalı</span>}{b.remaining < 0 && <span className="badge red">Aşıldı</span>}{edits && <button className="btn small" onClick={() => open('duzenle')}>Düzenle</button>}</>}>
       <div className="stats"><Stat label="Ayrılan" value={money(b.amount)} /><Stat label="Harcanan" value={money(b.spent)} hint="Alışlar, KDV hariç" /><Stat label="Onaylanmış, alınacak" value={money(b.reserved)} hint="Onaylı talepler" />
         <Stat label={b.remaining < 0 ? 'Aşım' : 'Kalan'} value={money(Math.abs(b.remaining))} alert={b.remaining < 0} hint={b.asked > 0 ? `${money(b.asked)} onay bekliyor` : undefined} /></div>
       <div className="grid main">
@@ -107,7 +109,7 @@ export function BudgetPage({ me }: { me: Me }) {
               phone={(s) => ({ title: s.description, sub: `${day(s.date)}, ${s.supplier}, ${USE[s.useKind]}`, right: money(s.net) })} />}
             {!spends.length && <p className="muted">Henüz harcama yok.</p>}
           </Card>
-          {unused && <div className="actions"><ConfirmButton className="btn danger" label="Bütçeyi sil" confirm="Sil" disabled={send.isPending} question={`${b.name} silinsin mi? Hiç kullanılmamış bütçe silinebilir.`}
+          {edits && unused && <div className="actions"><ConfirmButton className="btn danger" label="Bütçeyi sil" confirm="Sil" disabled={send.isPending} question={`${b.name} silinsin mi? Hiç kullanılmamış bütçe silinebilir.`}
             onConfirm={() => send.mutate({ path: `/budgets/${b.id}`, method: 'DELETE' }, { onSuccess: () => navigate('/butceler', { replace: true }) })} /></div>}
         </div>
         <RecordSide entity="BUDGET" id={b.id} />

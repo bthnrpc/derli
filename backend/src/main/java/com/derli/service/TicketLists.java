@@ -47,11 +47,12 @@ public class TicketLists {
 
     private final JdbcClient jdbc;
     private final CurrentUser currentUser;
+    private final com.derli.security.Access access;
 
     @GetMapping("/page")
     Paging.Page<TicketController.TicketRow> page(@RequestParam Map<String, String> p, @RequestParam(required = false) Integer page, @RequestParam(required = false) Integer size) {
         AppUser me = currentUser.get();
-        boolean tech = me.getRole() == AppUser.Role.TECHNICIAN;
+        boolean tech = !access.has("servis.hepsi");
         Paging.Where base = base(p, me);
         Paging.Where full = base.copy();
         switch (p.getOrDefault("f", "ALL")) {
@@ -115,7 +116,7 @@ public class TicketLists {
     /** Arama ve "her yerde geçerli" süzgeçler: metin, teknisyen, tür, tarih, müşteri, cihaz, firma grubu, açık işler ve görme yetkisi. */
     private Paging.Where base(Map<String, String> p, AppUser me) {
         Paging.Where w = new Paging.Where();
-        if (me.getRole() == AppUser.Role.TECHNICIAN) w.and("t.technician_id is null or t.technician_id = :self", "self", me.getId());
+        if (!access.has("servis.hepsi")) w.and("t.technician_id is null or t.technician_id = :self", "self", me.getId());
         if (!BranchScope.all()) w.and("t.branch_id in (:branches)", "branches", BranchScope.ids());
         if (has(p, "q")) w.and(Paging.search("t.search", "c.search", "d.search"), "q", p.get("q").trim());
         if (has(p, "tech")) w.and(p.get("tech").equals("0") ? "t.technician_id is null" : "t.technician_id = :tech", "tech", number(p.get("tech")));

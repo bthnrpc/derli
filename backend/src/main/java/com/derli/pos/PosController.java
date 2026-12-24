@@ -36,6 +36,7 @@ import org.springframework.web.bind.annotation.*;
 @Transactional
 public class PosController {
     private final JdbcClient jdbc;
+    private final com.derli.security.Access access;
     private final SaleService sales;
     private final InvoiceService invoices;
     private final LedgerService ledger;
@@ -76,6 +77,8 @@ public class PosController {
         LocalDate today = LocalDate.now();
         List<SaleService.LineInput> lines = in.lines().stream().map(l -> new SaleService.LineInput(l.productId(), null, l.qty(), l.unitPrice(), l.vatRate())).toList();
         // Faturalı: satış onaylanır, fatura kesilir. Faturasız: cari satış olarak tamamlanır, borç KDV'siz yazılır. İkisinde de stok satışta düşer.
+        // Fatura kesmek Satış'ın özel iznidir; izni olmayan kasiyer cari satış olarak tamamlar
+        if (in.invoice()) access.require("satis.fatura");
         SaleService.Sale sale = sales.create(c.getId(), today, null, "Satış noktası", false, true, !in.invoice(), lines).sale();
         Invoice inv = in.invoice() ? invoices.issue(sales.invoice(sale.id())) : null;
         BigDecimal amount = inv != null ? inv.getPayable() : sale.net();
