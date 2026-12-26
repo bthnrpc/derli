@@ -50,6 +50,9 @@ function Demo() {
     const t = setTimeout(() => setStep((s) => (s + 1) % STEPS.length), STEP_MS);
     return () => clearTimeout(t);
   }, [step, hold]);
+  // Beş sahne üst üste durur, yalnız biri görünür: kutunun boyu en uzununa göredir, adım değişince sayfa oynamaz. Görünen sahne yeniden kurulur ki hareketi baştan oynasın
+  const sceneKey = (i: number) => (i === step ? `on${i}` : `${i}`);
+  const sceneClass = (i: number, extra = '') => `lp-scene${extra}${i === step ? '' : ' off'}`;
   const typed = (text: string, order: number) => <b className="lp-type" style={{ animationDelay: `${order * 0.55}s`, animationTimingFunction: `steps(${text.length})` }}>{text}</b>;
   return (
     <div className={`lp-screen lp-demo${hold ? ' hold' : ''}`} onMouseEnter={() => setHold(true)} onMouseLeave={() => setHold(false)}>
@@ -63,40 +66,40 @@ function Demo() {
             </li>
           ))}
         </ol>
-        <div className="lp-demo-stage" key={step} aria-hidden="true">
-          {step === 0 && <div className="lp-scene">
+        <div className="lp-demo-stage" aria-hidden="true">
+          <div key={sceneKey(0)} className={sceneClass(0)}>
             <h4>Yeni servis kaydı</h4>
             <label><small>Müşteri</small>{typed('Akın Matbaa', 0)}</label>
             <label><small>Cihaz</small>{typed('Canon iR 2630', 1)}</label>
             <label><small>Arıza</small>{typed('Kâğıt sıkıştırıyor', 2)}</label>
             <span className="lp-scene-btn" style={{ animationDelay: '2.2s' }}>Kaydet</span>
-          </div>}
-          {step === 1 && <div className="lp-scene">
+          </div>
+          <div key={sceneKey(1)} className={sceneClass(1)}>
             <h4>SRV-2027-00118 <em className="lp-badge">İşlemde</em></h4>
             <p className="muted">Akın Matbaa · Canon iR 2630</p>
             <div className="lp-scene-line in" style={{ animationDelay: '0.4s' }}><span>Tambur ünitesi · 1 adet</span><b>₺4.200</b></div>
             <div className="lp-scene-line in" style={{ animationDelay: '1.1s' }}><span>İşçilik</span><b>₺1.300</b></div>
             <span className="lp-scene-chip pop" style={{ animationDelay: '1.8s' }}>Stok kendiliğinden düştü: 8 → 7</span>
-          </div>}
-          {step === 2 && <div className="lp-scene">
+          </div>
+          <div key={sceneKey(2)} className={sceneClass(2)}>
             <h4>SRV-2027-00118 <em className="lp-badge ok pop" style={{ animationDelay: '0.3s' }}>Tamamlandı</em></h4>
             <p className="muted">Akın Matbaa · Canon iR 2630</p>
             <div className="lp-sign draw"><svg viewBox="0 0 160 44"><path pathLength={1} d="M6 32c10-22 18-24 20-8s8 10 14-2 10-14 14 0 8 12 16-4 12-10 18 2 14 8 22-6 20-4 40 6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" /></svg><small>Müşteri imzası</small></div>
             <span className="lp-scene-chip pop" style={{ animationDelay: '2.1s' }}>Servis formu hazır</span>
-          </div>}
-          {step === 3 && <div className="lp-scene">
+          </div>
+          <div key={sceneKey(3)} className={sceneClass(3)}>
             <h4>Fatura FTR-2027-00042 <em className="lp-badge ok pop" style={{ animationDelay: '1.9s' }}>Kesildi</em></h4>
             <div className="lp-scene-line in" style={{ animationDelay: '0.2s' }}><span>Tambur ünitesi · 1 adet</span><b>₺4.200</b></div>
             <div className="lp-scene-line in" style={{ animationDelay: '0.5s' }}><span>İşçilik</span><b>₺1.300</b></div>
             <div className="lp-scene-sum in" style={{ animationDelay: '0.9s' }}><span>KDV %20</span><b>₺1.100</b></div>
             <div className="lp-scene-sum total in" style={{ animationDelay: '1.2s' }}><span>Toplam</span><b>₺6.600</b></div>
-          </div>}
-          {step === 4 && <div className="lp-scene center">
+          </div>
+          <div key={sceneKey(4)} className={sceneClass(4, ' center')}>
             <span className="lp-scene-check pop"><svg viewBox="0 0 24 24"><path d="M5 12.500l4.500 4.500L19 7.500" fill="none" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" /></svg></span>
             <h4>₺6.600 tahsil edildi</h4>
             <p className="muted">Banka havalesi · bugün</p>
             <div className="lp-scene-line in" style={{ animationDelay: '0.9s' }}><span>Akın Matbaa kalan borç</span><b>₺0</b></div>
-          </div>}
+          </div>
         </div>
       </div>
     </div>
@@ -121,6 +124,8 @@ const REC_STEPS: [string, string][] = [
 ];
 const RC_W = 1120;
 const RC_H = 600;
+/** İmlecin tur başındaki yeri: telefonda sol üst köşe görünürken de ekranın içinde kalır. */
+const RC_START: [number, number] = [430, 330];
 const Chev = () => <svg className="rc-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 
 function RcFrame({ app, menu, title, sub, acts, children }: { app: string; menu: string[]; title: string; sub: string; acts?: ReactNode; children: ReactNode }) {
@@ -283,15 +288,15 @@ function Recording() {
   // idle: sahne duruyor. move: imleç tıklanacak yere gidiyor. press: düğmeye basıldı
   const [phase, setPhase] = useState<'idle' | 'move' | 'press'>('idle');
   // İmleç son tıkladığı yerde kalır, sonraki tıklamaya oradan gider (tuval ölçüsüyle)
-  const [pos, setPos] = useState<[number, number]>([430, 330]);
+  const [pos, setPos] = useState<[number, number]>(RC_START);
   const calm = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches, []);
   useEffect(() => {
     const el = stage.current;
     if (!el) return;
     const size = new ResizeObserver(() => setW(el.clientWidth));
     size.observe(el);
-    // Ekrana girmeden oynamaz
-    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setSeen(true); io.disconnect(); } }, { rootMargin: '100px' });
+    // Ekrana iyice girmeden oynamaz: bakan kişi ilk sahneyi baştan görsün
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setSeen(true); io.disconnect(); } }, { threshold: 0.35 });
     io.observe(el);
     return () => { size.disconnect(); io.disconnect(); };
   }, []);
@@ -302,8 +307,10 @@ function Recording() {
   const scale = (w / RC_W) * zoom;
   const height = narrow ? w * 0.85 : (RC_H * w) / RC_W;
   const shift = (center: number, full: number, view: number) => Math.min(0, Math.max(view - full, view / 2 - center));
-  const dx = shift(pos[0] * scale, RC_W * scale, w);
-  const dy = shift(pos[1] * scale, RC_H * scale, height);
+  // Tur başında kamera sol üstte durur: önce üst çubuk ve sayfanın adı görünür (nerede olunduğu anlaşılır), sonra imleçle birlikte kayar
+  const cam = at === 0 && phase === 'idle' ? [0, 0] : pos;
+  const dx = shift(cam[0] * scale, RC_W * scale, w);
+  const dy = shift(cam[1] * scale, RC_H * scale, height);
   useEffect(() => {
     if (!seen || calm) return;
     const wait = phase === 'idle' ? SCENES[at][3] : phase === 'move' ? 560 : 230;
@@ -314,12 +321,12 @@ function Recording() {
         if (base?.width && target) { const k = base.width / RC_W; setPos([(target.left + target.width / 2 - base.left) / k, (target.top + target.height / 2 - base.top) / k]); }
         setPhase('move');
       } else if (phase === 'move') setPhase('press');
-      else { setAt(last ? 0 : at + 1); setPhase('idle'); }
+      else { if (last) setPos(RC_START); setAt(last ? 0 : at + 1); setPhase('idle'); }
     }, wait);
     return () => clearTimeout(t);
   }, [seen, calm, at, phase, last]);
   const [step, kind, Screen, , tip] = SCENES[at];
-  const jump = (to: number) => { setAt(SCENES.findIndex((x) => x[0] === to)); setPhase('idle'); };
+  const jump = (to: number) => { if (to === 0) setPos(RC_START); setAt(SCENES.findIndex((x) => x[0] === to)); setPhase('idle'); };
   return (
     <section id="ekranlar" className="lp-rec">
       <p className="lp-kicker">Bu kadar basit</p>
@@ -337,7 +344,8 @@ function Recording() {
           </div>
           {tip && <span key={at} className="lp-rec-tip">{tip}</span>}
         </div>
-        <p className="lp-rec-note"><b>{step + 1}. {REC_STEPS[step][0]}.</b> {REC_STEPS[step][1]}</p>
+        {/* Beş açıklama üst üste durur, yalnız biri görünür: kutunun boyu en uzununa göredir, adım değişince sayfa oynamaz */}
+        <div className="lp-rec-note">{REC_STEPS.map(([t, d], i) => <p key={t} className={i === step ? 'on' : ''}><b>{i + 1}. {t}.</b> {d}</p>)}</div>
       </div>
     </section>
   );
