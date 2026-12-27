@@ -151,7 +151,7 @@ function AcceptForm({ what, onClose }: { what: 'kutu' | 'arac'; onClose: () => v
 function HiddenForm({ status, onClose }: { status: Status; onClose: () => void }) {
   const send = useSend('Kaydedildi');
   const fields: FieldSpec[] = [...status.groups.map((g) => ({ name: g.key, label: g.name, type: 'check' as const, hint: g.desc })),
-    { name: 'words', label: 'Her zaman gizlenecek sözler', type: 'area', section: 'Kendi listeniz', hint: 'Her satıra bir söz: bir kişinin adı, bir firma, bir proje adı gibi. Bu sözler soruda ya da kayıtlarda geçtiği her yerde yapay zekâya gizli gider; cevap size gösterilirken geri konur.' }];
+    { name: 'words', label: 'Her zaman gizlenecek sözler', type: 'area', section: 'Kendi listeniz', hint: 'Her satıra bir söz: bir kişinin adı, bir firma, bir proje adı gibi. Bu sözler soruda ya da kayıtlarda geçtiği her yerde yapay zekâya gizli gider; cevap size gösterilirken geri konur. Liste yalnızca Derlip\'in içindeki Sor kutusunda geçerlidir; dışarıdan bağladığınız yapay zekâ aracında uygulanmaz.' }];
   return <FormPage title="Verilmeyen bilgiler" sub="İşaretli bilgiler yapay zekâya ve kişisel bilgileri gizli açılan bağlantılara verilmez" busy={send.isPending} onClose={onClose} fields={fields}
     initial={{ ...Object.fromEntries(status.groups.map((g) => [g.key, status.hiddenGroups.includes(g.key)])), words: status.hiddenWords ?? '' }}
     extra={<p className="muted">Bir bilgiyi gizlerseniz yapay zekâ o bilgiyle ilgili soruya cevap veremez (örneğin şehri gizlerseniz “şehre göre” sorusu cevapsız kalır). Soran kişi ayrıca kendi yazdığı cümlede istediği sözü gizleyebilir.</p>}
