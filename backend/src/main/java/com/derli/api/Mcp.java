@@ -50,19 +50,19 @@ public class Mcp {
     @PostMapping({"/api/mcp", "/api/mcp/k/{key}"})
     @SuppressWarnings("unchecked")
     ResponseEntity<Object> handle(HttpServletRequest req, @RequestBody Object message) {
-        boolean writes = Boolean.TRUE.equals(req.getAttribute(KeyAuth.WRITES));
+        boolean writes = Boolean.TRUE.equals(req.getAttribute(KeyAuth.WRITES)), hide = Boolean.TRUE.equals(req.getAttribute(KeyAuth.HIDE));
         if (message instanceof List<?> batch) {
-            List<Map<String, Object>> out = batch.stream().map(m -> one((Map<String, Object>) m, writes)).filter(java.util.Objects::nonNull).toList();
+            List<Map<String, Object>> out = batch.stream().map(m -> one((Map<String, Object>) m, writes, hide)).filter(java.util.Objects::nonNull).toList();
             return out.isEmpty() ? ResponseEntity.accepted().build() : ResponseEntity.ok(out);
         }
         if (!(message instanceof Map<?, ?>)) return ResponseEntity.badRequest().body(error(null, -32600, "Geçersiz istek"));
-        Object out = one((Map<String, Object>) message, writes);
+        Object out = one((Map<String, Object>) message, writes, hide);
         return out == null ? ResponseEntity.accepted().build() : ResponseEntity.ok(out);
     }
 
     /** Tek ileti. Bildirim (id'siz ileti) cevapsızdır: null döner. */
     @SuppressWarnings("unchecked")
-    private Map<String, Object> one(Map<String, Object> m, boolean writes) {
+    private Map<String, Object> one(Map<String, Object> m, boolean writes, boolean hide) {
         Object id = m.get("id");
         String method = String.valueOf(m.get("method"));
         Map<String, Object> params = m.get("params") instanceof Map<?, ?> p ? (Map<String, Object>) p : Map.of();
@@ -97,7 +97,7 @@ public class Mcp {
                 String name = String.valueOf(params.get("name"));
                 Map<String, Object> args = params.get("arguments") instanceof Map<?, ?> a ? (Map<String, Object>) a : Map.of();
                 try {
-                    return result(id, Map.of("content", List.of(Map.of("type", "text", "text", tools.call(name, args, writes))), "isError", false));
+                    return result(id, Map.of("content", List.of(Map.of("type", "text", "text", tools.call(name, args, writes, hide))), "isError", false));
                 } catch (Tools.Failed e) {
                     return result(id, Map.of("content", List.of(Map.of("type", "text", "text", e.getMessage())), "isError", true));
                 }

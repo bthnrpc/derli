@@ -30,10 +30,10 @@ import org.springframework.web.bind.annotation.RestController;
 public class ApiKeys {
     private static final String LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
 
-    public record KeyRow(Long id, String name, String prefix, Long roleId, String roleName, boolean canWrite, boolean urlOk, java.time.LocalDate expiresOn, Instant createdAt, Instant lastUsedAt) {}
+    public record KeyRow(Long id, String name, String prefix, Long roleId, String roleName, boolean canWrite, boolean urlOk, java.time.LocalDate expiresOn, Instant createdAt, Instant lastUsedAt, boolean hidePersonal) {}
     public record Created(KeyRow key, String token) {}
     /** days: kaç gün geçerli; boşsa süresiz. urlOk: anahtarın adresin içinde gelmesine izin (yalnızca okuyan anahtarda). */
-    public record Input(@NotBlank @Size(max = 120) String name, @NotNull Long roleId, Boolean canWrite, Boolean urlOk, @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(3650) Integer days) {}
+    public record Input(@NotBlank @Size(max = 120) String name, @NotNull Long roleId, Boolean canWrite, Boolean urlOk, Boolean hidePersonal, @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(3650) Integer days) {}
     public record Named(Long id, String name) {}
     public record Options(List<Named> roles) {}
 
@@ -48,13 +48,13 @@ public class ApiKeys {
     }
 
     private static final String SELECT = """
-            select k.id, k.name, k.prefix, u.access_role_id, (select r.name from access_role r where r.id = u.access_role_id), k.can_write, k.created_at, k.last_used_at, k.url_ok, k.expires_on
+            select k.id, k.name, k.prefix, u.access_role_id, (select r.name from access_role r where r.id = u.access_role_id), k.can_write, k.created_at, k.last_used_at, k.url_ok, k.expires_on, k.hide_personal
             from api_key k join app_user u on u.id = k.user_id
             """;
 
     private static KeyRow row(java.sql.ResultSet rs) throws java.sql.SQLException {
         java.sql.Timestamp used = rs.getTimestamp(8);
-        return new KeyRow(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getLong(4), rs.getString(5), rs.getBoolean(6), rs.getBoolean(9), rs.getObject(10, java.time.LocalDate.class), rs.getTimestamp(7).toInstant(), used == null ? null : used.toInstant());
+        return new KeyRow(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getLong(4), rs.getString(5), rs.getBoolean(6), rs.getBoolean(9), rs.getObject(10, java.time.LocalDate.class), rs.getTimestamp(7).toInstant(), used == null ? null : used.toInstant(), rs.getBoolean(11));
     }
 
     @GetMapping
@@ -92,8 +92,10 @@ public class ApiKeys {
         u.setActive(false);
         u.setService(true);
         u = users.save(u);
-        Long id = jdbc.sql("insert into api_key (name, prefix, token_hash, user_id, can_write, url_ok, expires_on) values (:n, :p, :h, :u, :w, :url, :exp) returning id")
+        Long id = jdbc.sql("insert into api_key (name, prefix, token_hash, user_id, can_write, url_ok, expires_on, hide_personal) values (:n, :p, :h, :u, :w, :url, :exp, :hide) returning id")
                 .param("n", in.name().trim()).param("p", token.substring(0, 8)).param("h", KeyAuth.hash(token)).param("u", u.getId()).param("w", writes).param("url", urlOk)
+                // Söylenmezse gizlidir: kişisel alanı isteyen bağlantı bunu açıkça ister
+                .param("hide", !Boolean.FALSE.equals(in.hidePersonal()))
                 .param("exp", in.days() == null ? null : java.time.LocalDate.now().plusDays(in.days()), java.sql.Types.DATE).query(Long.class).single();
         return new Created(jdbc.sql(SELECT + " where k.id = :id").param("id", id).query((rs, n) -> row(rs)).single(), token);
     }

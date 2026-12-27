@@ -67,8 +67,10 @@ public class OpenApi {
 
     private final Inner inner;
     private final Tools tools;
+    private final tools.jackson.databind.ObjectMapper json;
 
-    OpenApi(Inner inner, Tools tools) {
+    OpenApi(Inner inner, Tools tools, tools.jackson.databind.ObjectMapper json) {
+        this.json = json;
         this.inner = inner;
         this.tools = tools;
     }
@@ -91,7 +93,10 @@ public class OpenApi {
                 to = to.replace("{" + names.get(i) + "}", m.group(i + 1));
             }
             Inner.Result r = inner.call(e.method(), to, query, body == null || body.isBlank() ? null : body);
-            return ResponseEntity.status(r.status()).contentType(MediaType.APPLICATION_JSON).body(r.body());
+            byte[] out = r.body();
+            // Anahtar "kişisel alanları gizle" ile açıldıysa telefon, e-posta, adres, kimlik numarası ve notlar cevaptan çıkarılır
+            if (r.ok() && out.length > 0 && Boolean.TRUE.equals(req.getAttribute(KeyAuth.HIDE))) out = json.writeValueAsBytes(Tools.strip(json.readValue(out, Object.class)));
+            return ResponseEntity.status(r.status()).contentType(MediaType.APPLICATION_JSON).body(out);
         }
         throw new ApiException(HttpStatus.NOT_FOUND, "Böyle bir adres yok; adres listesi belgede");
     }

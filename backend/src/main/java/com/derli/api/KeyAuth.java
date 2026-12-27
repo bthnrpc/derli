@@ -26,7 +26,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * Anahtarın özeti saklanır; istek, anahtarın bağlantı kullanıcısı adına yürür ve oturuma yazılmaz.
  */
 public class KeyAuth extends OncePerRequestFilter {
-    public static final String WRITES = "derli.api.yazar", KEY_NAME = "derli.api.anahtar";
+    public static final String WRITES = "derli.api.yazar", KEY_NAME = "derli.api.anahtar", HIDE = "derli.api.gizle";
     /** Dakikada bir anahtarın atabileceği istek. Sayaç bellektedir ve firma + anahtar başınadır. */
     private static final int PER_MINUTE = 120;
 
@@ -54,7 +54,7 @@ public class KeyAuth extends OncePerRequestFilter {
         return !guarded(req.getRequestURI());
     }
 
-    private record Key(long id, String name, String username, boolean writes, boolean urlOk, boolean expired, String role) {}
+    private record Key(long id, String name, String username, boolean writes, boolean urlOk, boolean expired, String role, boolean hide) {}
 
     /** Yanlış anahtar denemeleri: bir adresten 10 dakikada 20 hatalı denemeden sonra o adres bekletilir. */
     private static final int MAX_BAD = 20;
@@ -79,16 +79,16 @@ public class KeyAuth extends OncePerRequestFilter {
         Key key = null;
         if (token != null && token.matches("dk_[A-Za-z0-9]{40}"))
             key = jdbc.sql("""
-                    select k.id, k.name, u.username, k.can_write, k.url_ok, k.expires_on is not null and k.expires_on < current_date, 'USER'
+                    select k.id, k.name, u.username, k.can_write, k.url_ok, k.expires_on is not null and k.expires_on < current_date, 'USER', k.hide_personal
                     from api_key k join app_user u on u.id = k.user_id where k.token_hash = :h and u.service
-                    """).param("h", hash(token)).query((rs, n) -> new Key(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getBoolean(4), rs.getBoolean(5), rs.getBoolean(6), rs.getString(7))).optional().orElse(null);
+                    """).param("h", hash(token)).query((rs, n) -> new Key(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getBoolean(4), rs.getBoolean(5), rs.getBoolean(6), rs.getString(7), rs.getBoolean(8))).optional().orElse(null);
         // Kullanıcının onayıyla bağlanan yapay zekâ aracı (OAuth): yalnızca MCP ucunda, başlıkta ve o kullanıcının kendi yetkisiyle geçer
         else if (token != null && mcp && !inUrl && token.matches("da_[A-Za-z0-9]{40}"))
             key = jdbc.sql("""
-                    select -g.id, g.client_name, u.username, g.can_write, false, false, u.role
+                    select -g.id, g.client_name, u.username, g.can_write, false, false, u.role, g.hide_personal
                     from oauth_grant g join app_user u on u.id = g.user_id
                     where g.access_hash = :h and g.access_expires > now() and u.active and not u.service and (select oauth_enabled from assistant_config where id = 1)
-                    """).param("h", hash(token)).query((rs, n) -> new Key(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getBoolean(4), rs.getBoolean(5), rs.getBoolean(6), rs.getString(7))).optional().orElse(null);
+                    """).param("h", hash(token)).query((rs, n) -> new Key(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getBoolean(4), rs.getBoolean(5), rs.getBoolean(6), rs.getString(7), rs.getBoolean(8))).optional().orElse(null);
         // Adresin içindeki anahtar yalnızca buna açıkça izin verilmiş ve yalnızca okuyan anahtarda geçer
         if (key == null || key.expired() || (inUrl && (!key.urlOk() || key.writes()))) {
             // Geçerli anahtar bekletilmez: aynı adresin arkasındaki başka bir bağlantının hatası çalışan bağlantıyı kesmesin
@@ -119,6 +119,7 @@ public class KeyAuth extends OncePerRequestFilter {
         ctx.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(key.username(), null, List.of(new SimpleGrantedAuthority("ROLE_" + key.role()))));
         SecurityContextHolder.setContext(ctx);
         req.setAttribute(WRITES, key.writes());
+        req.setAttribute(HIDE, key.hide());
         req.setAttribute(KEY_NAME, key.name());
         try {
             chain.doFilter(req, res);

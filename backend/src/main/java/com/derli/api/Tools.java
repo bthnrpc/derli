@@ -280,7 +280,7 @@ public class Tools {
      * Soruyu cevaplamak için gerekmeyen kişisel bilgiler: "soruyla sor" kutusunda yapay zekâ hizmetine hiç gönderilmez (veri azaltma).
      * Kimlik ve vergi numarası, telefon, e-posta, adres, banka hesabı ve serbest notlar. Müşterinin kendi bağladığı araçta (API, MCP) kayıt tam gider.
      */
-    private static final java.util.Set<String> PERSONAL = java.util.Set.of("taxNo", "taxOffice", "phone", "email", "address", "district", "note", "senderAccount", "accountingCode", "iban", "contacts", "contactName", "contactPhone");
+    public static final java.util.Set<String> PERSONAL = java.util.Set.of("taxNo", "taxOffice", "phone", "email", "address", "district", "note", "senderAccount", "accountingCode", "iban", "contacts", "contactName", "contactPhone");
 
     /** minimal: kişisel iletişim ve kimlik alanları sonuçtan çıkarılır. */
     public String call(String name, Map<String, Object> args, boolean withWrites, boolean minimal) {
@@ -294,6 +294,17 @@ public class Tools {
     }
 
     /** Boş alanları atar, çok uzun metni ve listeyi kısaltır: modele giden veri küçük kalsın. */
+    /** Kişisel alanları çıkarır, başka hiçbir şeyi değiştirmez (dışarıya açık API'nin cevabı için). */
+    public static Object strip(Object v) {
+        if (v instanceof Map<?, ?> m) {
+            Map<String, Object> out = new LinkedHashMap<>();
+            for (var e : m.entrySet()) if (!PERSONAL.contains(String.valueOf(e.getKey()))) out.put(String.valueOf(e.getKey()), strip(e.getValue()));
+            return out;
+        }
+        if (v instanceof List<?> l) return l.stream().map(Tools::strip).collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+        return v;
+    }
+
     private static Object slim(Object v, boolean minimal) {
         if (v instanceof Map<?, ?> m) {
             Map<String, Object> out = new LinkedHashMap<>();

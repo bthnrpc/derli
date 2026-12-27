@@ -154,7 +154,7 @@ public class OAuth {
 
     public record ClientInfo(String name, String host, boolean enabled, boolean canWrite) {}
     public record Approve(@NotBlank @Size(max = 60) String clientId, @NotBlank @Size(max = 500) String redirectUri, @NotBlank @Size(min = 43, max = 128) String codeChallenge,
-                          @Size(max = 500) String state, Boolean allowWrite, Boolean deny) {}
+                          @Size(max = 500) String state, Boolean allowWrite, Boolean deny, Boolean showPersonal) {}
     public record Redirect(String url) {}
 
     private String client(String clientId, String redirectUri) {
@@ -185,8 +185,8 @@ public class OAuth {
         if (me.isService()) throw ApiException.rule("Bu hesapla bağlantı kurulamaz");
         String code = random(48);
         jdbc.sql("delete from oauth_code where expires_at < now()").update();
-        jdbc.sql("insert into oauth_code (code_hash, client_id, user_id, redirect_uri, challenge, can_write, expires_at) values (:h, :c, :u, :r, :ch, :w, now() + make_interval(secs => :s))")
-                .param("h", KeyAuth.hash(code)).param("c", in.clientId()).param("u", me.getId()).param("r", in.redirectUri()).param("ch", in.codeChallenge()).param("w", Boolean.TRUE.equals(in.allowWrite())).param("s", CODE_SECONDS).update();
+        jdbc.sql("insert into oauth_code (code_hash, client_id, user_id, redirect_uri, challenge, can_write, hide_personal, expires_at) values (:h, :c, :u, :r, :ch, :w, :hide, now() + make_interval(secs => :s))")
+                .param("h", KeyAuth.hash(code)).param("c", in.clientId()).param("u", me.getId()).param("r", in.redirectUri()).param("ch", in.codeChallenge()).param("w", Boolean.TRUE.equals(in.allowWrite())).param("hide", !Boolean.TRUE.equals(in.showPersonal())).param("s", CODE_SECONDS).update();
         return new Redirect(in.redirectUri() + sep + "code=" + code + state);
     }
 
@@ -204,11 +204,11 @@ public class OAuth {
         }
     }
 
-    private ResponseEntity<Map<String, Object>> issue(Long grantId, String clientId, String clientName, long userId, boolean writes) {
+    private ResponseEntity<Map<String, Object>> issue(Long grantId, String clientId, String clientName, long userId, boolean writes, boolean hide) {
         String access = "da_" + random(40), refresh = "dr_" + random(40);
         if (grantId == null)
-            jdbc.sql("insert into oauth_grant (client_id, client_name, user_id, can_write, access_hash, access_expires, refresh_hash, refresh_expires) values (:c, :n, :u, :w, :a, now() + make_interval(secs => :as), :r, now() + make_interval(days => :rd))")
-                    .param("c", clientId).param("n", clientName).param("u", userId).param("w", writes).param("a", KeyAuth.hash(access)).param("as", ACCESS_SECONDS).param("r", KeyAuth.hash(refresh)).param("rd", (int) REFRESH_DAYS).update();
+            jdbc.sql("insert into oauth_grant (client_id, client_name, user_id, can_write, hide_personal, access_hash, access_expires, refresh_hash, refresh_expires) values (:c, :n, :u, :w, :hide, :a, now() + make_interval(secs => :as), :r, now() + make_interval(days => :rd))")
+                    .param("c", clientId).param("n", clientName).param("u", userId).param("w", writes).param("hide", hide).param("a", KeyAuth.hash(access)).param("as", ACCESS_SECONDS).param("r", KeyAuth.hash(refresh)).param("rd", (int) REFRESH_DAYS).update();
         else
             jdbc.sql("update oauth_grant set access_hash = :a, access_expires = now() + make_interval(secs => :as), refresh_hash = :r, refresh_expires = now() + make_interval(days => :rd) where id = :id")
                     .param("a", KeyAuth.hash(access)).param("as", ACCESS_SECONDS).param("r", KeyAuth.hash(refresh)).param("rd", (int) REFRESH_DAYS).param("id", grantId).update();
@@ -227,31 +227,31 @@ public class OAuth {
         limit(req);
         String grant = in.getOrDefault("grant_type", ""), clientId = in.getOrDefault("client_id", "");
         if (grant.equals("authorization_code")) {
-            record Code(String clientId, long userId, String redirectUri, String challenge, boolean canWrite, boolean live) {}
+            record Code(String clientId, long userId, String redirectUri, String challenge, boolean canWrite, boolean hidePersonal, boolean live) {}
             String code = in.getOrDefault("code", ""), verifier = in.getOrDefault("code_verifier", "");
             // Kod tek kullanımlıktır: okunurken silinir
-            Code c = jdbc.sql("delete from oauth_code where code_hash = :h returning client_id, user_id, redirect_uri, challenge, can_write, expires_at > now() as live")
+            Code c = jdbc.sql("delete from oauth_code where code_hash = :h returning client_id, user_id, redirect_uri, challenge, can_write, hide_personal, expires_at > now() as live")
                     .param("h", KeyAuth.hash(code)).query(Code.class).optional().orElse(null);
             if (c == null || !c.live() || !c.clientId().equals(clientId) || !c.redirectUri().equals(in.getOrDefault("redirect_uri", "")))
                 return refuse("invalid_grant", "Kod geçersiz ya da süresi dolmuş");
             if (!verifier.matches("[A-Za-z0-9._~-]{43,128}") || !MessageDigest.isEqual(challengeOf(verifier).getBytes(StandardCharsets.US_ASCII), c.challenge().getBytes(StandardCharsets.US_ASCII)))
                 return refuse("invalid_grant", "Doğrulama değeri uyuşmuyor");
             String name = jdbc.sql("select name from oauth_client where client_id = :c").param("c", clientId).query(String.class).optional().orElse("Yapay zekâ aracı");
-            return issue(null, clientId, name, c.userId(), c.canWrite());
+            return issue(null, clientId, name, c.userId(), c.canWrite(), c.hidePersonal());
         }
         if (grant.equals("refresh_token")) {
             record G(long id, String clientId, String clientName, long userId, boolean canWrite) {}
             G g = jdbc.sql("select id, client_id, client_name, user_id, can_write from oauth_grant where refresh_hash = :h and refresh_expires > now()")
                     .param("h", KeyAuth.hash(in.getOrDefault("refresh_token", ""))).query(G.class).optional().orElse(null);
             if (g == null || (!clientId.isEmpty() && !g.clientId().equals(clientId)) || !enabled()) return refuse("invalid_grant", "Bağlantı geçersiz ya da kesilmiş; yeniden bağlanın");
-            return issue(g.id(), g.clientId(), g.clientName(), g.userId(), g.canWrite());
+            return issue(g.id(), g.clientId(), g.clientName(), g.userId(), g.canWrite(), true);
         }
         return refuse("unsupported_grant_type", "Desteklenmeyen istek türü");
     }
 
     // ---- Bağlantıların yönetimi
 
-    public record GrantRow(Long id, String client, String user, boolean canWrite, Instant createdAt, Instant lastUsedAt, boolean mine) {}
+    public record GrantRow(Long id, String client, String user, boolean canWrite, Instant createdAt, Instant lastUsedAt, boolean mine, boolean hidePersonal) {}
 
     private boolean admin(AppUser me) {
         return me.getRole() == AppUser.Role.ADMIN;
@@ -261,9 +261,9 @@ public class OAuth {
     @GetMapping("/api/oauth/grants")
     List<GrantRow> grants() {
         AppUser me = currentUser.get();
-        return jdbc.sql("select g.id, g.client_name, u.full_name, g.can_write, g.created_at, g.last_used_at, g.user_id from oauth_grant g join app_user u on u.id = g.user_id where g.refresh_expires > now() and (:all or g.user_id = :me) order by g.id desc")
+        return jdbc.sql("select g.id, g.client_name, u.full_name, g.can_write, g.created_at, g.last_used_at, g.user_id, g.hide_personal from oauth_grant g join app_user u on u.id = g.user_id where g.refresh_expires > now() and (:all or g.user_id = :me) order by g.id desc")
                 .param("all", admin(me)).param("me", me.getId())
-                .query((rs, n) -> new GrantRow(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getBoolean(4), rs.getTimestamp(5).toInstant(), rs.getTimestamp(6) == null ? null : rs.getTimestamp(6).toInstant(), rs.getLong(7) == me.getId())).list();
+                .query((rs, n) -> new GrantRow(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getBoolean(4), rs.getTimestamp(5).toInstant(), rs.getTimestamp(6) == null ? null : rs.getTimestamp(6).toInstant(), rs.getLong(7) == me.getId(), rs.getBoolean(8))).list();
     }
 
     @DeleteMapping("/api/oauth/grants/{id}")

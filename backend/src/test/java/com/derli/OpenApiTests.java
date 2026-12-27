@@ -168,6 +168,17 @@ class OpenApiTests extends Api {
         assertThat(JsonPath.<Boolean>read(rpc(reader, "tools/call", "{\"name\":\"musteri_ac\",\"arguments\":{\"unvan\":\"Olmamalı\"}}"), "$.result.isError")).isTrue();
         assertThat(JsonPath.<Boolean>read(rpc(reader, "tools/call", "{\"name\":\"musteri_getir\",\"arguments\":{\"id\":\"1/../../users\"}}"), "$.result.isError")).isTrue();
 
+        // Veri azaltma: anahtar söylenmedikçe kişisel alanları vermez; açıkça istenirse verir
+        long withPhone = num(ok(post("/api/customers"), "{\"title\":\"Telefonlu " + n + "\",\"phone\":\"0555 321 00 11\",\"email\":\"tel" + n + "@ornek.com\",\"withholdingCode\":null,\"paymentDays\":30,\"active\":true}"), "$.id");
+        String hidden = rpc(reader, "tools/call", "{\"name\":\"musteri_getir\",\"arguments\":{\"id\":" + withPhone + "}}");
+        assertThat(hidden).contains("Telefonlu " + n).doesNotContain("0555 321").doesNotContain("tel" + n + "@ornek.com");
+        String viaApi = key(get("/api/v1/customers/" + withPhone), reader, null).getContentAsString(StandardCharsets.UTF_8);
+        assertThat(viaApi).contains("Telefonlu " + n).doesNotContain("0555 321").doesNotContain("\"phone\"");
+        assertThat(key(get("/api/v1/customers").param("q", "Telefonlu " + n), reader, null).getContentAsString(StandardCharsets.UTF_8)).contains("\"total\":1").doesNotContain("0555 321");
+        String open = newKey("Satış temsilcisi", false, ",\"hidePersonal\":false");
+        assertThat(rpc(open, "tools/call", "{\"name\":\"musteri_getir\",\"arguments\":{\"id\":" + withPhone + "}}")).contains("0555 321 00 11");
+        assertThat(key(get("/api/v1/customers/" + withPhone), open, null).getContentAsString(StandardCharsets.UTF_8)).contains("0555 321 00 11");
+
         // Rapor aracı
         String sources = rpc(reader, "tools/call", "{\"name\":\"rapor_kaynaklari\",\"arguments\":{}}");
         assertThat(JsonPath.<String>read(sources, "$.result.content[0].text")).contains("satis");

@@ -5,7 +5,7 @@ import { toast } from '../toast';
 import { Card, ConfirmButton, Page, Row } from '../ui';
 
 interface ClientInfo { name: string; host: string; enabled: boolean; canWrite: boolean }
-interface Grant { id: number; client: string; user: string; canWrite: boolean; createdAt: string; lastUsedAt: string | null; mine: boolean }
+interface Grant { id: number; client: string; user: string; canWrite: boolean; hidePersonal: boolean; createdAt: string; lastUsedAt: string | null; mine: boolean }
 
 /** Bağlı yapay zekâ araçları: kullanıcı kendisininkileri, yönetici hepsini görür ve keser. */
 export function GrantList({ all }: { all?: boolean }) {
@@ -14,7 +14,7 @@ export function GrantList({ all }: { all?: boolean }) {
   return (
     <>
       {(grants.data ?? []).map((g) => (
-        <Row key={g.id} title={g.client} sub={[all && g.user, g.canWrite ? 'kayıt açabilir' : 'yalnızca okur', `bağlandı ${moment(g.createdAt)}`, g.lastUsedAt ? `son kullanım ${moment(g.lastUsedAt)}` : 'hiç kullanılmadı'].filter(Boolean).join(', ')}
+        <Row key={g.id} title={g.client} sub={[all && g.user, g.canWrite ? 'kayıt açabilir' : 'yalnızca okur', g.hidePersonal ? 'kişisel bilgiler gizli' : 'kişisel bilgileri görür', `bağlandı ${moment(g.createdAt)}`, g.lastUsedAt ? `son kullanım ${moment(g.lastUsedAt)}` : 'hiç kullanılmadı'].filter(Boolean).join(', ')}
           right={<ConfirmButton className="btn small danger" label="Kes" confirm="Bağlantıyı kes" question={`${g.client} bağlantısı kesilecek; araç o anda kayıtlara erişemez olur.`}
             onConfirm={() => send.mutate({ path: `/oauth/grants/${g.id}`, method: 'DELETE' })} />} />
       ))}
@@ -34,13 +34,14 @@ export function ConnectPage({ me }: { me: Me }): ReactElement {
   const valid = asked && q.get('response_type') === 'code' && q.get('code_challenge_method') === 'S256' && !!challenge;
   const info = useGet<ClientInfo>(`/oauth/client?clientId=${encodeURIComponent(clientId ?? '')}&redirectUri=${encodeURIComponent(redirectUri ?? '')}`, valid);
   const [write, setWrite] = useState(false);
+  const [personal, setPersonal] = useState(false);
   const [busy, setBusy] = useState(false);
 
   if (!asked) return <Page title="Yapay zekâ bağlantılarım" back="/" narrow><Card sub="Hesabınızla bağladığınız yapay zekâ araçları. Kestiğiniz araç kayıtlara o anda erişemez olur."><GrantList /></Card></Page>;
 
   const answer = (deny: boolean) => {
     setBusy(true);
-    api<{ url: string }>('/oauth/approve', 'POST', { clientId, redirectUri, codeChallenge: challenge, state: q.get('state'), allowWrite: write, deny })
+    api<{ url: string }>('/oauth/approve', 'POST', { clientId, redirectUri, codeChallenge: challenge, state: q.get('state'), allowWrite: write, showPersonal: personal, deny })
       .then((r) => { window.location.href = r.url; })
       .catch((e: Error) => { toast(e.message, true); setBusy(false); });
   };
@@ -59,6 +60,8 @@ export function ConnectPage({ me }: { me: Me }): ReactElement {
             </ul>
             <label className="connect-check"><input type="checkbox" checked={write} onChange={(e) => setWrite(e.target.checked)} />
               <span><b>Kayıt açmasına da izin ver</b><small>Müşteri, teklif taslağı, servis kaydı ve not açabilir. İşaretlemezseniz yalnızca okur.</small></span></label>
+            <label className="connect-check"><input type="checkbox" checked={personal} onChange={(e) => setPersonal(e.target.checked)} />
+              <span><b>İletişim ve kimlik bilgilerini de görsün</b><small>İşaretlemezseniz telefon, e-posta, adres, kimlik ve vergi numarası, banka hesabı ve notlar araca verilmez.</small></span></label>
             <p className="who-note">Onayladığınızda, aracın istediği kayıtlar bu aracın sağlayıcısına gönderilir ve orada o sağlayıcının koşullarına göre işlenir.
               Yalnızca güvendiğiniz ve firmanızın kullanmanıza izin verdiği aracı bağlayın. Bağlantıyı Hesabım, Yapay zekâ bağlantılarım'dan istediğiniz an kesebilirsiniz.
               {' '}<a href="/yapay-zeka-bilgilendirme" target="_blank" rel="noreferrer"><u>Ayrıntılı bilgi</u></a></p>
@@ -120,7 +123,7 @@ function NoticePage() {
         </ul>
 
         <h2>Kendi yapay zekâ aracınızı bağlamak</h2>
-        <p>Firma izin verdiyse kullanıcı kendi yapay zekâ aracını (Claude, ChatGPT gibi) hesabına bağlayabilir ya da yönetici bir bağlantı anahtarı açabilir. Bu durumda aracın istediği kayıtlar o aracın sağlayıcısına gider ve orada o sağlayıcının koşullarına göre işlenir; hangi aracın bağlanacağına firma karar verir. Araç, bağlayan kullanıcının yetkisiyle çalışır; bağlantı istenen an kesilir.</p>
+        <p>Firma izin verdiyse kullanıcı kendi yapay zekâ aracını (Claude, ChatGPT gibi) hesabına bağlayabilir ya da yönetici bir bağlantı anahtarı açabilir. Bağlantı açılırken aksi seçilmedikçe telefon, e-posta, adres, kimlik ve vergi numarası, banka hesabı ve notlar araca verilmez. Bu durumda aracın istediği kayıtlar o aracın sağlayıcısına gider ve orada o sağlayıcının koşullarına göre işlenir; hangi aracın bağlanacağına firma karar verir. Araç, bağlayan kullanıcının yetkisiyle çalışır; bağlantı istenen an kesilir.</p>
 
         <h2>Firmanın yapması gerekenler</h2>
         <ul>

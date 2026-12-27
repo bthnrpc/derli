@@ -6,7 +6,7 @@ import { toast } from '../toast';
 import { Card, ConfirmButton, Facts, type FieldSpec, FormPage, Page, Row, useSub } from '../ui';
 import { GrantList } from './Connect';
 
-interface KeyRow { id: number; name: string; prefix: string; roleId: number; roleName: string | null; canWrite: boolean; urlOk: boolean; expiresOn: string | null; createdAt: string; lastUsedAt: string | null }
+interface KeyRow { id: number; name: string; prefix: string; roleId: number; roleName: string | null; canWrite: boolean; urlOk: boolean; hidePersonal: boolean; expiresOn: string | null; createdAt: string; lastUsedAt: string | null }
 interface Created { key: KeyRow; token: string }
 interface Named { id: number; name: string }
 interface Status { enabled: boolean; ready: boolean; ownKey: boolean; platformKey: boolean; usedToday: number; dailyLimit: number; oauthEnabled: boolean; accepted: boolean; acceptedBy: string | null; acceptedAt: string | null; provider: 'claude' | 'openai'; providerHost: string; model: string | null; localAllowed: boolean; baseUrl: string | null; mode: 'yonlendir' | 'cevap' }
@@ -43,13 +43,14 @@ export function ApiSettings() {
       { name: 'roleId', label: 'Rol', type: 'select', required: true, options: (options.data?.roles ?? []).map((r) => ({ value: String(r.id), label: r.name })),
         hint: 'Anahtar bu rolün gördüğünü görür. Yalnızca gereken yetkiyi taşıyan bir rol seçin; gerekirse Roller ve yetkiler\'den dar bir rol açın.' },
       { name: 'canWrite', label: 'Kayıt açabilsin', type: 'check', hint: 'Kapalıyken anahtar yalnızca okur: hiçbir kaydı açamaz, değiştiremez. Yapay zekâ için açarsanız yalnızca müşteri, teklif taslağı, servis kaydı ve not açabilir.' },
+      { name: 'hidePersonal', label: 'Kişisel bilgileri gizle', type: 'check', hint: 'İşaretliyken telefon, e-posta, adres, kimlik ve vergi numarası, banka hesabı ve notlar bu bağlantıya verilmez. Yalnızca bağlanan programın bu bilgilere gerçekten ihtiyacı varsa kaldırın.' },
       { name: 'days', label: 'Geçerlilik', type: 'select', options: [{ value: '', label: 'Süresiz' }, { value: '30', label: '30 gün' }, { value: '90', label: '90 gün' }, { value: '365', label: '1 yıl' }] },
       { name: 'urlOk', label: 'Anahtar adresin içinde gönderilebilsin', type: 'check', show: (v) => !v.canWrite,
         hint: 'Yalnızca anahtarı başlıkta gönderemeyen yapay zekâ araçları için. Adres, anahtarın kendisi olur: kimseyle paylaşmayın.' },
     ];
-    return <FormPage title="Yeni anahtar" sub="Anahtar yalnızca bir kez gösterilir" busy={create.isPending} onClose={() => open(null)} fields={fields} initial={{ canWrite: false, urlOk: false, days: '' }} submit="Anahtarı oluştur"
+    return <FormPage title="Yeni anahtar" sub="Anahtar yalnızca bir kez gösterilir" busy={create.isPending} onClose={() => open(null)} fields={fields} initial={{ canWrite: false, urlOk: false, hidePersonal: true, days: '' }} submit="Anahtarı oluştur"
       extra={!options.data?.roles.length && <p className="muted">Önce Ayarlar, Roller ve yetkiler'den bir rol açın.</p>}
-      onSubmit={(v) => create.mutate({ path: '/keys', body: { name: v.name, roleId: Number(v.roleId), canWrite: !!v.canWrite, urlOk: !v.canWrite && !!v.urlOk, days: v.days ? Number(v.days) : null } },
+      onSubmit={(v) => create.mutate({ path: '/keys', body: { name: v.name, roleId: Number(v.roleId), canWrite: !!v.canWrite, urlOk: !v.canWrite && !!v.urlOk, hidePersonal: !!v.hidePersonal, days: v.days ? Number(v.days) : null } },
         { onSuccess: (c) => { setMade(c); open(null); } })} />;
   }
   if (sub === 'sorular') return <AskedList onBack={() => open(null)} />;
@@ -98,7 +99,7 @@ export function ApiSettings() {
 
       <Card title="Bağlantı anahtarları" sub="Başka bir program (internet siteniz, e-ticaret, muhasebe) ya da bir yapay zekâ aracı (Claude, ChatGPT) Derlip'e anahtarla bağlanır. Her bağlantıya ayrı anahtar açın; biri sızarsa yalnızca onu silersiniz.">
         {(keys.data ?? []).map((k) => (
-          <Row key={k.id} title={k.name} sub={[k.roleName ?? 'Rolü silinmiş', k.canWrite ? 'kayıt açabilir' : 'yalnızca okur', k.urlOk && 'adreste gönderilebilir', k.expiresOn && `${day(k.expiresOn)} tarihine kadar`,
+          <Row key={k.id} title={k.name} sub={[k.roleName ?? 'Rolü silinmiş', k.canWrite ? 'kayıt açabilir' : 'yalnızca okur', k.hidePersonal ? 'kişisel bilgiler gizli' : 'kişisel bilgileri görür', k.urlOk && 'adreste gönderilebilir', k.expiresOn && `${day(k.expiresOn)} tarihine kadar`,
             k.lastUsedAt ? `son kullanım ${moment(k.lastUsedAt)}` : 'hiç kullanılmadı'].filter(Boolean).join(', ')}
             right={<ConfirmButton className="btn small danger" label="Sil" confirm="Sil" question={`"${k.name}" anahtarı silinecek; bu anahtarı kullanan bağlantı o anda kesilir.`}
               onConfirm={() => send.mutate({ path: `/keys/${k.id}`, method: 'DELETE' })} />} />
