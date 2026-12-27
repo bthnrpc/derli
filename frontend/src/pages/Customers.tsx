@@ -22,7 +22,7 @@ const plain = (v: unknown) => (v == null ? null : String(v).replace(/^(new|n):/,
 /** Müşteriler: arama, süzgeç, sıralama ve gruplama sunucuda yapılır, kayıtlar sayfa sayfa gelir. */
 export function Customers() {
   const [params, setParams] = useSearchParams();
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(() => new URLSearchParams(window.location.search).get('q') ?? ''); // adresteki arama: soruyla sor kutusu listeyi aranmış açar
   const [by, setBy] = useState('');
   const [group, setGroup] = useState('');
   const [firm, setFirm] = useState('');

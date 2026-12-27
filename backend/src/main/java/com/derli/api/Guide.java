@@ -1,0 +1,200 @@
+package com.derli.api;
+
+import com.derli.security.Access;
+import com.derli.settings.Modules;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.ObjectMapper;
+
+/**
+ * "Soruyla sor" kutusunun yönlendiren kipi: yapay zekâya yalnızca kullanıcının yazdığı cümle ve ekranların listesi gider, hiçbir kayıt gitmez.
+ * Yapay zekâ hangi ekranın, hangi süzgeçle açılacağını söyler; kaydı bulmak (müşteri adı, fatura numarası) ve ekranı açmak Derlip'in işidir.
+ * Bulunan kayıtların adları yalnızca kullanıcının ekranında gösterilir, yapay zekâya geri gönderilmez.
+ * Yeni ekran SCREENS listesine yazılır; kutu kendiliğinden öğrenir.
+ */
+@Component
+public class Guide {
+    /** area: ekranın yetki bölümü (boşsa herkes). find: ekran bir kaydı adıyla ya da numarasıyla bulur (liste ucu ve kaydın başlık alanı). */
+    public record Screen(String key, String name, String desc, String path, String area, String module, String findPath, String findTitle, String recordPath) {}
+
+    private static Screen page(String key, String name, String desc, String path, String area, String module) {
+        return new Screen(key, name, desc, path, area, module, null, null, null);
+    }
+
+    private static Screen record(String key, String name, String desc, String area, String module, String findPath, String findTitle, String recordPath, String listPath) {
+        return new Screen(key, name, desc, listPath, area, module, findPath, findTitle, recordPath);
+    }
+
+    public static final List<Screen> SCREENS = List.of(
+            record("musteri", "Müşteri kartı", "Adı verilen müşterinin kartı. sekme: hareket (hesap hareketleri), fatura, servis, cihaz, verilen. 'tahsilat' istenirse islem=tahsilat, ekstre istenirse islem=ekstre", Access.MUSTERI, null, "/api/customers/page", "title", "/musteriler/{id}", "/musteriler"),
+            page("musteriler", "Müşteri listesi", "Müşteriler. q ile arama; durum: borclu (borcu olanlar), gecikmis (vadesi geçmiş borcu olanlar)", "/musteriler", Access.MUSTERI, null),
+            page("musteri_yeni", "Yeni müşteri", "Yeni müşteri kartı formu", "/musteriler/yeni", Access.MUSTERI, null),
+            record("urun", "Ürün kartı", "Adı ya da kodu verilen ürünün kartı: stok, fiyat, hareketler", Access.STOK, null, "/api/products/page", "name", "/stok/{id}", "/stok"),
+            page("urunler", "Ürün listesi", "Ürünler ve stok. q ile arama", "/stok", Access.STOK, null),
+            record("servis", "Servis kaydı", "Numarası verilen servis kaydı (SRV-...)", Access.SERVIS, Modules.SERVIS, "/api/tickets/page", "no", "/servis/{id}", "/servis"),
+            page("servisler", "Servis kayıtları", "Servis kayıtları listesi. q ile arama; durum: ACTIVE (açık), URGENT (acil), UNASSIGNED (atanmamış), TO_INVOICE (faturalanacak)", "/servis", Access.SERVIS, Modules.SERVIS),
+            page("servis_yeni", "Yeni servis kaydı", "Servis kaydı açma formu; müşteri adı verilirse müşterisi seçili gelir", "/servis/yeni", Access.SERVIS, Modules.SERVIS),
+            page("servis_takvim", "Servis takvimi", "Haftalık saha planı", "/servis/takvim", Access.SERVIS, Modules.SERVIS),
+            record("fatura", "Fatura", "Numarası verilen fatura (FTR-...)", Access.SATIS, Modules.SATIS, "/api/invoices/page", "no", "/faturalar/{id}", "/faturalar"),
+            page("faturalar", "Faturalar", "Fatura listesi. q ile arama", "/faturalar", Access.SATIS, Modules.SATIS),
+            record("satis", "Teklif ya da satış", "Numarası verilen teklif ya da satış (TKL-..., STS-...)", Access.SATIS, Modules.SATIS, "/api/sales/page", "no", "/satislar/{id}", "/satislar"),
+            page("satislar", "Teklifler ve satışlar", "Teklif ve satış listesi. q ile arama", "/satislar", Access.SATIS, Modules.SATIS),
+            page("satis_yeni", "Yeni satış", "Satış girişi; fatura kesmek isteyen de buradan başlar (satış kaydedilir, sonra faturası oluşturulur). Müşteri adı verilirse seçili gelir", "/satislar/yeni", Access.SATIS, Modules.SATIS),
+            page("teklif_yeni", "Yeni teklif", "Teklif hazırlama formu; müşteri adı verilirse seçili gelir", "/satislar/teklif", Access.SATIS, Modules.SATIS),
+            page("alislar", "Alış faturaları", "Alış listesi. q ile arama", "/alislar", Access.SATINALMA, Modules.SATINALMA),
+            page("alis_yeni", "Yeni alış", "Alış faturası girişi", "/alislar/yeni", Access.SATINALMA, Modules.SATINALMA),
+            page("siparisler", "Satınalma siparişleri", "Tedarikçiye verilen siparişler", "/siparisler", Access.SATINALMA, Modules.SATINALMA),
+            page("tedarikciler", "Tedarikçiler", "Tedarikçi listesi. q ile arama", "/tedarikciler", Access.SATINALMA, Modules.SATINALMA),
+            page("finans", "Finans", "Kasa ve banka hesapları, nakit akışı, alacakların yaşı", "/finans", Access.FINANS, Modules.FINANS),
+            page("kazanc", "Kazanç raporu", "Gelir, gider ve kazanç", "/kazanc", Access.FINANS, Modules.FINANS),
+            page("cekler", "Çek ve senetler", "Çek ve senet listesi", "/cekler", Access.FINANS, Modules.FINANS),
+            page("projeler", "Projeler", "Proje listesi", "/projeler", Access.PROJE, Modules.PROJE),
+            page("islerim", "İşlerim", "Bana atanmış işler", "/islerim", Access.PROJE, Modules.PROJE),
+            page("talepler", "Talepler", "Talep ve onay listesi", "/talepler", Access.TALEP, Modules.TALEP),
+            page("firsatlar", "Fırsatlar", "Fırsat takibi", "/firsatlar", Access.FIRSAT, Modules.FIRSAT),
+            page("uretim", "Üretim emirleri", "Üretim emirleri", "/uretim", Access.URETIM, Modules.URETIM),
+            page("bilgi", "Bilgi defteri", "Nasıl yapılır yazıları ve arıza çözümleri", "/bilgi", Access.BILGI, null),
+            page("rapor", "Rapor", "Sayı ve toplam soruları: 'aylara göre satış', 'müşteriye göre ciro', 'teknisyene göre servis sayısı', 'en çok satan ürünler'. kaynak, satir, olcu zorunlu; sutun ve donem isteğe bağlı. Anahtarlar aşağıdaki rapor kaynaklarından seçilir", "/raporlar", null, null));
+
+    private final Inner inner;
+    private final ObjectMapper json;
+    private final Access access;
+    private final Modules modules;
+
+    Guide(Inner inner, ObjectMapper json, Access access, Modules modules) {
+        this.inner = inner;
+        this.json = json;
+        this.access = access;
+        this.modules = modules;
+    }
+
+    /** Kullanıcının açabildiği ekranlar. */
+    public List<Screen> visible() {
+        return SCREENS.stream().filter(s -> (s.module() == null || modules.has(s.module())) && (s.area() == null ? access.office() : access.can(s.area())))
+                // Rapor kurabileceği bir kaynağı olmayana rapor ekranı önerilmez
+                .filter(s -> !s.key().equals("rapor") || hasSources()).toList();
+    }
+
+    private boolean hasSources() {
+        Inner.Result r = inner.get("/api/pivot/sources", Map.of());
+        return r.ok() && r.text().trim().length() > 2;
+    }
+
+    /** Yapay zekânın dolduracağı tek araç: hangi ekran, hangi süzgeçle. Kayıt döndürmez. */
+    public Map<String, Object> schema(List<Screen> screens) {
+        Map<String, Object> props = new LinkedHashMap<>();
+        props.put("ekran", Map.of("type", "string", "description", "Açılacak ekranın anahtarı", "enum", screens.stream().map(Screen::key).toList()));
+        props.put("q", Map.of("type", "string", "description", "Listede aranacak söz ya da bulunacak kaydın adı ya da numarası (müşteri adı, ürün adı, fatura numarası)"));
+        props.put("durum", Map.of("type", "string", "description", "Listenin süzgeci; ekranın açıklamasındaki değerlerden biri"));
+        props.put("musteri", Map.of("type", "string", "description", "Yeni kayıt formlarında seçili gelecek müşterinin adı"));
+        props.put("sekme", Map.of("type", "string", "description", "Müşteri kartında açılacak sekme", "enum", List.of("hareket", "fatura", "servis", "cihaz", "verilen")));
+        props.put("islem", Map.of("type", "string", "description", "Müşteri kartında açılacak işlem", "enum", List.of("tahsilat", "ekstre")));
+        props.put("kaynak", Map.of("type", "string", "description", "Rapor kaynağının anahtarı"));
+        props.put("satir", Map.of("type", "string", "description", "Raporun satır boyutunun anahtarı"));
+        props.put("sutun", Map.of("type", "string", "description", "Raporun sütun boyutunun anahtarı"));
+        props.put("olcu", Map.of("type", "string", "description", "Raporun ölçüsünün anahtarı"));
+        props.put("donem", Map.of("type", "string", "description", "Raporun dönemi", "enum", List.of("bu-ay", "gecen-ay", "bu-yil", "gecen-yil", "son-12", "hepsi")));
+        props.put("baslik", Map.of("type", "string", "description", "Açılan şeyin kullanıcıya gösterilecek kısa adı, örn. 'Aylara göre satışlar'"));
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("type", "object");
+        out.put("properties", props);
+        out.put("required", List.of("ekran", "baslik"));
+        out.put("additionalProperties", false);
+        return out;
+    }
+
+    /** Yönergeye eklenen liste: ekranlar ve rapor kaynakları. Yalnızca adlar ve anahtarlar; kayıt yok. */
+    @SuppressWarnings("unchecked")
+    public String catalog(List<Screen> screens) {
+        StringBuilder out = new StringBuilder("Ekranlar:\n");
+        for (Screen s : screens) out.append("- ").append(s.key()).append(": ").append(s.name()).append(". ").append(s.desc()).append("\n");
+        if (screens.stream().anyMatch(s -> s.key().equals("rapor"))) {
+            Inner.Result r = inner.get("/api/pivot/sources", Map.of());
+            if (r.ok()) {
+                out.append("\nRapor kaynakları (anahtar: ad; boyutlar; ölçüler):\n");
+                for (Object o : (List<Object>) json.readValue(r.text(), Object.class)) {
+                    Map<String, Object> s = (Map<String, Object>) o;
+                    out.append("- ").append(s.get("key")).append(": ").append(s.get("name")).append("; boyutlar: ");
+                    for (Object d : (List<Object>) s.get("dims")) out.append(((Map<String, Object>) d).get("key")).append(" (").append(((Map<String, Object>) d).get("name")).append("), ");
+                    out.append("; ölçüler: ");
+                    for (Object m : (List<Object>) s.get("measures")) out.append(((Map<String, Object>) m).get("key")).append(" (").append(((Map<String, Object>) m).get("name")).append("), ");
+                    out.append("\n");
+                }
+            }
+        }
+        return out.toString();
+    }
+
+    public record Choice(String label, String url) {}
+    /** url: doğrudan açılacak adres. choices: birden çok kayıt bulunduysa kullanıcının seçeceği liste. text: kullanıcıya gösterilecek söz. */
+    public record Target(String text, String url, List<Choice> choices) {}
+
+    private static String enc(String s) {
+        return URLEncoder.encode(s, StandardCharsets.UTF_8);
+    }
+
+    private static String str(Map<String, Object> a, String key) {
+        Object v = a.get(key);
+        return v == null || String.valueOf(v).isBlank() ? null : String.valueOf(v).trim();
+    }
+
+    private record Found(long id, String title) {}
+
+    /** Kaydı Derlip kendi içinde, soranın yetkisiyle arar. */
+    @SuppressWarnings("unchecked")
+    private List<Found> find(String path, String titleField, String q) {
+        Inner.Result r = inner.get(path, Map.of("q", q, "size", "8"));
+        if (!r.ok()) return null;
+        List<Found> out = new ArrayList<>();
+        for (Object o : (List<Object>) ((Map<String, Object>) json.readValue(r.text(), Object.class)).get("rows")) {
+            Map<String, Object> row = (Map<String, Object>) o;
+            out.add(new Found(((Number) row.get("id")).longValue(), String.valueOf(row.get(titleField))));
+        }
+        return out;
+    }
+
+    /** Yapay zekânın söylediğini adrese çevirir. Geçersiz ya da yetki dışı bir şey söylediyse açılmaz. */
+    public Target resolve(Map<String, Object> a, List<Screen> screens) {
+        Screen s = screens.stream().filter(x -> x.key().equals(str(a, "ekran"))).findFirst().orElse(null);
+        if (s == null) return new Target("Bunu açabileceğim bir ekran bulamadım.", null, List.of());
+        String title = str(a, "baslik") == null ? s.name() : str(a, "baslik");
+        if (s.key().equals("rapor")) {
+            if (str(a, "kaynak") == null || str(a, "satir") == null || str(a, "olcu") == null) return new Target("Raporlar açılıyor.", "/raporlar", List.of());
+            String url = "/raporlar?kaynak=" + enc(str(a, "kaynak")) + "&satir=" + enc(str(a, "satir")) + "&olcu=" + enc(str(a, "olcu"))
+                    + (str(a, "sutun") == null ? "" : "&sutun=" + enc(str(a, "sutun"))) + (str(a, "donem") == null ? "" : "&donem=" + enc(str(a, "donem")));
+            return new Target(title + " açılıyor.", url, List.of());
+        }
+        if (s.findPath() != null) {
+            String q = str(a, "q");
+            if (q == null) return new Target(s.name() + " için bir ad ya da numara yazın.", null, List.of());
+            List<Found> found = find(s.findPath(), s.findTitle(), q);
+            if (found == null) return new Target("Bu kayıtları görme yetkiniz yok.", null, List.of());
+            String tail = s.key().equals("musteri") ? (str(a, "islem") != null ? "?s=" + enc(str(a, "islem")) : str(a, "sekme") != null ? "?t=" + enc(str(a, "sekme")) : "") : "";
+            if (found.size() == 1) return new Target(found.get(0).title() + " açılıyor.", s.recordPath().replace("{id}", String.valueOf(found.get(0).id())) + tail, List.of());
+            if (found.isEmpty()) return new Target("“" + q + "” ile eşleşen kayıt bulunamadı.", null, List.of(new Choice("Listeyi aç", s.path())));
+            List<Choice> choices = new ArrayList<>();
+            for (Found f : found) choices.add(new Choice(f.title(), s.recordPath().replace("{id}", String.valueOf(f.id())) + tail));
+            choices.add(new Choice("Hepsini listede göster", s.path() + "?q=" + enc(q)));
+            return new Target("“" + q + "” ile birden çok kayıt eşleşti; hangisi?", null, choices);
+        }
+        List<String> params = new ArrayList<>();
+        if (str(a, "q") != null) params.add("q=" + enc(str(a, "q")));
+        if (str(a, "durum") != null && str(a, "durum").matches("[A-Za-z_]{1,20}")) params.add("f=" + str(a, "durum"));
+        // Yeni kayıt formunda müşteri seçili gelsin: adı Derlip arar, tek eşleşme varsa kullanılır
+        if (str(a, "musteri") != null && s.key().endsWith("_yeni") && access.can(Access.MUSTERI)) {
+            List<Found> found = find("/api/customers/page", "title", str(a, "musteri"));
+            if (found != null && found.size() == 1) params.add("musteri=" + found.get(0).id());
+            else if (found != null && found.size() > 1) {
+                List<Choice> choices = new ArrayList<>();
+                for (Found f : found) choices.add(new Choice(f.title(), s.path() + "?musteri=" + f.id()));
+                return new Target(title + ": hangi müşteri için?", null, choices);
+            }
+        }
+        return new Target(title + " açılıyor.", s.path() + (params.isEmpty() ? "" : "?" + String.join("&", params)), List.of());
+    }
+}

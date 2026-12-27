@@ -23,8 +23,11 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 @TestPropertySource(properties = {"derli.ai.base-url=http://localhost:18733", "derli.ai.key=test-anahtari", "derli.ai.daily=3", "derli.webhook.allow-local=true"})
 class OpenApiTests extends Api {
     static HttpServer fake;
+    static final List<String> otherRequests = new CopyOnWriteArrayList<>(), otherAuth = new CopyOnWriteArrayList<>();
     static final List<String> aiRequests = new CopyOnWriteArrayList<>(), hooks = new CopyOnWriteArrayList<>(), hookSigns = new CopyOnWriteArrayList<>();
     static volatile String wanted = "";
+    /** Yönlendiren kipte taklit yapay zekânın "ac" aracına yazdığı değerler. */
+    static volatile String guideInput = "{}";
 
     @BeforeAll
     static void start() throws Exception {
@@ -33,9 +36,27 @@ class OpenApiTests extends Api {
         fake.createContext("/v1/messages", x -> {
             String body = new String(x.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
             aiRequests.add(body);
-            String out = body.contains("\"tool_result\"")
+            String out = body.contains("\"name\":\"ac\"")
+                    ? "{\"id\":\"msg_3\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"claude-opus-5-6\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_9\",\"name\":\"ac\",\"input\":" + guideInput + "}],\"stop_reason\":\"tool_use\",\"stop_sequence\":null,\"usage\":{\"input_tokens\":9,\"output_tokens\":3}}"
+                    : body.contains("\"tool_result\"")
                     ? "{\"id\":\"msg_2\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"claude-opus-5-6\",\"content\":[{\"type\":\"text\",\"text\":\"Bulunan: " + (body.contains(wanted) ? wanted : "yok") + "\"}],\"stop_reason\":\"end_turn\",\"stop_sequence\":null,\"usage\":{\"input_tokens\":20,\"output_tokens\":8}}"
                     : "{\"id\":\"msg_1\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"claude-opus-5-6\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"musteri_ara\",\"input\":{\"q\":\"" + wanted + "\"}}],\"stop_reason\":\"tool_use\",\"stop_sequence\":null,\"usage\":{\"input_tokens\":10,\"output_tokens\":5}}";
+            byte[] bytes = out.getBytes(StandardCharsets.UTF_8);
+            x.getResponseHeaders().add("Content-Type", "application/json");
+            x.sendResponseHeaders(200, bytes.length);
+            x.getResponseBody().write(bytes);
+            x.close();
+        });
+        // Taklit "OpenAI uyumlu" hizmet (başka sağlayıcı ya da yerel model): aynı senaryo, başka biçim
+        fake.createContext("/v1/chat/completions", x -> {
+            String body = new String(x.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            otherRequests.add(body);
+            otherAuth.add(String.valueOf(x.getRequestHeaders().getFirst("Authorization")));
+            String out = body.contains("\"name\":\"ac\"")
+                    ? "{\"choices\":[{\"finish_reason\":\"tool_calls\",\"message\":{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"id\":\"call_9\",\"type\":\"function\",\"function\":{\"name\":\"ac\",\"arguments\":" + new tools.jackson.databind.ObjectMapper().writeValueAsString(guideInput) + "}}]}}],\"usage\":{\"prompt_tokens\":7,\"completion_tokens\":2}}"
+                    : body.contains("\"role\":\"tool\"")
+                    ? "{\"choices\":[{\"finish_reason\":\"stop\",\"message\":{\"role\":\"assistant\",\"content\":\"Yerel: " + (body.contains(wanted) ? wanted : "yok") + "\"}}],\"usage\":{\"prompt_tokens\":30,\"completion_tokens\":6}}"
+                    : "{\"choices\":[{\"finish_reason\":\"tool_calls\",\"message\":{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"id\":\"call_1\",\"type\":\"function\",\"function\":{\"name\":\"musteri_ara\",\"arguments\":\"{\\\"q\\\":\\\"" + wanted + "\\\"}\"}}]}}],\"usage\":{\"prompt_tokens\":12,\"completion_tokens\":4}}";
             byte[] bytes = out.getBytes(StandardCharsets.UTF_8);
             x.getResponseHeaders().add("Content-Type", "application/json");
             x.sendResponseHeaders(200, bytes.length);
@@ -180,6 +201,9 @@ class OpenApiTests extends Api {
         jdbc.sql("update assistant_config set accepted_by = null, accepted_at = null, enabled = false").update();
         assertThat(send(put("/api/assistant/config"), "{\"enabled\":true}").getStatus()).isEqualTo(422);
         assertThat(JsonPath.<Boolean>read(ok(put("/api/assistant/config"), "{\"enabled\":true,\"accept\":true}"), "$.accepted")).isTrue();
+        // Cevap yazan kip kayıt gönderir: ayrıca kabul ister
+        assertThat(send(put("/api/assistant/config"), "{\"mode\":\"cevap\"}").getStatus()).isEqualTo(422);
+        ok(put("/api/assistant/config"), "{\"mode\":\"cevap\",\"accept\":true}");
         assertThat(JsonPath.<Boolean>read(ok(get("/api/assistant"), null), "$.ready")).isTrue();
         String answer = ok(post("/api/assistant/ask"), "{\"question\":\"" + wanted + " kayıtlı mı?\"}");
         assertThat(JsonPath.<String>read(answer, "$.answer")).isEqualTo("Bulunan: " + wanted);
@@ -199,7 +223,7 @@ class OpenApiTests extends Api {
         assertThat(status).doesNotContain("firma-gizli-anahtar");
         assertThat(JsonPath.<Boolean>read(status, "$.ownKey")).isTrue();
         ok(post("/api/assistant/ask"), "{\"question\":\"Bir daha\"}");
-        ok(put("/api/assistant/config"), "{\"enabled\":false,\"apiKey\":\"\"}");
+        ok(put("/api/assistant/config"), "{\"enabled\":false,\"apiKey\":\"\",\"mode\":\"yonlendir\"}");
         jdbc.sql("delete from assistant_log").update();
     }
 
@@ -221,6 +245,104 @@ class OpenApiTests extends Api {
         Outbound strict = new Outbound(false);
         for (String url : List.of("http://example.com/x", "https://127.0.0.1/x", "https://localhost/x", "https://10.0.0.5/x", "https://192.168.1.1/x", "https://169.254.169.254/latest", "https://[::1]/x", "https://kullanici:sifre@example.com/x", "https://example.com:8443/x"))
             assertThatThrownBy(() -> strict.check(url)).as(url).isInstanceOf(com.derli.common.ApiException.class);
+    }
+
+    @Test
+    void soruylaSorBaskaSaglayiciylaVeYerelModelleCalisir() throws Exception {
+        wanted = "Yerel Model Müşterisi " + n;
+        ok(post("/api/customers"), "{\"title\":\"" + wanted + "\",\"phone\":\"0555 444 55 66\",\"withholdingCode\":null,\"paymentDays\":30,\"active\":true}");
+        ok(put("/api/assistant/config"), "{\"enabled\":true,\"accept\":true,\"mode\":\"cevap\"}");
+        // Adres ve model zorunlu; sağlayıcı değişirken kabul yenilenir (veri başka yere gidecek)
+        assertThat(send(put("/api/assistant/config"), "{\"provider\":\"openai\",\"accept\":true}").getStatus()).isEqualTo(422);
+        assertThat(send(put("/api/assistant/config"), "{\"provider\":\"openai\",\"baseUrl\":\"http://localhost:18733/v1\",\"model\":\"yerel-model\"}").getStatus()).isEqualTo(422);
+        String st = ok(put("/api/assistant/config"), "{\"provider\":\"openai\",\"baseUrl\":\"http://localhost:18733/v1/\",\"model\":\"yerel-model\",\"accept\":true}");
+        assertThat(JsonPath.<String>read(st, "$.providerHost")).isEqualTo("localhost");
+        assertThat(JsonPath.<Boolean>read(st, "$.ready")).isTrue();
+        assertThat(JsonPath.<Boolean>read(st, "$.localAllowed")).isTrue();
+
+        // Anahtarsız yerel model: soru araçla cevaplanır, Claude'a hiçbir istek gitmez, kişisel alan gitmez
+        int claudeBefore = aiRequests.size();
+        String answer = ok(post("/api/assistant/ask"), "{\"question\":\"" + wanted + " kayıtlı mı?\"}");
+        assertThat(JsonPath.<String>read(answer, "$.answer")).isEqualTo("Yerel: " + wanted);
+        assertThat(JsonPath.<List<String>>read(answer, "$.steps")).containsExactly("Müşteri ara");
+        assertThat(aiRequests).hasSize(claudeBefore);
+        String last = otherRequests.get(otherRequests.size() - 1);
+        assertThat(last).contains("yerel-model").contains(wanted).doesNotContain("0555 444").doesNotContain("musteri_ac");
+        assertThat(otherAuth.get(otherAuth.size() - 1)).isEqualTo("null");
+        // Anahtar girilince başlıkta gider; günlük sınır kendi sağlayıcısında uygulanmaz
+        ok(put("/api/assistant/config"), "{\"apiKey\":\"baska-saglayici-anahtari\"}");
+        jdbc.sql("insert into assistant_log (user_id, question) select id, 'dolgu' from app_user where username = 'admin' union all select id, 'dolgu' from app_user where username = 'admin' union all select id, 'dolgu' from app_user where username = 'admin'").update();
+        ok(post("/api/assistant/ask"), "{\"question\":\"Bir daha\"}");
+        assertThat(otherAuth.get(otherAuth.size() - 1)).isEqualTo("Bearer baska-saglayici-anahtari");
+
+        // Claude'a dönüş: kabul ister, eski sağlayıcının anahtarı silinir
+        assertThat(send(put("/api/assistant/config"), "{\"provider\":\"claude\"}").getStatus()).isEqualTo(422);
+        String back = ok(put("/api/assistant/config"), "{\"provider\":\"claude\",\"accept\":true}");
+        assertThat(JsonPath.<Boolean>read(back, "$.ownKey")).isFalse();
+        assertThat(JsonPath.<String>read(back, "$.provider")).isEqualTo("claude");
+        ok(put("/api/assistant/config"), "{\"enabled\":false,\"mode\":\"yonlendir\"}");
+        jdbc.sql("delete from assistant_log").update();
+    }
+
+    @Test
+    void yonlendirenKiptKayitDisariGitmezEkranAcilir() throws Exception {
+        String name = "Yönlendirme Müşterisi " + n;
+        long c = num(ok(post("/api/customers"), "{\"title\":\"" + name + "\",\"phone\":\"0555 777 88 99\",\"withholdingCode\":null,\"paymentDays\":30,\"active\":true}"), "$.id");
+        invoice(c, 4321);
+        jdbc.sql("delete from assistant_log").update();
+        // Firmanın kendi anahtarı: günlük sınır bu senaryoyu kesmesin
+        ok(put("/api/assistant/config"), "{\"enabled\":true,\"accept\":true,\"mode\":\"yonlendir\",\"provider\":\"claude\",\"apiKey\":\"firma-anahtari\"}");
+        assertThat(JsonPath.<String>read(ok(get("/api/assistant"), null), "$.mode")).isEqualTo("yonlendir");
+
+        // Müşteri kartı: yapay zekâ adı söyler, kaydı Derlip bulur ve açar. Tek istek gider; içinde kayıt yoktur
+        int before = aiRequests.size();
+        guideInput = "{\"ekran\":\"musteri\",\"q\":\"" + name + "\",\"sekme\":\"hareket\",\"baslik\":\"Hesap hareketleri\"}";
+        String opened = ok(post("/api/assistant/ask"), "{\"question\":\"" + name + " hesap hareketlerini aç\"}");
+        assertThat(JsonPath.<String>read(opened, "$.url")).isEqualTo("/musteriler/" + c + "?t=hareket");
+        assertThat(aiRequests).hasSize(before + 1);
+        String sent = aiRequests.get(aiRequests.size() - 1);
+        assertThat(sent).contains("Ekranlar:").contains("Rapor kaynakları").doesNotContain("tool_result").doesNotContain("0555 777").doesNotContain("4321").doesNotContain("5185").doesNotContain("musteri_ara");
+
+        // Rapor: anahtarlar adrese yazılır, hesabı ekran yapar
+        guideInput = "{\"ekran\":\"rapor\",\"kaynak\":\"satis\",\"satir\":\"ay\",\"olcu\":\"tutar\",\"donem\":\"bu-yil\",\"baslik\":\"Aylara göre satış\"}";
+        assertThat(JsonPath.<String>read(ok(post("/api/assistant/ask"), "{\"question\":\"bu yıl aylara göre satışım\"}"), "$.url")).isEqualTo("/raporlar?kaynak=satis&satir=ay&olcu=tutar&donem=bu-yil");
+        // Form: müşterisi seçili gelir
+        guideInput = "{\"ekran\":\"teklif_yeni\",\"musteri\":\"" + name + "\",\"baslik\":\"Yeni teklif\"}";
+        assertThat(JsonPath.<String>read(ok(post("/api/assistant/ask"), "{\"question\":\"teklif hazırla\"}"), "$.url")).isEqualTo("/satislar/teklif?musteri=" + c);
+        // Liste ve süzgeç
+        guideInput = "{\"ekran\":\"musteriler\",\"durum\":\"gecikmis\",\"baslik\":\"Gecikmiş alacaklar\"}";
+        assertThat(JsonPath.<String>read(ok(post("/api/assistant/ask"), "{\"question\":\"gecikmiş alacaklarım\"}"), "$.url")).isEqualTo("/musteriler?f=gecikmis");
+
+        // Birden çok eşleşme: adlar yalnızca kullanıcıya gösterilir, yapay zekâya ikinci istek gitmez
+        ok(post("/api/customers"), "{\"title\":\"" + name + " Şube\",\"withholdingCode\":null,\"paymentDays\":30,\"active\":true}");
+        before = aiRequests.size();
+        guideInput = "{\"ekran\":\"musteri\",\"q\":\"" + name + "\",\"baslik\":\"Müşteri\"}";
+        String many = ok(post("/api/assistant/ask"), "{\"question\":\"" + name + "\"}");
+        assertThat(JsonPath.<Object>read(many, "$.url")).isNull();
+        assertThat(JsonPath.<List<String>>read(many, "$.choices[*].url")).hasSize(3).contains("/musteriler/" + c);
+        assertThat(aiRequests).hasSize(before + 1);
+
+        // Listede olmayan ekran ve yetkisi olmayan kullanıcı: açılmaz
+        before = aiRequests.size();
+        guideInput = "{\"ekran\":\"ayarlar\",\"baslik\":\"Ayarlar\"}";
+        assertThat(JsonPath.<Object>read(ok(post("/api/assistant/ask"), "{\"question\":\"ayarları aç\"}"), "$.url")).isNull();
+        String cashier = "kasiyer" + n;
+        ok(post("/api/users"), "{\"username\":\"" + cashier + "\",\"fullName\":\"Kasiyer " + n + "\",\"roleId\":" + TestRoles.id(jdbc, "Kasiyer") + ",\"active\":true,\"password\":\"deneme-sifre-1\"}");
+        guideInput = "{\"ekran\":\"musteri\",\"q\":\"" + name + "\",\"baslik\":\"Müşteri\"}";
+        MockHttpServletResponse denied = as(cashier, post("/api/assistant/ask"), "{\"question\":\"" + name + "\"}");
+        assertThat(denied.getStatus()).isEqualTo(200);
+        assertThat(JsonPath.<Object>read(denied.getContentAsString(StandardCharsets.UTF_8), "$.url")).isNull();
+        // Kasiyerin açabileceği ekran yok: yapay zekâya hiç istek gitmez
+        assertThat(aiRequests).hasSize(before + 1);
+
+        // Aynı kip başka sağlayıcıyla (yerel model) da çalışır
+        ok(put("/api/assistant/config"), "{\"provider\":\"openai\",\"baseUrl\":\"http://localhost:18733/v1\",\"model\":\"yerel-model\",\"accept\":true}");
+        guideInput = "{\"ekran\":\"urunler\",\"q\":\"toner\",\"baslik\":\"Ürünler\"}";
+        assertThat(JsonPath.<String>read(ok(post("/api/assistant/ask"), "{\"question\":\"toner stoğu\"}"), "$.url")).isEqualTo("/stok?q=toner");
+        assertThat(otherRequests.get(otherRequests.size() - 1)).contains("Ekranlar:").doesNotContain("\"role\":\"tool\"");
+        ok(put("/api/assistant/config"), "{\"provider\":\"claude\",\"accept\":true}");
+        ok(put("/api/assistant/config"), "{\"enabled\":false}");
+        jdbc.sql("delete from assistant_log").update();
     }
 
     // ---- OAuth 2: yapay zekâ aracının kullanıcı onayıyla bağlanması

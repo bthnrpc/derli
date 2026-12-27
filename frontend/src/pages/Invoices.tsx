@@ -34,7 +34,7 @@ interface InvoiceFacets { stats: { issued: number; issuedCount: number; open: nu
 
 /** Faturalar: süzgeç, sıralama, özet kutuları ve aylık grafik sunucuda hesaplanır; kayıtlar sayfa sayfa gelir. */
 export function Invoices() {
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(() => new URLSearchParams(window.location.search).get('q') ?? ''); // adresteki arama: soruyla sor kutusu listeyi aranmış açar
   const [f, setF] = useState<F>('hepsi');
   const [source, setSource] = useState('');
   const [period, , periodExtra, range] = usePeriod();

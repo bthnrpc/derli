@@ -21,7 +21,7 @@ const StatusBadge = ({ s }: { s: Status }) => <span className={`badge ${STATUS[s
 
 /** Satınalma siparişleri: tedarikçiye verilen siparişler ve ne kadarının geldiği. Liste sunucuda süzülür ve sayfalıdır. */
 export function Orders() {
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(() => new URLSearchParams(window.location.search).get('q') ?? ''); // adresteki arama: soruyla sor kutusu listeyi aranmış açar
   const [f, setF] = useState('acik');
   const sorting = useSort();
   const page = usePage<Order, { counts: Record<string, number>; sum: number; suggestions: number }>('/purchase-orders/page', { q: useDebounced(q), f, ...sorting.params });

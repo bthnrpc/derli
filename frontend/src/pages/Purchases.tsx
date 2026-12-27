@@ -28,7 +28,7 @@ const PurchaseTable = ({ rows, hideSupplier, csv, paged }: { rows: Purchase[]; h
 
 /** Alış faturaları: arama, süzgeç, sıralama, özetler ve aylık grafik sunucuda hesaplanır; kayıtlar sayfa sayfa gelir. */
 export function Purchases() {
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(() => new URLSearchParams(window.location.search).get('q') ?? ''); // adresteki arama: soruyla sor kutusu listeyi aranmış açar
   const [f, setF] = useState<'hepsi' | 'odenecek' | 'geciken' | 'iptal'>('hepsi');
   const [period, , periodExtra, range] = usePeriod();
   const sorting = useSort();

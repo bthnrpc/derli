@@ -39,7 +39,7 @@ interface TicketFacets { presets: Record<string, number>; states: Record<string,
 /** Servis kayıtları: arama, süzgeç, sıralama ve gruplama sunucuda yapılır, kayıtlar sayfa sayfa gelir. Pano açık işleri gösterir. */
 export function Tickets({ me }: { me: Me }) {
   const [params, setParams] = useSearchParams();
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(() => new URLSearchParams(window.location.search).get('q') ?? ''); // adresteki arama: soruyla sor kutusu listeyi aranmış açar
   const [tech, setTech] = useState('');
   const [type, setType] = useState('');
   const [by, setBy] = useState('');

@@ -51,12 +51,16 @@ import org.springframework.web.bind.annotation.RestController;
 public class Assistant {
     private static final int MAX_ROUNDS = 8;
 
-    public record Status(boolean enabled, boolean ready, boolean ownKey, boolean platformKey, int usedToday, int dailyLimit, boolean oauthEnabled, boolean accepted, String acceptedBy, java.time.Instant acceptedAt) {}
+    public record Status(boolean enabled, boolean ready, boolean ownKey, boolean platformKey, int usedToday, int dailyLimit, boolean oauthEnabled, boolean accepted, String acceptedBy, java.time.Instant acceptedAt,
+                         String provider, String providerHost, String model, boolean localAllowed, String baseUrl, String mode) {}
     /** Boş gelen alan değişmez. accept: yapay zekâ bilgilendirmesinin okunup kabul edildiği; ilk açılışta zorunludur. */
-    public record Config(Boolean enabled, @Size(max = 300) String apiKey, Boolean oauthEnabled, Boolean accept) {}
+    /** provider: claude ya da openai (OpenAI uyumlu adres). Sağlayıcı ya da adres değişince bilgilendirme yeniden kabul edilir: veri başka yere gidecektir. */
+    public record Config(Boolean enabled, @Size(max = 300) String apiKey, Boolean oauthEnabled, Boolean accept, @jakarta.validation.constraints.Pattern(regexp = "claude|openai") String provider,
+                         @Size(max = 300) String baseUrl, @Size(max = 120) String model, @jakarta.validation.constraints.Pattern(regexp = "yonlendir|cevap") String mode) {}
     public record Turn(@Size(max = 4000) String q, @Size(max = 12000) String a) {}
     public record Ask(@NotBlank @Size(max = 2000) String question, @Size(max = 6) List<@Valid Turn> history) {}
-    public record Answer(String answer, List<String> steps) {}
+    /** url: açılacak ekran (yönlendiren kip). choices: birden çok kayıt eşleştiyse kullanıcının seçeceği liste. */
+    public record Answer(String answer, List<String> steps, String url, List<Guide.Choice> choices) {}
 
     private final JdbcClient jdbc;
     private final Vault vault;
@@ -65,10 +69,16 @@ public class Assistant {
     private final String platformKey, model, baseUrl, effort;
     private final int daily, trialDaily;
     private final com.derli.tenant.Tenants tenants;
+    private final OtherAi other;
+    private final Guide guide;
+    private final Outbound outbound;
 
     Assistant(JdbcClient jdbc, Vault vault, Tools tools, CurrentUser currentUser, @Value("${derli.ai.key:}") String platformKey, @Value("${derli.ai.model:claude-opus-5-6}") String model,
               @Value("${derli.ai.base-url:}") String baseUrl, @Value("${derli.ai.effort:low}") String effort, @Value("${derli.ai.daily:40}") int daily,
-              @Value("${derli.ai.trial-daily:0}") int trialDaily, com.derli.tenant.Tenants tenants) {
+              @Value("${derli.ai.trial-daily:0}") int trialDaily, com.derli.tenant.Tenants tenants, OtherAi other, Outbound outbound, Guide guide) {
+        this.guide = guide;
+        this.other = other;
+        this.outbound = outbound;
         this.trialDaily = trialDaily;
         this.tenants = tenants;
         this.jdbc = jdbc;
@@ -82,11 +92,16 @@ public class Assistant {
         this.daily = daily;
     }
 
-    private record Saved(boolean enabled, byte[] key, boolean oauth, String acceptedBy, java.time.Instant acceptedAt) {}
+    private record Saved(boolean enabled, byte[] key, boolean oauth, String acceptedBy, java.time.Instant acceptedAt, String provider, String baseUrl, String model, String mode) {
+        boolean answers() { return "cevap".equals(mode); }
+        boolean other() { return "openai".equals(provider); }
+        /** Firmanın kendi yapay zekâ ayarı var mı: kendi Claude anahtarı ya da kendi seçtiği adres. */
+        boolean own() { return other() ? baseUrl != null : key != null; }
+    }
 
     private Saved saved() {
-        return jdbc.sql("select c.enabled, c.api_key, c.oauth_enabled, (select u.full_name from app_user u where u.id = c.accepted_by), c.accepted_at from assistant_config c where c.id = 1")
-                .query((rs, n) -> new Saved(rs.getBoolean(1), rs.getBytes(2), rs.getBoolean(3), rs.getString(4), rs.getTimestamp(5) == null ? null : rs.getTimestamp(5).toInstant())).single();
+        return jdbc.sql("select c.enabled, c.api_key, c.oauth_enabled, (select u.full_name from app_user u where u.id = c.accepted_by), c.accepted_at, c.provider, c.base_url, c.model, c.mode from assistant_config c where c.id = 1")
+                .query((rs, n) -> new Saved(rs.getBoolean(1), rs.getBytes(2), rs.getBoolean(3), rs.getString(4), rs.getTimestamp(5) == null ? null : rs.getTimestamp(5).toInstant(), rs.getString(6), rs.getString(7), rs.getString(8), rs.getString(9))).single();
     }
 
     private int usedToday() {
@@ -106,9 +121,13 @@ public class Assistant {
     @GetMapping
     Status status() {
         Saved s = saved();
-        boolean own = s.key() != null;
-        int limit = platformLimit();
-        return new Status(s.enabled(), s.enabled() && (own || limit > 0), own, limit > 0, usedToday(), own ? 0 : limit, s.oauth(), s.acceptedAt() != null, s.acceptedBy(), s.acceptedAt());
+        boolean own = s.own();
+        int limit = s.other() ? 0 : platformLimit();
+        String host = s.other() && s.baseUrl() != null ? java.net.URI.create(s.baseUrl()).getHost() : "Anthropic (Claude)";
+        return new Status(s.enabled(), s.enabled() && (own || limit > 0), own, limit > 0, usedToday(), own ? 0 : limit, s.oauth(), s.acceptedAt() != null, s.acceptedBy(), s.acceptedAt(),
+                s.provider(), host, s.other() ? s.model() : null, !tenants.enabled(),
+                // Adresi yalnızca yönetici görür (ayar formunu doldurmak için)
+                s.other() && currentUser.get().getRole() == AppUser.Role.ADMIN ? s.baseUrl() : null, s.mode());
     }
 
     /** apiKey: null gelirse kayıtlı anahtara dokunulmaz, boş gelirse silinir. Anahtar hiçbir cevapta dönmez. Yalnız yönetici (SecurityConfig). */
@@ -116,8 +135,32 @@ public class Assistant {
     Status config(@Valid @RequestBody Config in) {
         Saved s = saved();
         boolean opening = (Boolean.TRUE.equals(in.enabled()) && !s.enabled()) || (Boolean.TRUE.equals(in.oauthEnabled()) && !s.oauth());
+        boolean moved = false;
+        if (in.provider() != null) {
+            String url = null;
+            if (in.provider().equals("openai")) {
+                if (in.baseUrl() == null || in.baseUrl().isBlank()) throw ApiException.rule("Yapay zekâ hizmetinin adresini yazın");
+                if (in.model() == null || in.model().isBlank()) throw ApiException.rule("Model adını yazın");
+                // Ortak bulutta yalnızca dış ağdaki https adresi; firmanın kendi sunucusundaki kurulumda yerel adres de olur (yerel model)
+                url = outbound.check(in.baseUrl(), !tenants.enabled()).toString().replaceAll("/+$", "");
+            }
+            moved = !in.provider().equals(s.provider()) || !java.util.Objects.equals(url, s.baseUrl());
+            // Veri başka bir yere gidecekse kabul yenilenir
+            if (moved && (s.enabled() || Boolean.TRUE.equals(in.enabled())) && !Boolean.TRUE.equals(in.accept())) throw ApiException.rule("Sağlayıcı değişiyor: kayıtların yeni adrese gönderileceğini kabul edin");
+            jdbc.sql("update assistant_config set provider = :p, base_url = :u, model = :m where id = 1").param("p", in.provider()).param("u", url, java.sql.Types.VARCHAR)
+                    .param("m", in.provider().equals("openai") ? in.model().trim() : null, java.sql.Types.VARCHAR).update();
+            if (moved) jdbc.sql("update assistant_config set api_key = null, accepted_by = :u, accepted_at = now() where id = 1").param("u", currentUser.get().getId()).update();
+        }
+        if (in.mode() != null && !in.mode().equals(s.mode())) {
+            // Cevap yazan kipte kayıtlar yapay zekâ hizmetine gider: geçerken yönetici bunu ayrıca kabul eder
+            if (in.mode().equals("cevap")) {
+                if (!Boolean.TRUE.equals(in.accept())) throw ApiException.rule("Cevap yazan kipte kayıtlar yapay zekâ hizmetine gönderilir; geçmek için bunu kabul edin");
+                jdbc.sql("update assistant_config set accepted_by = :u, accepted_at = now() where id = 1").param("u", currentUser.get().getId()).update();
+            }
+            jdbc.sql("update assistant_config set mode = :m where id = 1").param("m", in.mode()).update();
+        }
         // Yapay zekâ özelliği ilk kez açılırken yönetici bilgilendirmeyi kabul eder; kim, ne zaman kabul etti saklanır (KVKK: hesap verebilirlik)
-        if (opening && s.acceptedAt() == null) {
+        if (opening && s.acceptedAt() == null && !moved) {
             if (!Boolean.TRUE.equals(in.accept())) throw ApiException.rule("Açmadan önce yapay zekâ bilgilendirmesini okuyup kabul edin");
             jdbc.sql("update assistant_config set accepted_by = :u, accepted_at = now() where id = 1").param("u", currentUser.get().getId()).update();
         }
@@ -163,6 +206,8 @@ public class Assistant {
         AppUser me = currentUser.get();
         Saved s = saved();
         if (!s.enabled()) throw ApiException.rule("Soruyla sor kutusu bu firmada açık değil");
+        if (!s.answers()) return viaGuide(s, me, in);
+        if (s.other()) return viaOther(s, me, in);
         int limit = platformLimit();
         if (s.key() == null && limit == 0) throw ApiException.rule(platformKey.isBlank() ? "Yapay zekâ anahtarı girilmemiş (Ayarlar, API ve yapay zekâ)" : "Deneme sürümünde soruyla sor kutusu yalnızca kendi yapay zekâ anahtarınızla çalışır (Ayarlar, API ve yapay zekâ)");
         String key = s.key() != null ? vault.decrypt(s.key()) : platformKey;
@@ -243,14 +288,109 @@ public class Assistant {
             throw new ApiException(HttpStatus.BAD_GATEWAY, "Yapay zekâ hizmetine ulaşılamadı");
         } finally {
             client.close();
-            // Sorular 90 gün saklanır, sonra silinir
-            jdbc.sql("delete from assistant_log where created_at < now() - interval '90 days'").update();
-            // Soru ve kullanım kaydı: günlük sınır buradan sayılır, yönetici kimin ne sorduğunu görebilir
-            jdbc.sql("insert into assistant_log (user_id, question, answer, tools, input_tokens, output_tokens, ok) values (:u, :q, :a, :t, :i, :o, :ok)")
-                    .param("u", me.getId()).param("q", in.question().trim()).param("a", answer, java.sql.Types.VARCHAR).param("t", String.join(", ", steps))
-                    .param("i", (int) inTokens).param("o", (int) outTokens).param("ok", ok).update();
+            log(me, in.question(), answer, steps, inTokens, outTokens, ok);
         }
-        return new Answer(answer, List.copyOf(steps));
+        return new Answer(answer, List.copyOf(steps), null, List.of());
+    }
+
+    /** Soru ve kullanım kaydı: günlük sınır buradan sayılır, yönetici kimin ne sorduğunu görebilir. Sorular 90 gün saklanır, sonra silinir. */
+    private void log(AppUser me, String question, String answer, Set<String> steps, long inTokens, long outTokens, boolean ok) {
+        jdbc.sql("delete from assistant_log where created_at < now() - interval '90 days'").update();
+        jdbc.sql("insert into assistant_log (user_id, question, answer, tools, input_tokens, output_tokens, ok) values (:u, :q, :a, :t, :i, :o, :ok)")
+                .param("u", me.getId()).param("q", question.trim()).param("a", answer, java.sql.Types.VARCHAR).param("t", String.join(", ", steps))
+                .param("i", (int) inTokens).param("o", (int) outTokens).param("ok", ok).update();
+    }
+
+    private static final String GUIDE_SYSTEM = """
+            Derlip adlı işletme programının içindeki yönlendiricisin. Kullanıcı ne görmek ya da ne yapmak istediğini yazar; sen hangi ekranın açılacağını seçersin.
+            Firmanın kayıtlarını göremezsin ve görmene gerek yok: kaydı bulmak ve göstermek programın işidir.
+
+            Kurallar:
+            - Uygun ekran varsa "ac" aracını bir kez çağır; başka bir şey yazma.
+            - Sayı, toplam, karşılaştırma ve "en çok, en az, aylara göre" sorularında "rapor" ekranını seç; kaynak, satır ve ölçü anahtarlarını aşağıdaki listeden seç, listede olmayan anahtar uydurma.
+            - Bir kişi ya da firma adı, ürün adı ya da belge numarası geçiyorsa onu olduğu gibi "q" alanına yaz; kaydı program bulur.
+            - Kullanıcı bir işlem istiyorsa (fatura kes, teklif hazırla, servis kaydı aç, tahsilat gir) ilgili formu ya da kartı aç; işlemi kullanıcı kendisi tamamlar.
+            - Hiçbir ekran uymuyorsa aracı çağırma; neleri açabildiğini tek cümleyle, düz Türkçe söyle. Rakam ya da ad uydurma.
+            """;
+
+    /** Kurulumun ya da firmanın Claude anahtarı; kurulumun anahtarında günlük sınır ve deneme kuralı uygulanır. */
+    private String claudeKey(Saved s) {
+        int limit = platformLimit();
+        if (s.key() == null && limit == 0) throw ApiException.rule(platformKey.isBlank() ? "Yapay zekâ anahtarı girilmemiş (Ayarlar, API ve yapay zekâ)" : "Deneme sürümünde soruyla sor kutusu yalnızca kendi yapay zekâ anahtarınızla çalışır (Ayarlar, API ve yapay zekâ)");
+        if (s.key() == null && usedToday() >= limit) throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "Bugünkü soru hakkı doldu (" + limit + "). Yarın yeniden sorabilirsiniz.");
+        return s.key() != null ? vault.decrypt(s.key()) : platformKey;
+    }
+
+    /**
+     * Yönlendiren kip (varsayılan): yapay zekâya yalnızca kullanıcının cümlesi ve ekran listesi gider, hiçbir kayıt gitmez.
+     * Yapay zekâ ekranı seçer; kaydı Derlip bulur ve ekranı açar.
+     */
+    @SuppressWarnings("unchecked")
+    private Answer viaGuide(Saved s, AppUser me, Ask in) {
+        List<Guide.Screen> screens = guide.visible();
+        // Açabileceği ekran olmayan kullanıcı için yapay zekâya hiç gidilmez
+        if (screens.isEmpty()) return new Answer("Yetkinizle açabileceğim bir ekran yok.", List.of(), null, List.of());
+        Map<String, Object> schema = guide.schema(screens);
+        String system = GUIDE_SYSTEM + "\nBugünün tarihi: " + LocalDate.now() + ".\n\n" + guide.catalog(screens), question = in.question().trim(), toolDesc = "Seçilen ekranı kullanıcı için açar";
+        Map<String, Object> args = null;
+        String text = null;
+        long inTokens = 0, outTokens = 0;
+        Guide.Target target = null;
+        try {
+            if (s.other()) {
+                if (s.baseUrl() == null || s.model() == null) throw ApiException.rule("Yapay zekâ adresi girilmemiş (Ayarlar, API ve yapay zekâ)");
+                Map<String, Object> r = other.route(outbound.check(s.baseUrl(), !tenants.enabled()), s.key() == null ? null : vault.decrypt(s.key()), s.model(), system, question, "ac", toolDesc, schema);
+                inTokens = r.get("in") instanceof Long l ? l : 0;
+                outTokens = r.get("out") instanceof Long l ? l : 0;
+                args = (Map<String, Object>) r.get("args");
+                text = (String) r.get("text");
+            } else {
+                AnthropicClient client = client(claudeKey(s));
+                try {
+                    BetaTool.InputSchema.Properties.Builder props = BetaTool.InputSchema.Properties.builder();
+                    ((Map<String, Object>) schema.get("properties")).forEach((k, v) -> props.putAdditionalProperty(k, JsonValue.from(v)));
+                    BetaMessage reply = client.beta().messages().create(MessageCreateParams.builder().model(model).maxTokens(4000L).system(system)
+                            .outputConfig(BetaOutputConfig.builder().effort(BetaOutputConfig.Effort.of(effort)).build())
+                            .addBeta(AnthropicBeta.SERVER_SIDE_FALLBACK_2026_07_01).fallbacksDefault()
+                            .addTool(BetaTool.builder().name("ac").description(toolDesc).inputSchema(BetaTool.InputSchema.builder().properties(props.build()).required((List<String>) schema.get("required")).build()).build())
+                            .addUserMessage(question).build());
+                    inTokens = reply.usage().inputTokens();
+                    outTokens = reply.usage().outputTokens();
+                    StringBuilder said = new StringBuilder();
+                    for (BetaContentBlock block : reply.content()) {
+                        if (block.toolUse().isPresent() && args == null && block.toolUse().get().name().equals("ac")) args = block.toolUse().get()._input().convert(Map.class);
+                        block.text().ifPresent(t -> said.append(t.text()));
+                    }
+                    text = said.toString().trim();
+                } catch (UnauthorizedException e) {
+                    throw ApiException.rule("Yapay zekâ anahtarı geçersiz (Ayarlar, API ve yapay zekâ)");
+                } catch (RateLimitException e) {
+                    throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "Yapay zekâ hizmeti şu an yoğun; biraz sonra yeniden deneyin");
+                } catch (com.anthropic.errors.AnthropicException e) {
+                    throw new ApiException(HttpStatus.BAD_GATEWAY, "Yapay zekâ hizmetine ulaşılamadı; biraz sonra yeniden deneyin");
+                } finally {
+                    client.close();
+                }
+            }
+            target = args != null ? guide.resolve(args, screens) : new Guide.Target(text == null || text.isBlank() ? "Bunu açabileceğim bir ekran bulamadım." : text, null, List.of());
+            return new Answer(target.text(), List.of(), target.url(), target.choices());
+        } finally {
+            log(me, question, target == null ? null : target.text(), Set.of("Yönlendirme" + (args != null && args.get("ekran") != null ? ": " + args.get("ekran") : "")), inTokens, outTokens, target != null && (target.url() != null || !target.choices().isEmpty()));
+        }
+    }
+
+    /** Firmanın kendi seçtiği sağlayıcı (OpenAI uyumlu adres): kurulumun anahtarı ve günlük sınır burada kullanılmaz. */
+    private Answer viaOther(Saved s, AppUser me, Ask in) {
+        if (s.baseUrl() == null || s.model() == null) throw ApiException.rule("Yapay zekâ adresi girilmemiş (Ayarlar, API ve yapay zekâ)");
+        java.net.URI base = outbound.check(s.baseUrl(), !tenants.enabled());
+        String key = s.key() == null ? null : vault.decrypt(s.key());
+        OtherAi.Outcome out = null;
+        try {
+            out = other.ask(base, key, s.model(), SYSTEM + "\nBugünün tarihi: " + LocalDate.now() + ". Soran: " + me.getFullName() + ".", in.history(), in.question().trim(), tools.visible(false));
+            return new Answer(out.answer(), List.copyOf(out.steps()), null, List.of());
+        } finally {
+            log(me, in.question(), out == null ? null : out.answer(), out == null ? Set.of() : out.steps(), out == null ? 0 : out.inTokens(), out == null ? 0 : out.outTokens(), out != null && out.ok());
+        }
     }
 
     private AnthropicClient client(String key) {

@@ -30,7 +30,7 @@ const Stage = ({ s }: { s: Sale }) => <span className={`badge ${stage(s)[2]}`}>{
 
 /** Teklif ve satışlar: aşama süzgeci, arama, sıralama ve tutar özetleri sunucuda hesaplanır; kayıtlar sayfa sayfa gelir. */
 export function Sales() {
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(() => new URLSearchParams(window.location.search).get('q') ?? ''); // adresteki arama: soruyla sor kutusu listeyi aranmış açar
   const [f, setF] = useState('acik');
   const sorting = useSort();
   const page = usePage<Sale, { stages: { key: string; count: number; amount: number }[] }>('/sales/page', { q: useDebounced(q), f, ...sorting.params });

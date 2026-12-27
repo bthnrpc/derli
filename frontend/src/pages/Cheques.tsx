@@ -15,7 +15,7 @@ export function Cheques() {
   const edits = useMay('finans.hareket');
   const customers = useGet<Option[]>('/lookup/customers');
   const [f, setF] = useState<'bekleyen' | 'ENDORSED' | 'COLLECTED' | 'BOUNCED' | 'hepsi'>('bekleyen');
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(() => new URLSearchParams(window.location.search).get('q') ?? ''); // adresteki arama: soruyla sor kutusu listeyi aranmış açar
   const [kind, setKind] = useState('');
   const [sub, open] = useSub();
   const [params] = useSearchParams();

@@ -30,6 +30,11 @@ public class Outbound {
 
     /** Adres kurala yazılırken ve her gönderimden önce denetlenir. */
     public URI check(String url) {
+        return check(url, allowLocal);
+    }
+
+    /** local: yerel ve şifresiz adrese izin verilir (yalnızca firmanın kendi sunucusundaki kurulumda, yöneticinin yazdığı adres için). */
+    public URI check(String url, boolean local) {
         URI uri;
         try {
             uri = URI.create(url.trim());
@@ -37,7 +42,10 @@ public class Outbound {
             throw ApiException.rule("Adres geçersiz");
         }
         if (uri.getHost() == null || uri.getUserInfo() != null) throw ApiException.rule("Adres geçersiz");
-        if (allowLocal) return uri;
+        if (local) {
+            if (!"http".equalsIgnoreCase(uri.getScheme()) && !"https".equalsIgnoreCase(uri.getScheme())) throw ApiException.rule("Adres http:// ya da https:// ile başlamalı");
+            return uri;
+        }
         if (!"https".equalsIgnoreCase(uri.getScheme())) throw ApiException.rule("Adres https:// ile başlamalı");
         if (uri.getPort() != -1 && uri.getPort() != 443) throw ApiException.rule("Adres standart https kapısını kullanmalı");
         try {

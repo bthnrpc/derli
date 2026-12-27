@@ -39,7 +39,16 @@ export function Reports() {
   const [openId, setOpenId] = useState<number | null>(null);
   const [sub, open] = useSub();
   const send = useSend<Saved>('Rapor kaydedildi');
-  useEffect(() => { if (!spec && sources.data?.length) setSpec(first(sources.data[0])); }, [sources.data, spec]);
+  // Adreste rapor tarifi varsa (soruyla sor kutusu böyle açar) o kurulur; anahtarlar kaynağın listesinde yoksa yok sayılır
+  useEffect(() => {
+    if (spec || !sources.data?.length) return;
+    const p = new URLSearchParams(window.location.search);
+    const src = sources.data.find((s) => s.key === p.get('kaynak'));
+    if (!src) { setSpec(first(sources.data[0])); return; }
+    const base = first(src), dim = (k: string | null) => (k && src.dims.some((d) => d.key === k) ? k : null), period = p.get('donem');
+    setSpec({ ...base, rows: dim(p.get('satir')) ?? base.rows, cols: dim(p.get('sutun')) ?? '', measure: src.measures.find((m) => m.key === p.get('olcu'))?.key ?? base.measure,
+      period: !src.dated ? '' : period === 'hepsi' ? '' : PERIODS.some(([k]) => k === period && k !== 'ozel' && k !== '') ? period! : base.period });
+  }, [sources.data, spec]);
   const src = sources.data?.find((s) => s.key === spec?.source);
   const r = spec ? range(spec) : { from: null, to: null };
   const body = spec && src ? { source: spec.source, rows: spec.rows, cols: spec.cols || null, measure: spec.measure, from: src.dated ? r.from : null, to: src.dated ? r.to : null,

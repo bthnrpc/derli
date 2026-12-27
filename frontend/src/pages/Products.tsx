@@ -18,7 +18,7 @@ const useStok = () => useGet<Me>('/auth/me').data?.modules.includes('stok') !== 
 
 /** Ürünler: arama, süzgeç ve sıralama sunucuda yapılır, kayıtlar sayfa sayfa gelir; stok değeri ve azalan sayısı sunucuda hesaplanır. */
 export function Products() {
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(() => new URLSearchParams(window.location.search).get('q') ?? ''); // adresteki arama: soruyla sor kutusu listeyi aranmış açar
   const [by, setBy] = useState('');
   const [type, setType] = useState('');
   const [f, setF] = useState<'aktif' | 'azalan' | 'biten' | 'pasif'>('aktif');

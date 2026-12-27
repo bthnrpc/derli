@@ -118,7 +118,7 @@ function Shell({ user }: { user: Me }) {
         <div className="panel-back" onPointerDown={(e) => { if (e.target === e.currentTarget) setPanel(null); }}>
           <aside className={`panel ${panel}`} aria-label={PANELS[panel]} onClick={(e) => { if ((e.target as HTMLElement).closest('a')) setPanel(null); }}>
             <header><h2>{PANELS[panel]}</h2>{panel === 'bildirim' && <SeenButton />}<button className="icon-btn" aria-label="Kapat" onClick={() => setPanel(null)}><Icon d="M6 6l12 12M18 6L6 18" /></button></header>
-            <div className="panel-body">{panel === 'hesap' ? <AccountRows me={user} /> : panel === 'ara' ? <SearchBody me={user} /> : panel === 'sor' ? <AskBody /> : <NotificationList />}</div>
+            <div className="panel-body">{panel === 'hesap' ? <AccountRows me={user} /> : panel === 'ara' ? <SearchBody me={user} /> : panel === 'sor' ? <AskBody onDone={() => setPanel(null)} /> : <NotificationList />}</div>
           </aside>
         </div>
       )}

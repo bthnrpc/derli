@@ -1,4 +1,5 @@
 import { type ReactElement, useEffect, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { api, useGet, useSend } from '../api';
 import { day, moment } from '../format';
 import { toast } from '../toast';
@@ -8,7 +9,7 @@ import { GrantList } from './Connect';
 interface KeyRow { id: number; name: string; prefix: string; roleId: number; roleName: string | null; canWrite: boolean; urlOk: boolean; expiresOn: string | null; createdAt: string; lastUsedAt: string | null }
 interface Created { key: KeyRow; token: string }
 interface Named { id: number; name: string }
-interface Status { enabled: boolean; ready: boolean; ownKey: boolean; platformKey: boolean; usedToday: number; dailyLimit: number; oauthEnabled: boolean; accepted: boolean; acceptedBy: string | null; acceptedAt: string | null }
+interface Status { enabled: boolean; ready: boolean; ownKey: boolean; platformKey: boolean; usedToday: number; dailyLimit: number; oauthEnabled: boolean; accepted: boolean; acceptedBy: string | null; acceptedAt: string | null; provider: 'claude' | 'openai'; providerHost: string; model: string | null; localAllowed: boolean; baseUrl: string | null; mode: 'yonlendir' | 'cevap' }
 interface Asked { id: number; user: string; question: string; tools: string | null; ok: boolean; createdAt: string }
 interface Docs { endpoints: { method: string; path: string; group: string; title: string; desc: string; list: boolean; writes: boolean; body: string | null }[]; tools: { name: string; title: string; desc: string; write: boolean }[] }
 
@@ -54,6 +55,8 @@ export function ApiSettings() {
   if (sub === 'sorular') return <AskedList onBack={() => open(null)} />;
   if ((sub === 'ac:kutu' || sub === 'ac:arac') && status.data) return <AcceptForm what={sub === 'ac:kutu' ? 'kutu' : 'arac'} onClose={() => open(null)} />;
   if (sub === 'anahtar' && status.data) return <KeyForm status={status.data} onClose={() => open(null)} />;
+  if (sub === 'kip' && status.data) return <ModeForm status={status.data} onClose={() => open(null)} />;
+  if (sub === 'saglayici' && status.data) return <ProviderForm status={status.data} onClose={() => open(null)} />;
 
   const s = status.data;
   return (
@@ -70,18 +73,24 @@ export function ApiSettings() {
         </Card>
       )}
 
-      <Card title="Soruyla sor" sub="Üst çubuktaki kutuya düz Türkçe soru yazılır: “bu ay en çok kime satış yaptık”, “gecikmiş alacağım ne kadar”. Cevap firmanızın kayıtlarından gelir; soran kişi yalnızca yetkisi olan veriyi görür, kutu hiçbir kaydı değiştirmez.">
+      <Card title="Soruyla sor" sub="Üst çubuktaki kutuya düz Türkçe yazılır: “gecikmiş alacaklarımı göster”, “bu yıl aylara göre satışım”, “yeni teklif hazırla”. Kutu ilgili ekranı açar; soran kişi yalnızca yetkisi olan veriyi görür, kutu hiçbir kaydı değiştirmez.">
         {s && <>
           <Facts items={[['Durum', s.enabled ? (s.ready ? 'Açık' : 'Açık, ama yapay zekâ anahtarı girilmemiş') : 'Kapalı'],
-            ['Yapay zekâ anahtarı', s.ownKey ? 'Firmanın kendi anahtarı kayıtlı' : s.platformKey ? 'Kurulumun anahtarı kullanılıyor' : 'Yok'],
+            ['Çalışma şekli', s.mode === 'cevap' ? 'Cevabı yazar (cevap için gereken kayıtlar yapay zekâya gider)' : 'Yalnızca ilgili ekranı açar (kayıtlar yapay zekâya gitmez)'],
+            ['Yapay zekâ hizmeti', s.provider === 'openai' ? `${s.providerHost}${s.model ? `, model ${s.model}` : ''}` : 'Anthropic (Claude)'],
+            ['Yapay zekâ anahtarı', s.provider === 'openai' ? (s.ownKey ? 'Firmanın kendi hizmeti' : 'Yok') : s.ownKey ? 'Firmanın kendi anahtarı kayıtlı' : s.platformKey ? 'Kurulumun anahtarı kullanılıyor' : 'Yok'],
             ['Bugün sorulan', s.dailyLimit ? `${s.usedToday} / ${s.dailyLimit}` : String(s.usedToday)]]} />
-          <p className="who-note">Açıkken, sorulan soru ve cevap için gereken kayıtlar (müşteri adı, tutar gibi) cevabı üretmek üzere yurt dışındaki bir yapay zekâ hizmetine (Anthropic, Claude) gönderilir; telefon, e-posta, adres ve kimlik numarası gönderilmez. Kapalıyken hiçbir veri gönderilmez.
+          <p className="who-note">{s.mode === 'cevap'
+            ? `Açıkken, sorulan soru ve cevap için gereken kayıtlar (müşteri adı, tutar gibi) ${s.provider === 'openai' ? `firmanızın seçtiği yapay zekâ hizmetine (${s.providerHost})` : 'yurt dışındaki bir yapay zekâ hizmetine (Anthropic, Claude)'} gönderilir; telefon, e-posta, adres ve kimlik numarası gönderilmez.`
+            : `Açıkken yapay zekâ hizmetine (${s.provider === 'openai' ? s.providerHost : 'Anthropic, Claude'}) yalnızca kullanıcının yazdığı cümle gider; kayıtlarınız gitmez. Kaydı Derlip bulur ve ekranı açar.`} Kapalıyken hiçbir veri gönderilmez.
             {' '}<a href="/yapay-zeka-bilgilendirme" target="_blank" rel="noreferrer"><u>Ayrıntılı bilgi</u></a>{s.accepted && s.acceptedAt && <> · Bilgilendirmeyi {s.acceptedBy ?? 'yönetici'} {moment(s.acceptedAt)} tarihinde kabul etti.</>}</p>
           <div className="actions">
             <button className={`btn small ${s.enabled ? '' : 'primary'}`} disabled={send.isPending}
               onClick={() => (!s.enabled && !s.accepted ? open('ac:kutu') : send.mutate({ path: '/assistant/config', method: 'PUT', body: { enabled: !s.enabled } }))}>{s.enabled ? 'Kapat' : 'Aç'}</button>
-            <button className="btn small" onClick={() => open('anahtar')}>{s.ownKey ? 'Anahtarı değiştir' : 'Kendi anahtarımı gir'}</button>
-            {s.ownKey && <ConfirmButton className="btn small" label="Anahtarı sil" confirm="Sil" question="Firmanın yapay zekâ anahtarı silinecek." onConfirm={() => send.mutate({ path: '/assistant/config', method: 'PUT', body: { enabled: s.enabled, apiKey: '' } })} />}
+            <button className="btn small" onClick={() => open('anahtar')}>{s.ownKey && s.provider === 'claude' ? 'Anahtarı değiştir' : s.provider === 'openai' ? 'Anahtarı gir' : 'Kendi anahtarımı gir'}</button>
+            <button className="btn small" onClick={() => open('saglayici')}>Yapay zekâ hizmetini değiştir</button>
+            <button className="btn small" onClick={() => open('kip')}>Çalışma şeklini değiştir</button>
+            {s.ownKey && s.provider === 'claude' && <ConfirmButton className="btn small" label="Anahtarı sil" confirm="Sil" question="Firmanın yapay zekâ anahtarı silinecek." onConfirm={() => send.mutate({ path: '/assistant/config', method: 'PUT', body: { enabled: s.enabled, apiKey: '' } })} />}
             <button className="btn small" data-view onClick={() => open('sorular')}>Sorulanlar</button>
           </div>
         </>}
@@ -124,8 +133,8 @@ function AcceptForm({ what, onClose }: { what: 'kutu' | 'arac'; onClose: () => v
   const send = useSend('Açıldı');
   return <FormPage title="Yapay zekâ özelliğini aç" sub="Açmadan önce okuyun" busy={send.isPending} onClose={onClose} submit="Kabul ediyorum, aç"
     fields={[
-      { name: 'a', label: 'Kayıtların yurt dışındaki bir yapay zekâ hizmetine gönderileceğini biliyorum', type: 'check', required: true,
-        hint: what === 'kutu' ? 'Soru ve cevap için gereken kayıtlar Anthropic\'in Claude hizmetine (ABD) gönderilir. Telefon, e-posta, adres ve kimlik numarası gönderilmez.' : 'Kullanıcının bağladığı aracın istediği kayıtlar o aracın sağlayıcısına gönderilir ve orada işlenir.' },
+      { name: 'a', label: what === 'kutu' ? 'Yazılan soruların yurt dışındaki bir yapay zekâ hizmetine gönderileceğini biliyorum' : 'Kayıtların yurt dışındaki bir yapay zekâ hizmetine gönderileceğini biliyorum', type: 'check', required: true,
+        hint: what === 'kutu' ? 'Kutu ilk açıldığında yalnızca ilgili ekranı açar: yapay zekâ hizmetine (Anthropic, Claude; ABD) yalnızca kullanıcının yazdığı cümle gider, kayıtlar gitmez. Cevabı yapay zekânın yazmasını sonradan ayrıca açarsanız, cevap için gereken kayıtlar da gider.' : 'Kullanıcının bağladığı aracın istediği kayıtlar o aracın sağlayıcısına gönderilir ve orada işlenir.' },
       { name: 'b', label: 'Firmamızın aydınlatma metnini ve yurt dışına aktarım yükümlülüklerini gözden geçireceğiz', type: 'check', required: true,
         hint: 'Kayıtların veri sorumlusu firmanızdır. Müşterilerinize ve çalışanlarınıza bilgi vermek ve yurt dışına aktarımın hukuki yolunu tamamlamak firmanızın sorumluluğundadır; hukukçunuza danışın.' },
     ]}
@@ -134,10 +143,45 @@ function AcceptForm({ what, onClose }: { what: 'kutu' | 'arac'; onClose: () => v
       send.mutate({ path: '/assistant/config', method: 'PUT', body: what === 'kutu' ? { enabled: true, accept: true } : { oauthEnabled: true, accept: true } }, { onSuccess: onClose }); }} />;
 }
 
+/** Kutunun çalışma şekli: yalnızca ekran açar (kayıt dışarı çıkmaz) ya da cevabı yazar (cevap için gereken kayıtlar yapay zekâya gider). */
+function ModeForm({ status, onClose }: { status: Status; onClose: () => void }) {
+  const send = useSend('Çalışma şekli kaydedildi');
+  const fields: FieldSpec[] = [
+    { name: 'mode', label: 'Soruyla sor kutusu ne yapsın?', type: 'select', required: true,
+      options: [{ value: 'yonlendir', label: 'Yalnızca ilgili ekranı açsın (kayıtlar yapay zekâya gitmez)' }, { value: 'cevap', label: 'Cevabı kendisi yazsın (kayıtlar yapay zekâya gider)' }],
+      hint: 'İlkinde yapay zekâ yalnızca yazılan cümleyi görür ve hangi ekranın açılacağını söyler; rakamları programın kendi ekranı gösterir. İkincisinde yapay zekâ kayıtlara bakıp cevabı cümleyle yazar; bunun için gereken kayıtlar ona gönderilir.' },
+    { name: 'accept', label: 'Cevap için gereken kayıtların yapay zekâ hizmetine gönderileceğini biliyorum', type: 'check', show: (v) => v.mode === 'cevap',
+      hint: `Müşteri adı, tutar, tarih gibi kayıtlar ${status.provider === 'openai' ? status.providerHost : 'Anthropic\'in Claude hizmetine (ABD)'} gönderilir. Telefon, e-posta, adres ve kimlik numarası gönderilmez. Kabulünüz adınız ve tarihle kaydedilir.` },
+  ];
+  return <FormPage title="Çalışma şekli" sub="Soruyla sor kutusu" busy={send.isPending} onClose={onClose} fields={fields} initial={{ mode: status.mode }}
+    onSubmit={(v) => { if (v.mode === 'cevap' && !v.accept) { toast('Bu şekle geçmek için kutuyu işaretleyin', true); return; }
+      send.mutate({ path: '/assistant/config', method: 'PUT', body: { mode: v.mode, accept: v.mode === 'cevap' ? true : undefined } }, { onSuccess: onClose }); }} />;
+}
+
+/** Soruyla sor kutusunun hangi yapay zekâ hizmetiyle çalışacağı: Claude ya da OpenAI biçimini konuşan bir adres (başka sağlayıcı, firmanın kendi modeli). */
+function ProviderForm({ status, onClose }: { status: Status; onClose: () => void }) {
+  const send = useSend('Yapay zekâ hizmeti kaydedildi');
+  const fields: FieldSpec[] = [
+    { name: 'provider', label: 'Yapay zekâ hizmeti', type: 'select', required: true, options: [{ value: 'claude', label: 'Claude (Anthropic)' }, { value: 'openai', label: 'Başka bir hizmet ya da kendi modelim' }],
+      hint: 'İkinci seçenek, OpenAI\'nin biçimini kabul eden her hizmetle çalışır: OpenAI, aynı biçimi konuşan başka sağlayıcılar ve kendi bilgisayarınızda çalışan modeller.' },
+    { name: 'baseUrl', label: 'Hizmetin adresi', show: (v) => v.provider === 'openai',
+      hint: status.localAllowed ? 'Örnek: https://api.openai.com/v1. Kendi sunucunuzdaki model için onun adresi, örneğin http://localhost:11434/v1; bu durumda kayıtlar şirketinizin dışına çıkmaz.'
+        : 'Örnek: https://api.openai.com/v1. Adres https ile başlamalı ve internetten erişilebilir olmalıdır; şirket içindeki bir bilgisayarın adresi buradan kullanılamaz.' },
+    { name: 'model', label: 'Model adı', show: (v) => v.provider === 'openai', hint: 'Hizmetin model listesindeki ad. Araç kullanabilen bir model seçin; küçük modeller yanlış cevap verebilir.' },
+    { name: 'apiKey', label: 'Anahtar', type: 'password', hint: 'Hizmetin verdiği anahtar; şifreli saklanır. Anahtar istemeyen kendi modelinizde boş bırakın. Claude\'da boş bırakırsanız kurulumun anahtarı kullanılır.' },
+    { name: 'accept', label: 'Kayıtların bu hizmete gönderileceğini biliyorum', type: 'check', required: true,
+      hint: 'Soru ve cevap için gereken kayıtlar seçtiğiniz hizmete gönderilir ve orada o hizmetin koşullarına göre işlenir. Telefon, e-posta, adres ve kimlik numarası gönderilmez. Kabulünüz adınız ve tarihle kaydedilir.' },
+  ];
+  return <FormPage title="Yapay zekâ hizmeti" sub="Soruyla sor kutusu bu hizmetle çalışır" busy={send.isPending} onClose={onClose} fields={fields}
+    initial={{ provider: status.provider, baseUrl: status.baseUrl ?? '', model: status.model ?? '' }}
+    onSubmit={(v) => { if (!v.accept) { toast('Kaydetmek için kutuyu işaretleyin', true); return; }
+      send.mutate({ path: '/assistant/config', method: 'PUT', body: { provider: v.provider, baseUrl: v.provider === 'openai' ? v.baseUrl : null, model: v.provider === 'openai' ? v.model : null, accept: true, ...(v.apiKey ? { apiKey: v.apiKey } : {}) } }, { onSuccess: onClose }); }} />;
+}
+
 function KeyForm({ status, onClose }: { status: Status; onClose: () => void }) {
   const send = useSend('Anahtar kaydedildi');
-  return <FormPage title="Yapay zekâ anahtarı" sub="Claude API anahtarı; şifreli saklanır ve bir daha gösterilmez" busy={send.isPending} onClose={onClose}
-    fields={[{ name: 'apiKey', label: 'Anahtar', type: 'password', required: true, hint: 'Anthropic Console\'dan alınır (sk-ant- ile başlar). Kendi anahtarınızla günlük soru sınırı uygulanmaz; kullanım ücreti doğrudan sizin hesabınıza yansır.' }]}
+  return <FormPage title="Yapay zekâ anahtarı" sub="Şifreli saklanır ve bir daha gösterilmez" busy={send.isPending} onClose={onClose}
+    fields={[{ name: 'apiKey', label: 'Anahtar', type: 'password', required: true, hint: status.provider === 'openai' ? 'Seçtiğiniz yapay zekâ hizmetinin verdiği anahtar. Kullanım ücreti doğrudan sizin hesabınıza yansır.' : 'Anthropic Console\'dan alınır (sk-ant- ile başlar). Kendi anahtarınızla günlük soru sınırı uygulanmaz; kullanım ücreti doğrudan sizin hesabınıza yansır.' }]}
     onSubmit={(v) => send.mutate({ path: '/assistant/config', method: 'PUT', body: { enabled: status.enabled, apiKey: v.apiKey } }, { onSuccess: onClose })} />;
 }
 
@@ -155,11 +199,12 @@ function AskedList({ onBack }: { onBack: () => void }) {
 
 // ---- Soruyla sor paneli
 
-interface Turn { q: string; a?: string; steps?: string[]; failed?: boolean }
+interface Turn { q: string; a?: string; steps?: string[]; failed?: boolean; choices?: { label: string; url: string }[] }
 /** Konuşma panel kapanınca kaybolmasın diye bileşenin dışında durur; sayfa yenilenince sıfırlanır, hiçbir yere kaydedilmez. */
 let talk: Turn[] = [];
 
 const SAMPLES = ['Gecikmiş alacağım ne kadar, en çok kimde?', 'Bu yıl aylara göre satışım nasıl?', 'Stoğu azalan ürünler hangileri?'];
+const GUIDE_SAMPLES = ['Gecikmiş alacaklarımı göster', 'Bu yıl aylara göre satışım', 'Yeni teklif hazırla'];
 
 export function useAssistant() {
   return useGet<Status>('/assistant').data;
@@ -179,12 +224,16 @@ function AnswerText({ text }: { text: string }) {
   return <>{out}</>;
 }
 
-export function AskBody() {
-  const [turns, setTurns] = useState<Turn[]>(talk);
+export function AskBody({ onDone }: { onDone?: () => void }) {
+  const guide = useAssistant()?.mode !== 'cevap';
+  const navigate = useNavigate();
+  const [turns, setTurnsRaw] = useState<Turn[]>(talk);
+  // Konuşma her değişiklikte hemen dışarıya da yazılır: ekran açılıp panel kapanınca son durum kaybolmasın
+  const setTurns = (next: Turn[] | ((t: Turn[]) => Turn[])) => { talk = typeof next === 'function' ? next(talk) : next; setTurnsRaw(talk); };
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const end = useRef<HTMLDivElement>(null);
-  useEffect(() => { talk = turns; end.current?.scrollIntoView({ block: 'end' }); }, [turns, busy]);
+  useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [turns, busy]);
 
   const ask = (question: string) => {
     const q = question.trim();
@@ -193,8 +242,14 @@ export function AskBody() {
     setTurns((t) => [...t, { q }]);
     setText('');
     setBusy(true);
-    api<{ answer: string; steps: string[] }>('/assistant/ask', 'POST', { question: q, history })
-      .then((r) => setTurns((t) => t.map((x, i) => (i === t.length - 1 ? { ...x, a: r.answer, steps: r.steps } : x))))
+    api<{ answer: string; steps: string[]; url: string | null; choices: { label: string; url: string }[] }>('/assistant/ask', 'POST', { question: q, history: guide ? [] : history })
+      .then((r) => {
+        setTurns((t) => t.map((x, i) => (i === t.length - 1 ? { ...x, a: r.answer, steps: r.steps, choices: r.choices } : x)));
+        if (!r.url) return;
+        // Aynı sayfa yeni süzgeçle isteniyorsa baştan yüklenir (liste arama sözünü açılışta okur)
+        if (r.url.split('?')[0] === window.location.pathname) window.location.assign(r.url);
+        else { navigate(r.url); onDone?.(); }
+      })
       .catch((e: Error) => setTurns((t) => t.map((x, i) => (i === t.length - 1 ? { ...x, a: e.message, failed: true } : x))))
       .finally(() => setBusy(false));
   };
@@ -203,24 +258,27 @@ export function AskBody() {
     <div className="ask">
       <div className="ask-talk">
         {!turns.length && <div className="ask-empty">
-          <p>Bir yapay zekâ ile konuşuyorsunuz. Firmanızın kayıtları hakkında düz Türkçe soru sorun; yalnızca görme yetkiniz olan veriye bakılır, hiçbir kayıt değişmez.</p>
-          {SAMPLES.map((s) => <button key={s} type="button" className="ask-sample" data-view onClick={() => ask(s)}>{s}</button>)}
+          <p>{guide ? 'Ne görmek ya da ne yapmak istediğinizi yazın, ilgili ekranı açayım. Yapay zekâya yalnızca yazdığınız cümle gider; kayıtlarınız gitmez.'
+            : 'Bir yapay zekâ ile konuşuyorsunuz. Firmanızın kayıtları hakkında düz Türkçe soru sorun; yalnızca görme yetkiniz olan veriye bakılır, hiçbir kayıt değişmez.'}</p>
+          {(guide ? GUIDE_SAMPLES : SAMPLES).map((s) => <button key={s} type="button" className="ask-sample" data-view onClick={() => ask(s)}>{s}</button>)}
         </div>}
         {turns.map((t, i) => (
           <div key={i} className="ask-turn">
             <p className="ask-q">{t.q}</p>
-            {t.a ? <div className={`ask-a${t.failed ? ' failed' : ''}`}><AnswerText text={t.a} />{!!t.steps?.length && <small>Bakılan: {t.steps.join(', ')}</small>}</div>
-              : <div className="ask-a wait">Kayıtlara bakılıyor…</div>}
+            {t.a ? <div className={`ask-a${t.failed ? ' failed' : ''}`}><AnswerText text={t.a} />
+              {!!t.choices?.length && <div className="ask-choices">{t.choices.map((c) => <Link key={c.url} to={c.url}>{c.label}</Link>)}</div>}
+              {!guide && !!t.steps?.length && <small>Bakılan: {t.steps.join(', ')}</small>}</div>
+              : <div className="ask-a wait">{guide ? 'Ekran bulunuyor…' : 'Kayıtlara bakılıyor…'}</div>}
           </div>
         ))}
         <div ref={end} />
       </div>
       <form className="ask-form" onSubmit={(e) => { e.preventDefault(); ask(text); }}>
-        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Sorunuzu yazın" maxLength={2000} aria-label="Soru" autoFocus />
+        <input value={text} onChange={(e) => setText(e.target.value)} placeholder={guide ? 'Ne açmak istiyorsunuz?' : 'Sorunuzu yazın'} maxLength={2000} aria-label="Soru" autoFocus />
         <button className="btn primary" data-view disabled={busy || !text.trim()}>Sor</button>
       </form>
       {!!turns.length && <button type="button" className="ask-clear" data-view onClick={() => setTurns([])}>Konuşmayı temizle</button>}
-      <small className="ask-note">Cevabı yapay zekâ yazar ve yanılabilir; önemli bir karardan önce rakamı ilgili ekrandan doğrulayın. Sağlık bilgisi gibi özel kişisel veri yazmayın. <a href="/yapay-zeka-bilgilendirme" target="_blank" rel="noreferrer"><u>Verilerim nasıl işleniyor?</u></a></small>
+      <small className="ask-note">{guide ? 'Ekranı bir yapay zekâ seçer; yanlış yeri açarsa başka sözlerle yeniden yazın. Yazdığınız cümle yapay zekâ hizmetine gider; içine sağlık bilgisi gibi özel kişisel veri yazmayın.' : 'Cevabı yapay zekâ yazar ve yanılabilir; önemli bir karardan önce rakamı ilgili ekrandan doğrulayın. Sağlık bilgisi gibi özel kişisel veri yazmayın.'} <a href="/yapay-zeka-bilgilendirme" target="_blank" rel="noreferrer"><u>Verilerim nasıl işleniyor?</u></a></small>
     </div>
   );
 }

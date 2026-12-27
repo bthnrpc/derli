@@ -141,6 +141,9 @@ class TenancyTests {
         assertThat(JsonPath.<Boolean>read(ai, "$.enabled")).isTrue();
         assertThat(JsonPath.<Boolean>read(ai, "$.ready")).isFalse();
         assertThat(call("deneme.derli.test", firma, "POST", "/api/assistant/ask", "{\"question\":\"Kim var?\"}").getStatus()).isEqualTo(422);
+        // Ortak bulutta yapay zekâ adresi olarak iç ağ ve şifresiz adres yazılamaz (sunucunun kendi ağına istek attırılamaz)
+        for (String url : java.util.List.of("http://localhost:11434/v1", "https://127.0.0.1/v1", "https://10.0.0.8/v1", "http://example.com/v1"))
+            assertThat(call("deneme.derli.test", firma, "PUT", "/api/assistant/config", "{\"provider\":\"openai\",\"baseUrl\":\"" + url + "\",\"model\":\"m\",\"accept\":true}").getStatus()).as(url).isEqualTo(422);
         assertThat(JsonPath.<Boolean>read(me, "$.platform")).isFalse();
         assertThat(JsonPath.<String>read(me, "$.email")).isEqualTo("deneyen@ornek.test");
         String customer = "{\"title\":\"İlk müşteri\",\"paymentDays\":30,\"active\":true}";

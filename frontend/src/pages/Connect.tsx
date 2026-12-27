@@ -99,14 +99,24 @@ function NoticePage() {
         </ul>
 
         <h2>Soruyla sor kutusu</h2>
+        <p>Kutu iki şekilde çalışır; hangisinin kullanılacağına firmanın yöneticisi karar verir. İlk açıldığında birincisi geçerlidir.</p>
+        <h3>1. Yalnızca ilgili ekranı açar (kayıtlar yapay zekâya gitmez)</h3>
         <ul>
-          <li><b>Ne gider:</b> kullanıcının yazdığı soru ve cevap için gereken kayıtlar (örneğin müşteri unvanı, tutar, tarih, ürün adı, servis kaydının konusu).</li>
-          <li><b>Ne gitmez:</b> telefon, e-posta, adres, kimlik ve vergi numarası, banka hesabı ve serbest notlar bu kutuda yapay zekâ hizmetine gönderilmez. Şifreler ve dosyalar hiçbir zaman gönderilmez.</li>
-          <li><b>Kime gider:</b> Anthropic'in Claude hizmetine (Anthropic, PBC; Amerika Birleşik Devletleri). Bu, kişisel verinin yurt dışına aktarılmasıdır.</li>
-          <li><b>Ne için kullanılır:</b> yalnızca sorulan sorunun cevabını üretmek için. Derlip bu veriyi yapay zekâ modeli eğitmek için kullanmaz; Anthropic'in ticari hizmet koşullarına göre API üzerinden gelen veri model eğitiminde kullanılmaz.</li>
-          <li><b>Kim görebilir:</b> soran kişi yalnızca programda görme yetkisi olan veriyi cevapta görür. Kutu hiçbir kaydı değiştirmez.</li>
-          <li><b>Ne kadar saklanır:</b> Derlip sorulan soruyu, cevabı ve hangi veriye bakıldığını 90 gün saklar, sonra siler; firmanın yöneticisi kimin ne sorduğunu görebilir. Sağlayıcı, kötüye kullanım denetimi için veriyi kendi koşullarındaki süre kadar saklayabilir.</li>
-          <li><b>Yapay zekâ ile konuştuğunuzu bilin:</b> cevabı bir yapay zekâ yazar ve yanılabilir. Önemli bir karardan önce rakamı ilgili ekrandan doğrulayın. Kutuya sağlık bilgisi gibi özel nitelikli kişisel veri yazmayın.</li>
+          <li><b>Ne gider:</b> yalnızca kullanıcının yazdığı cümle ve programdaki ekranların adları. Cümlede bir ad geçiyorsa (örneğin bir müşterinin adı) o ad da cümlenin içinde gider.</li>
+          <li><b>Ne gitmez:</b> hiçbir kayıt. Bakiye, tutar, liste, fatura, iletişim bilgisi gönderilmez. Yapay zekâ yalnızca hangi ekranın açılacağını söyler; kaydı Derlip bulur ve kendi ekranında gösterir.</li>
+        </ul>
+        <h3>2. Cevabı kendisi yazar (cevap için gereken kayıtlar gider)</h3>
+        <ul>
+          <li><b>Ne gider:</b> kullanıcının yazdığı soru ve cevap için gereken kayıtlar (örneğin müşteri unvanı, tutar, tarih, ürün adı, servis kaydının konusu). Yönetici bu şekle geçerken bunu ayrıca kabul eder.</li>
+          <li><b>Ne gitmez:</b> telefon, e-posta, adres, kimlik ve vergi numarası, banka hesabı ve serbest notlar. Şifreler ve dosyalar hiçbir zaman gönderilmez.</li>
+        </ul>
+        <h3>İkisinde de</h3>
+        <ul>
+          <li><b>Kime gider:</b> firma başka bir hizmet seçmediyse Anthropic'in Claude hizmetine (Anthropic, PBC; Amerika Birleşik Devletleri); bu, yurt dışına aktarımdır. Firma kendi seçtiği bir yapay zekâ hizmetini ya da kendi sunucusundaki modeli de kullanabilir; o zaman veri oraya gider, kendi sunucusundaki modelde şirketin dışına çıkmaz.</li>
+          <li><b>Ne için kullanılır:</b> yalnızca yazılanı karşılamak için. Derlip bu veriyi yapay zekâ modeli eğitmek için kullanmaz; Anthropic'in ticari hizmet koşullarına göre API üzerinden gelen veri model eğitiminde kullanılmaz. Firmanın kendi seçtiği hizmette o hizmetin koşulları geçerlidir.</li>
+          <li><b>Kim görebilir:</b> soran kişi yalnızca programda görme yetkisi olan veriyi görür. Kutu hiçbir kaydı değiştirmez.</li>
+          <li><b>Ne kadar saklanır:</b> Derlip yazılan soruyu ve verilen karşılığı 90 gün saklar, sonra siler; firmanın yöneticisi kimin ne sorduğunu görebilir. Sağlayıcı, kötüye kullanım denetimi için kendisine gideni kendi koşullarındaki süre kadar saklayabilir.</li>
+          <li><b>Yapay zekâ ile konuştuğunuzu bilin:</b> ekranı ya da cevabı bir yapay zekâ seçer ve yanılabilir. Kutuya sağlık bilgisi gibi özel nitelikli kişisel veri yazmayın.</li>
         </ul>
 
         <h2>Kendi yapay zekâ aracınızı bağlamak</h2>
