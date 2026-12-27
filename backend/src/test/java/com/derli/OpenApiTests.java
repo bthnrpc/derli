@@ -356,6 +356,64 @@ class OpenApiTests extends Api {
         jdbc.sql("delete from assistant_log").update();
     }
 
+    @Test
+    void kullaniciVeFirmaGitmeyecekYeriSecer() throws Exception {
+        String name = "Saklı Kişi " + n, always = "Kalıcı Saklı " + n;
+        long c = num(ok(post("/api/customers"), "{\"title\":\"" + name + "\",\"city\":\"Gizlikent\",\"withholdingCode\":null,\"paymentDays\":30,\"active\":true}"), "$.id");
+        long c2 = num(ok(post("/api/customers"), "{\"title\":\"" + always + "\",\"withholdingCode\":null,\"paymentDays\":30,\"active\":true}"), "$.id");
+        jdbc.sql("delete from assistant_log").update();
+        ok(put("/api/assistant/config"), "{\"enabled\":true,\"accept\":true,\"mode\":\"yonlendir\",\"provider\":\"claude\",\"apiKey\":\"firma-anahtari\"}");
+
+        // Önizleme: işaretlenen söz, telefon, e-posta ve kimlik numarası gitmez; görünen, gidecek olandır
+        String preview = ok(post("/api/assistant/preview"), "{\"question\":\"[[" + name + "]] borcu, telefonu 0532 111 22 33, e-postası kisi@ornek.com, kimlik 12345678901\"}");
+        assertThat(JsonPath.<String>read(preview, "$.sent")).isEqualTo("GIZLI_1 borcu, telefonu GIZLI_3, e-postası GIZLI_2, kimlik GIZLI_4");
+
+        // Yönlendiren kip: yapay zekâ adı hiç görmez, yer tutucuyu arama sözüne yazar; Derlip asıl adı geri koyup kaydı bulur
+        guideInput = "{\"ekran\":\"musteri\",\"q\":\"GIZLI_1\",\"baslik\":\"Müşteri\"}";
+        assertThat(JsonPath.<String>read(ok(post("/api/assistant/ask"), "{\"question\":\"[[" + name + "]] kartını aç\"}"), "$.url")).isEqualTo("/musteriler/" + c);
+        assertThat(aiRequests.get(aiRequests.size() - 1)).contains("GIZLI_1 kartını aç").doesNotContain(name);
+
+        // Yanlış yazılan ad: yapay zekâya sorulmadan Derlip yakın kayıtları seçenek olarak gösterir
+        int asked = aiRequests.size();
+        guideInput = "{\"ekran\":\"musteri\",\"q\":\"GIZLI_1\",\"baslik\":\"Müşteri\"}";
+        String typo = ok(post("/api/assistant/ask"), "{\"question\":\"[[Saklx Kişi " + n + "]] kartını aç\"}");
+        assertThat(JsonPath.<Object>read(typo, "$.url")).isNull();
+        assertThat(JsonPath.<List<String>>read(typo, "$.choices[*].url")).contains("/musteriler/" + c);
+        assertThat(aiRequests).hasSize(asked + 1);
+
+        // Firmanın kalıcı listesi: kullanıcı işaretlemese de gitmez
+        ok(put("/api/assistant/config"), "{\"hiddenWords\":\"" + always + "\\nBaşka Söz\"}");
+        guideInput = "{\"ekran\":\"musteri\",\"q\":\"GIZLI_1\",\"baslik\":\"Müşteri\"}";
+        assertThat(JsonPath.<String>read(ok(post("/api/assistant/ask"), "{\"question\":\"" + always + " kartını aç\"}"), "$.url")).isEqualTo("/musteriler/" + c2);
+        assertThat(aiRequests.get(aiRequests.size() - 1)).doesNotContain(always);
+
+        // Cevap yazan kip: gizlenen ad araç sonucunda da gizli gider, cevap kullanıcıya asıl adla gösterilir
+        ok(put("/api/assistant/config"), "{\"mode\":\"cevap\",\"accept\":true,\"hiddenWords\":\"\"}");
+        wanted = "GIZLI_1";
+        String answer = ok(post("/api/assistant/ask"), "{\"question\":\"[[" + name + "]] kayıtlı mı?\"}");
+        assertThat(JsonPath.<String>read(answer, "$.answer")).isEqualTo("Bulunan: " + name);
+        String last = aiRequests.get(aiRequests.size() - 1);
+        assertThat(last).contains("tool_result").contains("GIZLI_1").doesNotContain(name);
+        // Sorulanlar listesinde soru işaretler olmadan durur
+        assertThat(jdbc.sql("select count(*) from assistant_log where question = :q").param("q", name + " kayıtlı mı?").query(Long.class).single()).isEqualTo(1);
+
+        // Firma gizlenecek bilgi gruplarını seçer: şehir de gizlenince ne kutuda ne gizli bağlantıda gider
+        ok(put("/api/assistant/config"), "{\"hiddenGroups\":[\"iletisim\",\"adres\",\"kimlik\",\"banka\",\"not\",\"sehir\"]}");
+        String reader = newKey("Satış temsilcisi", false, "");
+        assertThat(rpc(reader, "tools/call", "{\"name\":\"musteri_getir\",\"arguments\":{\"id\":" + c + "}}")).contains(name).doesNotContain("Gizlikent");
+        assertThat(key(get("/api/v1/customers/" + c), reader, null).getContentAsString(StandardCharsets.UTF_8)).doesNotContain("Gizlikent");
+        ok(put("/api/assistant/config"), "{\"hiddenGroups\":[\"iletisim\",\"adres\",\"kimlik\",\"banka\",\"not\"]}");
+        assertThat(rpc(reader, "tools/call", "{\"name\":\"musteri_getir\",\"arguments\":{\"id\":" + c + "}}")).contains("Gizlikent");
+        // Fatura üstündeki vergi numarası ve adres de aynı gruplarla gizlenir
+        jdbc.sql("update customer set tax_no = '1234567890', address = 'Gizli Sokak 5' where id = :c").param("c", c).update();
+        long inv = invoice(c, 100);
+        String office = newKey("Ofis çalışanı", false, "");
+        assertThat(rpc(office, "tools/call", "{\"name\":\"fatura_getir\",\"arguments\":{\"id\":" + inv + "}}")).contains(name).doesNotContain("Gizli Sokak").doesNotContain("1234567890");
+
+        ok(put("/api/assistant/config"), "{\"enabled\":false,\"mode\":\"yonlendir\",\"apiKey\":\"\"}");
+        jdbc.sql("delete from assistant_log").update();
+    }
+
     // ---- OAuth 2: yapay zekâ aracının kullanıcı onayıyla bağlanması
 
     static String challenge(String verifier) throws Exception {

@@ -119,6 +119,8 @@ function NoticePage() {
           <li><b>Ne için kullanılır:</b> yalnızca yazılanı karşılamak için. Derlip bu veriyi yapay zekâ modeli eğitmek için kullanmaz; Anthropic'in ticari hizmet koşullarına göre API üzerinden gelen veri model eğitiminde kullanılmaz. Firmanın kendi seçtiği hizmette o hizmetin koşulları geçerlidir.</li>
           <li><b>Kim görebilir:</b> soran kişi yalnızca programda görme yetkisi olan veriyi görür. Kutu hiçbir kaydı değiştirmez.</li>
           <li><b>Ne kadar saklanır:</b> Derlip yazılan soruyu ve verilen karşılığı 90 gün saklar, sonra siler; firmanın yöneticisi kimin ne sorduğunu görebilir. Sağlayıcı, kötüye kullanım denetimi için kendisine gideni kendi koşullarındaki süre kadar saklayabilir.</li>
+          <li><b>Yazdığınız cümlede neyin gittiğini görürsünüz:</b> kutunun altında, yapay zekâya gidecek cümle yazarken gösterilir. Telefon, e-posta, kimlik ve vergi numarası ve IBAN'a benzeyen yerler kendiliğinden gizlenir; bir adı ya da başka bir sözü seçip “Gizle”ye basarak siz de gizleyebilirsiniz. Gizlenen söz yapay zekâya gitmez; kaydı Derlip kendi içinde o sözle bulur.</li>
+          <li><b>Hangi bilgilerin verilmeyeceğini firma seçer:</b> yönetici Ayarlar'dan telefon ve e-posta, adres, kimlik ve vergi numarası, banka hesabı, notlar, şehir, maliyet, çalışan adları gibi grupları işaretler.</li>
           <li><b>Yapay zekâ ile konuştuğunuzu bilin:</b> ekranı ya da cevabı bir yapay zekâ seçer ve yanılabilir. Kutuya sağlık bilgisi gibi özel nitelikli kişisel veri yazmayın.</li>
         </ul>
 

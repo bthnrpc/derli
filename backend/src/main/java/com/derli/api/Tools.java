@@ -17,6 +17,7 @@ import tools.jackson.databind.ObjectMapper;
  * Yeni uygulama kendi aracını bu listeye ekler; MCP, kutu ve belge sayfası kendiliğinden görür.
  */
 @Component
+@SuppressWarnings("unchecked")
 public class Tools {
     public interface Fn {
         Object run(Map<String, Object> args, Tools t);
@@ -37,7 +38,10 @@ public class Tools {
     private final Access access;
     private final Modules modules;
 
-    Tools(Inner inner, ObjectMapper json, Access access, Modules modules) {
+    private final org.springframework.jdbc.core.simple.JdbcClient jdbc;
+
+    Tools(Inner inner, ObjectMapper json, Access access, Modules modules, org.springframework.jdbc.core.simple.JdbcClient jdbc) {
+        this.jdbc = jdbc;
         this.inner = inner;
         this.json = json;
         this.access = access;
@@ -277,40 +281,72 @@ public class Tools {
     }
 
     /**
-     * Soruyu cevaplamak için gerekmeyen kişisel bilgiler: "soruyla sor" kutusunda yapay zekâ hizmetine hiç gönderilmez (veri azaltma).
-     * Kimlik ve vergi numarası, telefon, e-posta, adres, banka hesabı ve serbest notlar. Müşterinin kendi bağladığı araçta (API, MCP) kayıt tam gider.
+     * Gizlenebilen bilgi grupları (veri azaltma). Firma hangilerinin gizleneceğini Ayarlar > API ve yapay zekâ'dan seçer (assistant_config.hidden_groups);
+     * seçilenler "soruyla sor" kutusunda yapay zekâ hizmetine ve "kişisel bilgileri gizle" ile açılmış bağlantılara (MCP, API) verilmez.
+     * fields: alan adının sonu (küçük harfle); "customerTaxNo" da "taxNo" da "taxno" ile yakalanır. Yeni kişisel alan eklenince buraya yazılır.
      */
-    public static final java.util.Set<String> PERSONAL = java.util.Set.of("taxNo", "taxOffice", "phone", "email", "address", "district", "note", "senderAccount", "accountingCode", "iban", "contacts", "contactName", "contactPhone");
+    public record Group(String key, String name, String desc, boolean byDefault, List<String> fields) {}
+    public static final List<Group> GROUPS = List.of(
+            new Group("iletisim", "Telefon ve e-posta", "Müşterinin, yetkili kişilerin ve tedarikçinin telefonu ve e-postası", true, List.of("phone", "email", "contacts", "contactname")),
+            new Group("adres", "Adres", "Açık adres ve ilçe", true, List.of("address", "district")),
+            new Group("kimlik", "Kimlik ve vergi numarası", "Kimlik numarası, vergi numarası ve vergi dairesi", true, List.of("taxno", "taxoffice", "identityno")),
+            new Group("banka", "Banka hesabı", "Gönderen hesap, IBAN ve muhasebe kodu", true, List.of("senderaccount", "iban", "accountingcode")),
+            new Group("not", "Serbest notlar", "Kayıtlara elle yazılan notlar; içinde her şey olabilir", true, List.of("note", "notes")),
+            new Group("sehir", "Şehir", "Müşterinin şehri", false, List.of("city")),
+            new Group("maliyet", "Maliyet", "Ürünün alış maliyeti ve satışın birim maliyeti", false, List.of("avgcost", "unitcost", "cost")),
+            new Group("calisan", "Çalışan adları", "Teknisyenin, kaydı açanın ve müşteriyi kazananın adı", false, List.of("technicianname", "createdby", "wonbyname", "username")),
+            new Group("sikayet", "Servis kaydının metni", "Müşterinin şikâyeti ve yapılan işin açıklaması", false, List.of("complaint", "resolution")));
+
+    /** Firmanın gizlenmesini seçtiği alan adları; istek başına bir kez okunur. */
+    private java.util.Set<String> hidden() {
+        var req = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+        if (req != null && req.getAttribute("derli.gizli", 0) instanceof java.util.Set<?> cached) return (java.util.Set<String>) cached;
+        List<String> chosen = List.of(jdbc.sql("select hidden_groups from assistant_config where id = 1").query(String.class).single().split(","));
+        java.util.Set<String> out = new java.util.HashSet<>();
+        GROUPS.stream().filter(g -> chosen.contains(g.key())).forEach(g -> out.addAll(g.fields()));
+        if (req != null) req.setAttribute("derli.gizli", out, 0);
+        return out;
+    }
+
+    private static boolean hides(java.util.Set<String> hidden, Object key) {
+        String k = String.valueOf(key).toLowerCase(java.util.Locale.ROOT);
+        for (String f : hidden) if (k.endsWith(f)) return true;
+        return false;
+    }
 
     /** minimal: kişisel iletişim ve kimlik alanları sonuçtan çıkarılır. */
     public String call(String name, Map<String, Object> args, boolean withWrites, boolean minimal) {
         Tool tool = all.stream().filter(t -> t.name().equals(name)).findFirst().orElseThrow(() -> new Failed("Böyle bir araç yok: " + name));
         if (tool.write() && !withWrites) throw new Failed("Bu bağlantı yalnızca okur; kayıt açamaz");
         try {
-            return json.writeValueAsString(slim(tool.run().run(args == null ? Map.of() : args, this), minimal));
+            return json.writeValueAsString(slim(tool.run().run(args == null ? Map.of() : args, this), minimal ? hidden() : java.util.Set.of()));
         } catch (ApiException e) {
             throw new Failed(e.getMessage());
         }
     }
 
     /** Boş alanları atar, çok uzun metni ve listeyi kısaltır: modele giden veri küçük kalsın. */
-    /** Kişisel alanları çıkarır, başka hiçbir şeyi değiştirmez (dışarıya açık API'nin cevabı için). */
-    public static Object strip(Object v) {
+    /** Firmanın gizlediği alanları çıkarır, başka hiçbir şeyi değiştirmez (dışarıya açık API'nin cevabı için). */
+    public Object strip(Object v) {
+        return strip(v, hidden());
+    }
+
+    private static Object strip(Object v, java.util.Set<String> hidden) {
         if (v instanceof Map<?, ?> m) {
             Map<String, Object> out = new LinkedHashMap<>();
-            for (var e : m.entrySet()) if (!PERSONAL.contains(String.valueOf(e.getKey()))) out.put(String.valueOf(e.getKey()), strip(e.getValue()));
+            for (var e : m.entrySet()) if (!hides(hidden, e.getKey())) out.put(String.valueOf(e.getKey()), strip(e.getValue(), hidden));
             return out;
         }
-        if (v instanceof List<?> l) return l.stream().map(Tools::strip).collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+        if (v instanceof List<?> l) return l.stream().map(x -> strip(x, hidden)).collect(java.util.stream.Collectors.toCollection(ArrayList::new));
         return v;
     }
 
-    private static Object slim(Object v, boolean minimal) {
+    private static Object slim(Object v, java.util.Set<String> hidden) {
         if (v instanceof Map<?, ?> m) {
             Map<String, Object> out = new LinkedHashMap<>();
             for (var e : m.entrySet()) {
-                if (minimal && PERSONAL.contains(String.valueOf(e.getKey()))) continue;
-                Object s = slim(e.getValue(), minimal);
+                if (hides(hidden, e.getKey())) continue;
+                Object s = slim(e.getValue(), hidden);
                 if (s == null || (s instanceof String x && x.isEmpty()) || (s instanceof List<?> l && l.isEmpty()) || (s instanceof Map<?, ?> mm && mm.isEmpty())) continue;
                 out.put(String.valueOf(e.getKey()), s);
             }
@@ -318,7 +354,7 @@ public class Tools {
         }
         if (v instanceof List<?> l) {
             List<Object> out = new ArrayList<>();
-            for (Object o : l.size() > 100 ? l.subList(0, 100) : l) out.add(slim(o, minimal));
+            for (Object o : l.size() > 100 ? l.subList(0, 100) : l) out.add(slim(o, hidden));
             if (l.size() > 100) out.add(Map.of("not", "Liste kısaltıldı: toplam " + l.size() + " satır"));
             return out;
         }

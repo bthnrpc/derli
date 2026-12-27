@@ -9,7 +9,7 @@ import { GrantList } from './Connect';
 interface KeyRow { id: number; name: string; prefix: string; roleId: number; roleName: string | null; canWrite: boolean; urlOk: boolean; hidePersonal: boolean; expiresOn: string | null; createdAt: string; lastUsedAt: string | null }
 interface Created { key: KeyRow; token: string }
 interface Named { id: number; name: string }
-interface Status { enabled: boolean; ready: boolean; ownKey: boolean; platformKey: boolean; usedToday: number; dailyLimit: number; oauthEnabled: boolean; accepted: boolean; acceptedBy: string | null; acceptedAt: string | null; provider: 'claude' | 'openai'; providerHost: string; model: string | null; localAllowed: boolean; baseUrl: string | null; mode: 'yonlendir' | 'cevap' }
+interface Status { enabled: boolean; ready: boolean; ownKey: boolean; platformKey: boolean; usedToday: number; dailyLimit: number; oauthEnabled: boolean; accepted: boolean; acceptedBy: string | null; acceptedAt: string | null; provider: 'claude' | 'openai'; providerHost: string; model: string | null; localAllowed: boolean; baseUrl: string | null; mode: 'yonlendir' | 'cevap'; hiddenGroups: string[]; groups: { key: string; name: string; desc: string }[]; hiddenWords: string | null }
 interface Asked { id: number; user: string; question: string; tools: string | null; ok: boolean; createdAt: string }
 interface Docs { endpoints: { method: string; path: string; group: string; title: string; desc: string; list: boolean; writes: boolean; body: string | null }[]; tools: { name: string; title: string; desc: string; write: boolean }[] }
 
@@ -56,6 +56,7 @@ export function ApiSettings() {
   if (sub === 'sorular') return <AskedList onBack={() => open(null)} />;
   if ((sub === 'ac:kutu' || sub === 'ac:arac') && status.data) return <AcceptForm what={sub === 'ac:kutu' ? 'kutu' : 'arac'} onClose={() => open(null)} />;
   if (sub === 'anahtar' && status.data) return <KeyForm status={status.data} onClose={() => open(null)} />;
+  if (sub === 'gizli' && status.data) return <HiddenForm status={status.data} onClose={() => open(null)} />;
   if (sub === 'kip' && status.data) return <ModeForm status={status.data} onClose={() => open(null)} />;
   if (sub === 'saglayici' && status.data) return <ProviderForm status={status.data} onClose={() => open(null)} />;
 
@@ -78,6 +79,7 @@ export function ApiSettings() {
         {s && <>
           <Facts items={[['Durum', s.enabled ? (s.ready ? 'Açık' : 'Açık, ama yapay zekâ anahtarı girilmemiş') : 'Kapalı'],
             ['Çalışma şekli', s.mode === 'cevap' ? 'Cevabı yazar (cevap için gereken kayıtlar yapay zekâya gider)' : 'Yalnızca ilgili ekranı açar (kayıtlar yapay zekâya gitmez)'],
+            ['Verilmeyen bilgiler', s.groups.filter((g) => s.hiddenGroups.includes(g.key)).map((g) => g.name).join(', ') || 'Seçilmemiş'],
             ['Yapay zekâ hizmeti', s.provider === 'openai' ? `${s.providerHost}${s.model ? `, model ${s.model}` : ''}` : 'Anthropic (Claude)'],
             ['Yapay zekâ anahtarı', s.provider === 'openai' ? (s.ownKey ? 'Firmanın kendi hizmeti' : 'Yok') : s.ownKey ? 'Firmanın kendi anahtarı kayıtlı' : s.platformKey ? 'Kurulumun anahtarı kullanılıyor' : 'Yok'],
             ['Bugün sorulan', s.dailyLimit ? `${s.usedToday} / ${s.dailyLimit}` : String(s.usedToday)]]} />
@@ -91,6 +93,7 @@ export function ApiSettings() {
             <button className="btn small" onClick={() => open('anahtar')}>{s.ownKey && s.provider === 'claude' ? 'Anahtarı değiştir' : s.provider === 'openai' ? 'Anahtarı gir' : 'Kendi anahtarımı gir'}</button>
             <button className="btn small" onClick={() => open('saglayici')}>Yapay zekâ hizmetini değiştir</button>
             <button className="btn small" onClick={() => open('kip')}>Çalışma şeklini değiştir</button>
+            <button className="btn small" onClick={() => open('gizli')}>Verilmeyen bilgileri seç</button>
             {s.ownKey && s.provider === 'claude' && <ConfirmButton className="btn small" label="Anahtarı sil" confirm="Sil" question="Firmanın yapay zekâ anahtarı silinecek." onConfirm={() => send.mutate({ path: '/assistant/config', method: 'PUT', body: { enabled: s.enabled, apiKey: '' } })} />}
             <button className="btn small" data-view onClick={() => open('sorular')}>Sorulanlar</button>
           </div>
@@ -142,6 +145,17 @@ function AcceptForm({ what, onClose }: { what: 'kutu' | 'arac'; onClose: () => v
     extra={<p className="muted">Ne gittiği, kime gittiği ve ne kadar saklandığı <a href="/yapay-zeka-bilgilendirme" target="_blank" rel="noreferrer"><u>bilgilendirme sayfasında</u></a> yazar. Kabulünüz adınız ve tarihle kaydedilir. Özelliği istediğiniz an kapatabilirsiniz.</p>}
     onSubmit={(v) => { if (!v.a || !v.b) { toast('Açmak için iki kutuyu da işaretleyin', true); return; }
       send.mutate({ path: '/assistant/config', method: 'PUT', body: what === 'kutu' ? { enabled: true, accept: true } : { oauthEnabled: true, accept: true } }, { onSuccess: onClose }); }} />;
+}
+
+/** Yapay zekâya ve "kişisel bilgileri gizle" ile açılan bağlantılara verilmeyecek bilgi grupları. */
+function HiddenForm({ status, onClose }: { status: Status; onClose: () => void }) {
+  const send = useSend('Kaydedildi');
+  const fields: FieldSpec[] = [...status.groups.map((g) => ({ name: g.key, label: g.name, type: 'check' as const, hint: g.desc })),
+    { name: 'words', label: 'Her zaman gizlenecek sözler', type: 'area', section: 'Kendi listeniz', hint: 'Her satıra bir söz: bir kişinin adı, bir firma, bir proje adı gibi. Bu sözler soruda ya da kayıtlarda geçtiği her yerde yapay zekâya gizli gider; cevap size gösterilirken geri konur.' }];
+  return <FormPage title="Verilmeyen bilgiler" sub="İşaretli bilgiler yapay zekâya ve kişisel bilgileri gizli açılan bağlantılara verilmez" busy={send.isPending} onClose={onClose} fields={fields}
+    initial={{ ...Object.fromEntries(status.groups.map((g) => [g.key, status.hiddenGroups.includes(g.key)])), words: status.hiddenWords ?? '' }}
+    extra={<p className="muted">Bir bilgiyi gizlerseniz yapay zekâ o bilgiyle ilgili soruya cevap veremez (örneğin şehri gizlerseniz “şehre göre” sorusu cevapsız kalır). Soran kişi ayrıca kendi yazdığı cümlede istediği sözü gizleyebilir.</p>}
+    onSubmit={(v) => send.mutate({ path: '/assistant/config', method: 'PUT', body: { hiddenGroups: status.groups.filter((g) => v[g.key]).map((g) => g.key), hiddenWords: v.words ?? '' } }, { onSuccess: onClose })} />;
 }
 
 /** Kutunun çalışma şekli: yalnızca ekran açar (kayıt dışarı çıkmaz) ya da cevabı yazar (cevap için gereken kayıtlar yapay zekâya gider). */
@@ -234,6 +248,22 @@ export function AskBody({ onDone }: { onDone?: () => void }) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const end = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  // Yazılan cümlenin yapay zekâya gidecek hali: sunucu üretir, yani görünen gerçekten gidecek olandır
+  const [sent, setSent] = useState<string | null>(null);
+  useEffect(() => {
+    if (!text.trim()) { setSent(null); return; }
+    const timer = setTimeout(() => { api<{ sent: string }>('/assistant/preview', 'POST', { question: text }).then((r) => setSent(r.sent), () => setSent(null)); }, 250);
+    return () => clearTimeout(timer);
+  }, [text]);
+  /** Seçili sözü [[ ]] içine alır: o söz yapay zekâya gitmez. */
+  const hide = () => {
+    const el = input.current;
+    const a = el?.selectionStart ?? 0, b = el?.selectionEnd ?? 0;
+    if (!el || a === b) { toast('Önce gitmesini istemediğiniz sözü seçin, sonra Gizle\'ye basın', true); return; }
+    setText(text.slice(0, a) + '[[' + text.slice(a, b) + ']]' + text.slice(b));
+    el.focus();
+  };
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [turns, busy]);
 
   const ask = (question: string) => {
@@ -265,7 +295,7 @@ export function AskBody({ onDone }: { onDone?: () => void }) {
         </div>}
         {turns.map((t, i) => (
           <div key={i} className="ask-turn">
-            <p className="ask-q">{t.q}</p>
+            <p className="ask-q">{t.q.replace(/\[\[(.+?)\]\]/g, '$1')}</p>
             {t.a ? <div className={`ask-a${t.failed ? ' failed' : ''}`}><AnswerText text={t.a} />
               {!!t.choices?.length && <div className="ask-choices">{t.choices.map((c) => <Link key={c.url} to={c.url}>{c.label}</Link>)}</div>}
               {!guide && !!t.steps?.length && <small>Bakılan: {t.steps.join(', ')}</small>}</div>
@@ -275,9 +305,12 @@ export function AskBody({ onDone }: { onDone?: () => void }) {
         <div ref={end} />
       </div>
       <form className="ask-form" onSubmit={(e) => { e.preventDefault(); ask(text); }}>
-        <input value={text} onChange={(e) => setText(e.target.value)} placeholder={guide ? 'Ne açmak istiyorsunuz?' : 'Sorunuzu yazın'} maxLength={2000} aria-label="Soru" autoFocus />
+        <input ref={input} value={text} onChange={(e) => setText(e.target.value)} placeholder={guide ? 'Ne açmak istiyorsunuz?' : 'Sorunuzu yazın'} maxLength={2000} aria-label="Soru" autoFocus />
+        <button type="button" className="btn" data-view title="Seçtiğiniz söz yapay zekâya gitmez" onClick={hide}>Gizle</button>
         <button className="btn primary" data-view disabled={busy || !text.trim()}>Sor</button>
       </form>
+      {sent && <p className="ask-sent"><small>Yapay zekâya gidecek cümle</small>
+        {sent.split(/(GIZLI_\d+)/).map((part, i) => (/^GIZLI_\d+$/.test(part) ? <mark key={i}>gizli</mark> : <span key={i}>{part}</span>))}</p>}
       {!!turns.length && <button type="button" className="ask-clear" data-view onClick={() => setTurns([])}>Konuşmayı temizle</button>}
       <small className="ask-note">{guide ? 'Ekranı bir yapay zekâ seçer; yanlış yeri açarsa başka sözlerle yeniden yazın. Yazdığınız cümle yapay zekâ hizmetine gider; içine sağlık bilgisi gibi özel kişisel veri yazmayın.' : 'Cevabı yapay zekâ yazar ve yanılabilir; önemli bir karardan önce rakamı ilgili ekrandan doğrulayın. Sağlık bilgisi gibi özel kişisel veri yazmayın.'} <a href="/yapay-zeka-bilgilendirme" target="_blank" rel="noreferrer"><u>Verilerim nasıl işleniyor?</u></a></small>
     </div>

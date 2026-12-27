@@ -158,6 +158,15 @@ public class Guide {
         return out;
     }
 
+    /** Tam söz bulunamayınca: önce en uzun kelimeyle, sonra o kelimenin ilk harfleriyle aranır. */
+    private List<Found> nearly(String path, String titleField, String q) {
+        String longest = java.util.Arrays.stream(q.split("\\s+")).filter(w -> w.length() >= 3).max(java.util.Comparator.comparingInt(String::length)).orElse(null);
+        if (longest == null) return List.of();
+        List<Found> out = longest.equals(q) ? List.of() : find(path, titleField, longest);
+        for (int cut = Math.min(longest.length() - 1, 5); (out == null || out.isEmpty()) && cut >= 3; cut--) out = find(path, titleField, longest.substring(0, cut));
+        return out == null ? List.of() : out;
+    }
+
     /** Yapay zekânın söylediğini adrese çevirir. Geçersiz ya da yetki dışı bir şey söylediyse açılmaz. */
     public Target resolve(Map<String, Object> a, List<Screen> screens) {
         Screen s = screens.stream().filter(x -> x.key().equals(str(a, "ekran"))).findFirst().orElse(null);
@@ -176,7 +185,13 @@ public class Guide {
             if (found == null) return new Target("Bu kayıtları görme yetkiniz yok.", null, List.of());
             String tail = s.key().equals("musteri") ? (str(a, "islem") != null ? "?s=" + enc(str(a, "islem")) : str(a, "sekme") != null ? "?t=" + enc(str(a, "sekme")) : "") : "";
             if (found.size() == 1) return new Target(found.get(0).title() + " açılıyor.", s.recordPath().replace("{id}", String.valueOf(found.get(0).id())) + tail, List.of());
-            if (found.isEmpty()) return new Target("“" + q + "” ile eşleşen kayıt bulunamadı.", null, List.of(new Choice("Listeyi aç", s.path())));
+            if (found.isEmpty()) {
+                // Yanlış yazılmış olabilir: yapay zekâya sorulmaz, Derlip kendi içinde daha gevşek arar ve bulduklarını seçenek olarak gösterir
+                List<Choice> near = new ArrayList<>();
+                for (Found f : nearly(s.findPath(), s.findTitle(), q)) near.add(new Choice(f.title(), s.recordPath().replace("{id}", String.valueOf(f.id())) + tail));
+                near.add(new Choice("Listeyi aç", s.path()));
+                return new Target(near.size() > 1 ? "“" + q + "” bulunamadı; bunlardan biri mi?" : "“" + q + "” ile eşleşen kayıt bulunamadı.", null, near);
+            }
             List<Choice> choices = new ArrayList<>();
             for (Found f : found) choices.add(new Choice(f.title(), s.recordPath().replace("{id}", String.valueOf(f.id())) + tail));
             choices.add(new Choice("Hepsini listede göster", s.path() + "?q=" + enc(q)));

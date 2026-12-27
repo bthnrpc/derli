@@ -52,11 +52,13 @@ public class Assistant {
     private static final int MAX_ROUNDS = 8;
 
     public record Status(boolean enabled, boolean ready, boolean ownKey, boolean platformKey, int usedToday, int dailyLimit, boolean oauthEnabled, boolean accepted, String acceptedBy, java.time.Instant acceptedAt,
-                         String provider, String providerHost, String model, boolean localAllowed, String baseUrl, String mode) {}
+                         String provider, String providerHost, String model, boolean localAllowed, String baseUrl, String mode, List<String> hiddenGroups, List<Tools.Group> groups, String hiddenWords) {}
     /** Boş gelen alan değişmez. accept: yapay zekâ bilgilendirmesinin okunup kabul edildiği; ilk açılışta zorunludur. */
     /** provider: claude ya da openai (OpenAI uyumlu adres). Sağlayıcı ya da adres değişince bilgilendirme yeniden kabul edilir: veri başka yere gidecektir. */
     public record Config(Boolean enabled, @Size(max = 300) String apiKey, Boolean oauthEnabled, Boolean accept, @jakarta.validation.constraints.Pattern(regexp = "claude|openai") String provider,
-                         @Size(max = 300) String baseUrl, @Size(max = 120) String model, @jakarta.validation.constraints.Pattern(regexp = "yonlendir|cevap") String mode) {}
+                         @Size(max = 300) String baseUrl, @Size(max = 120) String model, @jakarta.validation.constraints.Pattern(regexp = "yonlendir|cevap") String mode,
+                         /** Yapay zekâya ve gizli bağlantılara verilmeyecek bilgi grupları (Tools.GROUPS anahtarları). */ @Size(max = 20) List<String> hiddenGroups,
+                         /** Her zaman gizlenecek sözler, her satıra bir tane. */ @Size(max = 4000) String hiddenWords) {}
     public record Turn(@Size(max = 4000) String q, @Size(max = 12000) String a) {}
     public record Ask(@NotBlank @Size(max = 2000) String question, @Size(max = 6) List<@Valid Turn> history) {}
     /** url: açılacak ekran (yönlendiren kip). choices: birden çok kayıt eşleştiyse kullanıcının seçeceği liste. */
@@ -127,7 +129,10 @@ public class Assistant {
         return new Status(s.enabled(), s.enabled() && (own || limit > 0), own, limit > 0, usedToday(), own ? 0 : limit, s.oauth(), s.acceptedAt() != null, s.acceptedBy(), s.acceptedAt(),
                 s.provider(), host, s.other() ? s.model() : null, !tenants.enabled(),
                 // Adresi yalnızca yönetici görür (ayar formunu doldurmak için)
-                s.other() && currentUser.get().getRole() == AppUser.Role.ADMIN ? s.baseUrl() : null, s.mode());
+                s.other() && currentUser.get().getRole() == AppUser.Role.ADMIN ? s.baseUrl() : null, s.mode(),
+                List.of(jdbc.sql("select hidden_groups from assistant_config where id = 1").query(String.class).single().split(",")), Tools.GROUPS,
+                // Liste yalnızca yöneticiye döner: içinde gizlenmek istenen adlar vardır
+                currentUser.get().getRole() == AppUser.Role.ADMIN ? jdbc.sql("select coalesce(hidden_words, '') from assistant_config where id = 1").query(String.class).single() : null);
     }
 
     /** apiKey: null gelirse kayıtlı anahtara dokunulmaz, boş gelirse silinir. Anahtar hiçbir cevapta dönmez. Yalnız yönetici (SecurityConfig). */
@@ -151,6 +156,9 @@ public class Assistant {
                     .param("m", in.provider().equals("openai") ? in.model().trim() : null, java.sql.Types.VARCHAR).update();
             if (moved) jdbc.sql("update assistant_config set api_key = null, accepted_by = :u, accepted_at = now() where id = 1").param("u", currentUser.get().getId()).update();
         }
+        if (in.hiddenWords() != null) jdbc.sql("update assistant_config set hidden_words = :w where id = 1").param("w", in.hiddenWords().isBlank() ? null : in.hiddenWords().trim(), java.sql.Types.VARCHAR).update();
+        if (in.hiddenGroups() != null)
+            jdbc.sql("update assistant_config set hidden_groups = :g where id = 1").param("g", String.join(",", Tools.GROUPS.stream().map(Tools.Group::key).filter(in.hiddenGroups()::contains).toList())).update();
         if (in.mode() != null && !in.mode().equals(s.mode())) {
             // Cevap yazan kipte kayıtlar yapay zekâ hizmetine gider: geçerken yönetici bunu ayrıca kabul eder
             if (in.mode().equals("cevap")) {
@@ -201,13 +209,30 @@ public class Assistant {
             - Teknik söz (alan adı, id, araç adı, JSON) kullanma; kullanıcı bunları görmez.
             """;
 
+    public record Preview(String sent, List<String> hidden) {}
+
+    /** Firmanın her zaman gizlenmesini istediği sözler. */
+    private List<String> always() {
+        String words = jdbc.sql("select coalesce(hidden_words, '') from assistant_config where id = 1").query(String.class).single();
+        return words.isBlank() ? List.of() : java.util.Arrays.stream(words.split("\\R")).map(String::trim).filter(w -> w.length() >= 2).limit(200).toList();
+    }
+
+    /** Yazılan cümlenin yapay zekâya gidecek hali: kullanıcı göndermeden önce neyin gidip neyin gitmeyeceğini görür. Hiçbir yere istek atmaz. */
+    @PostMapping("/preview")
+    Preview preview(@Valid @RequestBody Ask in) {
+        Mask mask = Mask.of(in.question().trim(), always());
+        // Yalnızca bu cümlede gizlenenler döner; firmanın kalıcı listesinin tamamı kullanıcıya açılmaz
+        return new Preview(mask.question, List.of());
+    }
+
     @PostMapping("/ask")
     Answer ask(@Valid @RequestBody Ask in) {
         AppUser me = currentUser.get();
         Saved s = saved();
         if (!s.enabled()) throw ApiException.rule("Soruyla sor kutusu bu firmada açık değil");
-        if (!s.answers()) return viaGuide(s, me, in);
-        if (s.other()) return viaOther(s, me, in);
+        Mask mask = Mask.of(in.question().trim(), always());
+        if (!s.answers()) return viaGuide(s, me, in, mask);
+        if (s.other()) return viaOther(s, me, in, mask);
         int limit = platformLimit();
         if (s.key() == null && limit == 0) throw ApiException.rule(platformKey.isBlank() ? "Yapay zekâ anahtarı girilmemiş (Ayarlar, API ve yapay zekâ)" : "Deneme sürümünde soruyla sor kutusu yalnızca kendi yapay zekâ anahtarınızla çalışır (Ayarlar, API ve yapay zekâ)");
         String key = s.key() != null ? vault.decrypt(s.key()) : platformKey;
@@ -217,7 +242,7 @@ public class Assistant {
         MessageCreateParams.Builder request = MessageCreateParams.builder()
                 .model(model)
                 .maxTokens(16000L)
-                .system(SYSTEM + "\nBugünün tarihi: " + LocalDate.now() + ". Soran: " + me.getFullName() + ".")
+                .system(SYSTEM + (mask.any() ? Mask.NOTE : "") + "\nBugünün tarihi: " + LocalDate.now() + ".")
                 .outputConfig(BetaOutputConfig.builder().effort(BetaOutputConfig.Effort.of(effort)).build())
                 // Güvenlik süzgeci isteği geri çevirirse sunucu başka bir modelle yeniden dener
                 .addBeta(AnthropicBeta.SERVER_SIDE_FALLBACK_2026_07_01)
@@ -225,10 +250,10 @@ public class Assistant {
         for (Tools.Tool t : usable) request.addTool(tool(t));
         if (in.history() != null) for (Turn t : in.history()) {
             if (t.q() == null || t.q().isBlank() || t.a() == null || t.a().isBlank()) continue;
-            request.addUserMessage(t.q());
-            request.addAssistantMessage(t.a());
+            request.addUserMessage(mask.hide(Mask.plain(t.q())));
+            request.addAssistantMessage(mask.hide(t.a()));
         }
-        request.addUserMessage(in.question().trim());
+        request.addUserMessage(mask.question);
 
         Set<String> steps = new LinkedHashSet<>();
         long inTokens = 0, outTokens = 0;
@@ -253,7 +278,7 @@ public class Assistant {
                         try {
                             @SuppressWarnings("unchecked") Map<String, Object> args = use._input().convert(Map.class);
                             if (usable.stream().noneMatch(t -> t.name().equals(use.name()))) throw new Tools.Failed("Bu araç kullanılamıyor");
-                            out = tools.call(use.name(), args, false, true);
+                            out = mask.hide(tools.call(use.name(), mask.show(args), false, true));
                         } catch (Tools.Failed e) {
                             out = e.getMessage();
                             failed = true;
@@ -270,7 +295,7 @@ public class Assistant {
                 else {
                     StringBuilder text = new StringBuilder();
                     reply.content().forEach(b -> b.text().ifPresent(t -> text.append(t.text())));
-                    answer = text.toString().trim();
+                    answer = mask.show(text.toString().trim());
                     ok = !answer.isEmpty();
                     if (!ok) answer = "Cevap üretilemedi; soruyu başka sözlerle yeniden sorun.";
                 }
@@ -288,7 +313,7 @@ public class Assistant {
             throw new ApiException(HttpStatus.BAD_GATEWAY, "Yapay zekâ hizmetine ulaşılamadı");
         } finally {
             client.close();
-            log(me, in.question(), answer, steps, inTokens, outTokens, ok);
+            log(me, Mask.plain(in.question()), answer, steps, inTokens, outTokens, ok);
         }
         return new Answer(answer, List.copyOf(steps), null, List.of());
     }
@@ -326,12 +351,12 @@ public class Assistant {
      * Yapay zekâ ekranı seçer; kaydı Derlip bulur ve ekranı açar.
      */
     @SuppressWarnings("unchecked")
-    private Answer viaGuide(Saved s, AppUser me, Ask in) {
+    private Answer viaGuide(Saved s, AppUser me, Ask in, Mask mask) {
         List<Guide.Screen> screens = guide.visible();
         // Açabileceği ekran olmayan kullanıcı için yapay zekâya hiç gidilmez
         if (screens.isEmpty()) return new Answer("Yetkinizle açabileceğim bir ekran yok.", List.of(), null, List.of());
         Map<String, Object> schema = guide.schema(screens);
-        String system = GUIDE_SYSTEM + "\nBugünün tarihi: " + LocalDate.now() + ".\n\n" + guide.catalog(screens), question = in.question().trim(), toolDesc = "Seçilen ekranı kullanıcı için açar";
+        String system = GUIDE_SYSTEM + (mask.any() ? Mask.NOTE : "") + "\nBugünün tarihi: " + LocalDate.now() + ".\n\n" + guide.catalog(screens), question = mask.question, toolDesc = "Seçilen ekranı kullanıcı için açar";
         Map<String, Object> args = null;
         String text = null;
         long inTokens = 0, outTokens = 0;
@@ -372,24 +397,25 @@ public class Assistant {
                     client.close();
                 }
             }
-            target = args != null ? guide.resolve(args, screens) : new Guide.Target(text == null || text.isBlank() ? "Bunu açabileceğim bir ekran bulamadım." : text, null, List.of());
+            // Gizlenen sözler arama yapılmadan önce geri konur; yapay zekâ onları hiç görmedi
+            target = args != null ? guide.resolve(mask.show(args), screens) : new Guide.Target(text == null || text.isBlank() ? "Bunu açabileceğim bir ekran bulamadım." : mask.show(text), null, List.of());
             return new Answer(target.text(), List.of(), target.url(), target.choices());
         } finally {
-            log(me, question, target == null ? null : target.text(), Set.of("Yönlendirme" + (args != null && args.get("ekran") != null ? ": " + args.get("ekran") : "")), inTokens, outTokens, target != null && (target.url() != null || !target.choices().isEmpty()));
+            log(me, Mask.plain(in.question()), target == null ? null : target.text(), Set.of("Yönlendirme" + (args != null && args.get("ekran") != null ? ": " + args.get("ekran") : "")), inTokens, outTokens, target != null && (target.url() != null || !target.choices().isEmpty()));
         }
     }
 
     /** Firmanın kendi seçtiği sağlayıcı (OpenAI uyumlu adres): kurulumun anahtarı ve günlük sınır burada kullanılmaz. */
-    private Answer viaOther(Saved s, AppUser me, Ask in) {
+    private Answer viaOther(Saved s, AppUser me, Ask in, Mask mask) {
         if (s.baseUrl() == null || s.model() == null) throw ApiException.rule("Yapay zekâ adresi girilmemiş (Ayarlar, API ve yapay zekâ)");
         java.net.URI base = outbound.check(s.baseUrl(), !tenants.enabled());
         String key = s.key() == null ? null : vault.decrypt(s.key());
         OtherAi.Outcome out = null;
         try {
-            out = other.ask(base, key, s.model(), SYSTEM + "\nBugünün tarihi: " + LocalDate.now() + ". Soran: " + me.getFullName() + ".", in.history(), in.question().trim(), tools.visible(false));
+            out = other.ask(base, key, s.model(), SYSTEM + (mask.any() ? Mask.NOTE : "") + "\nBugünün tarihi: " + LocalDate.now() + ".", in.history(), mask.question, tools.visible(false), mask);
             return new Answer(out.answer(), List.copyOf(out.steps()), null, List.of());
         } finally {
-            log(me, in.question(), out == null ? null : out.answer(), out == null ? Set.of() : out.steps(), out == null ? 0 : out.inTokens(), out == null ? 0 : out.outTokens(), out != null && out.ok());
+            log(me, Mask.plain(in.question()), out == null ? null : out.answer(), out == null ? Set.of() : out.steps(), out == null ? 0 : out.inTokens(), out == null ? 0 : out.outTokens(), out != null && out.ok());
         }
     }
 

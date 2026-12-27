@@ -95,7 +95,7 @@ public class OpenApi {
             Inner.Result r = inner.call(e.method(), to, query, body == null || body.isBlank() ? null : body);
             byte[] out = r.body();
             // Anahtar "kişisel alanları gizle" ile açıldıysa telefon, e-posta, adres, kimlik numarası ve notlar cevaptan çıkarılır
-            if (r.ok() && out.length > 0 && Boolean.TRUE.equals(req.getAttribute(KeyAuth.HIDE))) out = json.writeValueAsBytes(Tools.strip(json.readValue(out, Object.class)));
+            if (r.ok() && out.length > 0 && Boolean.TRUE.equals(req.getAttribute(KeyAuth.HIDE))) out = json.writeValueAsBytes(tools.strip(json.readValue(out, Object.class)));
             return ResponseEntity.status(r.status()).contentType(MediaType.APPLICATION_JSON).body(out);
         }
         throw new ApiException(HttpStatus.NOT_FOUND, "Böyle bir adres yok; adres listesi belgede");

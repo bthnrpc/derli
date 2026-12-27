@@ -44,13 +44,13 @@ public class OtherAi {
     }
 
     @SuppressWarnings("unchecked")
-    public Outcome ask(URI base, String key, String model, String system, List<Assistant.Turn> history, String question, List<Tools.Tool> usable) {
+    public Outcome ask(URI base, String key, String model, String system, List<Assistant.Turn> history, String question, List<Tools.Tool> usable, Mask mask) {
         List<Map<String, Object>> messages = new ArrayList<>();
         messages.add(Map.of("role", "system", "content", system));
         if (history != null) for (Assistant.Turn t : history) {
             if (t.q() == null || t.q().isBlank() || t.a() == null || t.a().isBlank()) continue;
-            messages.add(Map.of("role", "user", "content", t.q()));
-            messages.add(Map.of("role", "assistant", "content", t.a()));
+            messages.add(Map.of("role", "user", "content", mask.hide(Mask.plain(t.q()))));
+            messages.add(Map.of("role", "assistant", "content", mask.hide(t.a())));
         }
         messages.add(Map.of("role", "user", "content", question));
         List<Map<String, Object>> defs = usable.stream().map(t -> Map.<String, Object>of("type", "function", "function", Map.of("name", t.name(), "description", t.desc(), "parameters", t.schema()))).toList();
@@ -72,7 +72,7 @@ public class OtherAi {
             List<Map<String, Object>> calls = message.get("tool_calls") instanceof List<?> l ? (List<Map<String, Object>>) l : List.of();
             if (calls.isEmpty()) {
                 String answer = message.get("content") == null ? "" : String.valueOf(message.get("content")).trim();
-                return answer.isEmpty() ? new Outcome("Cevap üretilemedi; soruyu başka sözlerle yeniden sorun.", false, steps, in, out) : new Outcome(answer, true, steps, in, out);
+                return answer.isEmpty() ? new Outcome("Cevap üretilemedi; soruyu başka sözlerle yeniden sorun.", false, steps, in, out) : new Outcome(mask.show(answer), true, steps, in, out);
             }
             // Araç çağıran ileti olduğu gibi geri gönderilir, ardından her çağrının sonucu
             Map<String, Object> echo = new LinkedHashMap<>();
@@ -87,7 +87,7 @@ public class OtherAi {
                 try {
                     if (usable.stream().noneMatch(t -> t.name().equals(name))) throw new Tools.Failed("Bu araç kullanılamıyor");
                     Object args = fn.get("arguments") == null || String.valueOf(fn.get("arguments")).isBlank() ? Map.of() : json.readValue(String.valueOf(fn.get("arguments")), Object.class);
-                    result = tools.call(name, args instanceof Map<?, ?> a ? (Map<String, Object>) a : Map.of(), false, true);
+                    result = mask.hide(tools.call(name, mask.show(args instanceof Map<?, ?> a ? (Map<String, Object>) a : Map.<String, Object>of()), false, true));
                 } catch (Tools.Failed e) {
                     result = "Hata: " + e.getMessage();
                 } catch (RuntimeException e) {
