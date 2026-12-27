@@ -9,7 +9,7 @@ interface Sample { name: string; trigger: string; days: number; minAmount: numbe
 interface Named { id: number; name: string }
 interface Options { triggers: Trigger[]; actions: Action[]; samples: Sample[]; roles: Named[]; users: Named[]; mailReady: boolean }
 interface Rule { id: number; name: string; triggerKey: string; days: number; minAmount: number | null; action: string; target: string | null; targetId: number | null; email: string | null; subject: string | null;
-  message: string; repeatDays: number; active: boolean; lastRun: string | null; lastCount: number | null }
+  message: string; repeatDays: number; active: boolean; lastRun: string | null; lastCount: number | null; url: string | null; secret: string | null }
 interface Hit { id: number; doc: string | null; customer: string | null; amount: number | null; day: string | null }
 interface Preview { total: number; fresh: number; rows: Hit[] }
 interface LogRow { id: number; entityId: number; title: string | null; result: string; ok: boolean; createdAt: string }
@@ -21,7 +21,7 @@ const HINT = 'Yazının içinde şunlar kendiliğinden dolar: {musteri}, {belge}
 function summary(r: Rule, o: Options) {
   const t = o.triggers.find((x) => x.key === r.triggerKey);
   const who = r.action === 'NOTIFY' ? (r.target === 'ROLE' ? o.roles.find((x) => x.id === r.targetId)?.name : r.target === 'USER' ? o.users.find((x) => x.id === r.targetId)?.name : TARGETS.find(([k]) => k === r.target)?.[1].replace(/ \(.*/, '')) : r.action === 'EMAIL' ? r.email : 'müşteri';
-  return `${t?.name ?? 'Uygulaması kapalı'}${t?.daysLabel ? `, ${r.days} gün` : ''}${r.minAmount ? `, en az ${money(r.minAmount)}` : ''} → ${r.action === 'ORDER' ? 'sipariş taslağı' : `${r.action === 'NOTIFY' ? 'bildirim' : 'e-posta'}: ${who ?? ''}`}`;
+  return `${t?.name ?? 'Uygulaması kapalı'}${t?.daysLabel ? `, ${r.days} gün` : ''}${r.minAmount ? `, en az ${money(r.minAmount)}` : ''} → ${r.action === 'ORDER' ? 'sipariş taslağı' : r.action === 'WEBHOOK' ? 'adrese haber' : `${r.action === 'NOTIFY' ? 'bildirim' : 'e-posta'}: ${who ?? ''}`}`;
 }
 
 /** Ayarlar > Otomasyon: "şu olunca şunu yap" kuralları. Yalnız yönetici görür. */
@@ -79,6 +79,7 @@ function RuleForm({ o, t, rule, sample, busy, onClose, onSubmit }: { o: Options;
     { name: 'roleId', label: 'Rol', type: 'select', half: true, options: o.roles.map((r) => ({ value: String(r.id), label: r.name })), show: (v) => v.action === 'NOTIFY' && v.target === 'ROLE' },
     { name: 'userId', label: 'Kişi', type: 'select', half: true, options: o.users.map((u) => ({ value: String(u.id), label: u.name })), show: (v) => v.action === 'NOTIFY' && v.target === 'USER' },
     { name: 'email', label: 'E-posta adresi', type: 'email', show: (v) => v.action === 'EMAIL' },
+    { name: 'url', label: 'Haber verilecek adres', show: (v) => v.action === 'WEBHOOK', hint: 'https:// ile başlamalı. Kaydın bilgisi bu adrese gönderilir; gönderimi doğrulamak için gizli anahtar kuralın sayfasında yazar.' },
     { name: 'subject', label: 'E-postanın konusu', show: (v) => v.action === 'EMAIL' || v.action === 'EMAIL_CUSTOMER', hint: 'Boş bırakırsanız kuralın adı yazılır.' },
     { name: 'message', label: 'Yazı', type: 'area', required: true, hint: HINT, show: (v) => v.action !== 'ORDER' },
     ...(t.event ? [] : [{ name: 'repeatDays', label: 'Aynı kayıt için kaç günde bir yinelensin?', type: 'int' as const, hint: '0 yazarsanız her kayıt için yalnızca bir kez çalışır.' }]),
@@ -90,7 +91,7 @@ function RuleForm({ o, t, rule, sample, busy, onClose, onSubmit }: { o: Options;
   return <FormPage title={rule ? rule.name : 'Yeni kural'} sub={`${t.event ? 'Olduğu anda' : 'Her sabah'}: ${t.name}`} busy={busy} onClose={onClose} fields={fields} initial={initial}
     extra={!o.mailReady && <p className="muted">E-posta hesabı girilmemiş; e-posta gönderen kural çalışmaz. <Link to="/ayarlar/eposta"><u>E-posta ayarı</u></Link></p>}
     onSubmit={(v) => onSubmit({ name: v.name, triggerKey: t.key, days: v.days ?? 0, minAmount: v.minAmount ?? null, action: v.action, target: v.action === 'NOTIFY' ? v.target : null,
-      targetId: v.action === 'NOTIFY' ? (v.target === 'ROLE' ? Number(v.roleId) || null : v.target === 'USER' ? Number(v.userId) || null : null) : null, email: v.email ?? null, subject: v.subject ?? null, message: v.message ?? t.sample,
+      targetId: v.action === 'NOTIFY' ? (v.target === 'ROLE' ? Number(v.roleId) || null : v.target === 'USER' ? Number(v.userId) || null : null) : null, email: v.email ?? null, url: v.url ?? null, subject: v.subject ?? null, message: v.message ?? t.sample,
       repeatDays: v.repeatDays ?? 0, active: v.active })} />;
 }
 
@@ -106,10 +107,10 @@ function RulePage({ rule: r, o, onOpen }: { rule: Rule; o: Options; onOpen: (sub
       <span className={`badge ${r.active ? 'green' : 'gray'}`}>{r.active ? 'Açık' : 'Kapalı'}</span>
       {t && <button className="btn small" onClick={() => onOpen(`duzenle:${r.id}`)}>Düzenle</button>}
       {timed && <ConfirmButton className="btn small primary" label="Şimdi çalıştır" confirm="Çalıştır" disabled={send.isPending || !preview.data?.fresh}
-        question={`${preview.data?.fresh ?? 0} kayıt için ${r.action === 'ORDER' ? 'sipariş taslağı hazırlanacak' : r.action === 'NOTIFY' ? 'bildirim gönderilecek' : 'e-posta gönderilecek'}. Bir çalışmada en çok 200 kayıt işlenir.`} onConfirm={run} />}</>}>
+        question={`${preview.data?.fresh ?? 0} kayıt için ${r.action === 'ORDER' ? 'sipariş taslağı hazırlanacak' : r.action === 'NOTIFY' ? 'bildirim gönderilecek' : r.action === 'WEBHOOK' ? 'adrese haber verilecek' : 'e-posta gönderilecek'}. Bir çalışmada en çok 200 kayıt işlenir.`} onConfirm={run} />}</>}>
       <Card title="Kural">
         <Facts items={[['Ne olunca', t?.name], ['Koşul', [t?.daysLabel && `${r.days} gün`, r.minAmount != null && `en az ${money(r.minAmount)}`].filter(Boolean).join(', ') || null], ['Ne yapılır', o.actions.find((a) => a.key === r.action)?.name],
-          ['Kime', r.action !== 'ORDER' && summary(r, o).split(': ').pop()], ['Konu', r.subject], ['Yazı', r.action !== 'ORDER' && <span className="pre">{r.message}</span>], ['Yineleme', timed ? (r.repeatDays ? `${r.repeatDays} günde bir` : 'Her kayıt için bir kez') : null],
+          ['Kime', r.action !== 'ORDER' && r.action !== 'WEBHOOK' && summary(r, o).split(': ').pop()], ['Adres', r.action === 'WEBHOOK' && r.url], ['İmza anahtarı', r.action === 'WEBHOOK' && r.secret && <code>{r.secret}</code>], ['Konu', r.subject], ['Yazı', r.action !== 'ORDER' && <span className="pre">{r.message}</span>], ['Yineleme', timed ? (r.repeatDays ? `${r.repeatDays} günde bir` : 'Her kayıt için bir kez') : null],
           ['Son çalışma', r.lastRun && `${moment(r.lastRun)}, ${num(r.lastCount ?? 0)} kayıt`]]} />
       </Card>
       {timed && <Card title="Şu an bekleyen kayıtlar" sub="Kural çalıştığında işleyeceği kayıtlar; daha önce işledikleri sayılmaz">

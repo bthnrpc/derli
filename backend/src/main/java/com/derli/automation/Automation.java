@@ -130,6 +130,7 @@ public class Automation {
             new Action("NOTIFY", "Bildirim gönder", "Program içinde, seçilen kişilerin bildirimlerine düşer"),
             new Action("EMAIL_CUSTOMER", "Müşteriye e-posta gönder", "Müşteri kartındaki adrese gider; aynı müşterinin kayıtları tek iletide toplanır"),
             new Action("EMAIL", "Belirli bir adrese e-posta gönder", "Örn. muhasebeciye ya da yöneticiye"),
+            new Action("WEBHOOK", "Bir adrese haber ver", "Başka bir programa (internet siteniz, kendi yazılımınız) kaydın bilgisi gönderilir"),
             new Action("ORDER", "Sipariş taslağına ekle", "Azalan ürün tedarikçisinin sipariş taslağına eklenir; siparişi siz gözden geçirip verirsiniz"));
 
     /** Hazır kural önerisi: formu doldurur, kendiliğinden kural açmaz. Yalnızca tetikleyicisinin uygulaması açıkken önerilir. */
@@ -154,12 +155,14 @@ public class Automation {
     private final Balances balances;
     private final Background background;
     private final com.derli.purchase.OrderController orders;
+    private final com.derli.api.Outbound outbound;
+    private final tools.jackson.databind.ObjectMapper json;
 
     public record Rule(Long id, String name, String triggerKey, int days, BigDecimal minAmount, String action, String target, Long targetId, String email, String subject, String message, int repeatDays,
-                       boolean active, Instant lastRun, Integer lastCount) {}
+                       boolean active, Instant lastRun, Integer lastCount, String url, String secret) {}
     public record Input(@NotBlank @Size(max = 160) String name, @NotBlank String triggerKey, @Min(0) @Max(3650) Integer days, @PositiveOrZero @Digits(integer = 12, fraction = 2) BigDecimal minAmount,
                         @NotBlank String action, @Pattern(regexp = "OWNER|ROLE|USER|ADMINS") String target, Long targetId, @Email @Size(max = 200) String email, @Size(max = 200) String subject,
-                        @NotBlank @Size(max = 2000) String message, @Min(0) @Max(365) Integer repeatDays, Boolean active) {}
+                        @NotBlank @Size(max = 2000) String message, @Min(0) @Max(365) Integer repeatDays, Boolean active, @Size(max = 500) String url) {}
     public record Named(Long id, String name) {}
     public record Options(List<Trigger> triggers, List<Action> actions, List<Sample> samples, List<Named> roles, List<Named> users, boolean mailReady) {}
     /** Tetikleyicinin bulduğu kayıt. */
@@ -190,7 +193,7 @@ public class Automation {
     @GetMapping("/rules")
     @Transactional(readOnly = true)
     List<Rule> rules() {
-        return jdbc.sql("select id, name, trigger_key, days, min_amount, action, target, target_id, email, subject, message, repeat_days, active, last_run, last_count from automation_rule order by active desc, id").query(Rule.class).list();
+        return jdbc.sql("select id, name, trigger_key, days, min_amount, action, target, target_id, email, subject, message, repeat_days, active, last_run, last_count, url, secret from automation_rule order by active desc, id").query(Rule.class).list();
     }
 
     private Rule rule(Long id) {
@@ -202,8 +205,8 @@ public class Automation {
     Rule create(@Valid @RequestBody Input in) {
         check(in);
         Long id = bind(jdbc.sql("""
-                insert into automation_rule (name, trigger_key, days, min_amount, action, target, target_id, email, subject, message, repeat_days, active)
-                values (:name, :trigger, :days, :min, :action, :target, :targetId, :email, :subject, :message, :repeat, :active) returning id
+                insert into automation_rule (name, trigger_key, days, min_amount, action, target, target_id, email, subject, message, repeat_days, active, url, secret)
+                values (:name, :trigger, :days, :min, :action, :target, :targetId, :email, :subject, :message, :repeat, :active, :url, :secret) returning id
                 """), in).query(Long.class).single();
         return rule(id);
     }
@@ -215,7 +218,7 @@ public class Automation {
         check(in);
         bind(jdbc.sql("""
                 update automation_rule set name = :name, trigger_key = :trigger, days = :days, min_amount = :min, action = :action, target = :target, target_id = :targetId, email = :email,
-                       subject = :subject, message = :message, repeat_days = :repeat, active = :active where id = :id
+                       subject = :subject, message = :message, repeat_days = :repeat, active = :active, url = :url, secret = coalesce(secret, :secret) where id = :id
                 """), in).param("id", id).update();
         return rule(id);
     }
@@ -232,7 +235,10 @@ public class Automation {
         return spec.param("name", in.name().trim()).param("trigger", in.triggerKey()).param("days", in.days() == null ? 0 : in.days()).param("min", in.minAmount(), Types.NUMERIC).param("action", in.action())
                 .param("target", notify ? in.target() : null, Types.VARCHAR).param("targetId", notify ? in.targetId() : null, Types.BIGINT).param("email", in.action().equals("EMAIL") ? in.email().trim() : null, Types.VARCHAR)
                 .param("subject", notify || in.subject() == null || in.subject().isBlank() ? null : in.subject().trim(), Types.VARCHAR).param("message", in.message().trim())
-                .param("repeat", in.repeatDays() == null ? 0 : in.repeatDays()).param("active", in.active() == null || in.active());
+                .param("repeat", in.repeatDays() == null ? 0 : in.repeatDays()).param("active", in.active() == null || in.active())
+                .param("url", in.action().equals("WEBHOOK") ? in.url().trim() : null, Types.VARCHAR)
+                // İmza anahtarı kural ilk kez "adrese haber ver" olduğunda üretilir ve sonra değişmez
+                .param("secret", in.action().equals("WEBHOOK") ? java.util.HexFormat.of().formatHex(new java.security.SecureRandom().generateSeed(24)) : null, Types.VARCHAR);
     }
 
     private void check(Input in) {
@@ -246,6 +252,10 @@ public class Automation {
             }
             case "EMAIL" -> {
                 if (in.email() == null || in.email().isBlank()) throw ApiException.rule("E-posta adresini yazın");
+            }
+            case "WEBHOOK" -> {
+                if (in.url() == null || in.url().isBlank()) throw ApiException.rule("Haber verilecek adresi yazın");
+                outbound.check(in.url());
             }
             case "EMAIL_CUSTOMER" -> {
                 if (t.key().equals("stok.azaldi") || t.key().equals("parti.sonkullanma")) throw ApiException.rule("Bu tetikleyicide müşteri yoktur; bildirim ya da belirli adrese e-posta seçin");
@@ -315,7 +325,7 @@ public class Automation {
         if (t == null || !open(t)) return;
         List<Rule> active;
         try {
-            active = jdbc.sql("select id, name, trigger_key, days, min_amount, action, target, target_id, email, subject, message, repeat_days, active, last_run, last_count from automation_rule where active and trigger_key = :k")
+            active = jdbc.sql("select id, name, trigger_key, days, min_amount, action, target, target_id, email, subject, message, repeat_days, active, last_run, last_count, url, secret from automation_rule where active and trigger_key = :k")
                     .param("k", t.key()).query(Rule.class).list();
         } catch (RuntimeException ex) {
             return;
@@ -391,6 +401,21 @@ public class Automation {
                 ok = true;
                 if (result.startsWith("Sipariş taslağına"))
                     notifier.sendFromOutside(jdbc.sql("select a.id from app_user a where a.active and " + com.derli.security.Access.sqlCan("a", com.derli.security.Access.SATINALMA)).query(Long.class).list(), h.doc() + " azaldı. " + result, "/siparisler");
+            } else if (r.action().equals("WEBHOOK")) {
+                Map<String, Object> body = new LinkedHashMap<>();
+                body.put("kural", r.name());
+                body.put("olay", t.key());
+                body.put("kayit", t.entity());
+                body.put("id", h.id());
+                body.put("belge", h.doc());
+                body.put("musteriId", h.customerId());
+                body.put("musteri", h.customer());
+                body.put("tutar", h.amount());
+                body.put("tarih", h.day() == null ? null : h.day().toString());
+                body.put("mesaj", text);
+                body.put("gonderildi", Instant.now().toString());
+                ok = outbound.post(r.url(), r.secret(), json.writeValueAsString(body));
+                result = ok ? "Adrese haber verildi" : "Adrese haber verilemedi (adres cevap vermedi)";
             } else if (r.action().equals("EMAIL")) {
                 ok = mail.trySend(r.email(), fill(r.subject() == null ? r.name() : r.subject(), r, List.of(h)), text);
                 result = ok ? "E-posta gönderildi: " + r.email() : "E-posta gönderilemedi (Ayarlar, E-posta)";

@@ -32,6 +32,7 @@ import { Pos, PosDay } from './pages/Pos';
 import { HelpPage, HelpRequests, NewHelp, publicHelpPage } from './pages/Help';
 import { Finance } from './pages/Finance';
 import { PortalLinks, publicPortalPage } from './pages/Portal';
+import { AskBody, publicApiDocs, useAssistant } from './pages/ApiSettings';
 import { BankLines } from './pages/Bank';
 import { Reports } from './pages/Reports';
 import { ServicePlan } from './pages/Planning';
@@ -64,7 +65,7 @@ const boot = (window as unknown as { __derli?: { signup?: SignupInfo; guest?: bo
 export function App() {
   const me = useGet<Me>('/auth/me');
   // Herkese açık destek formu ve izleme sayfası oturum aramaz
-  const open = publicHelpPage() ?? publicPortalPage() ?? publicAuthPage() ?? publicLegalPage();
+  const open = publicHelpPage() ?? publicPortalPage() ?? publicApiDocs() ?? publicAuthPage() ?? publicLegalPage();
   if (open) return open;
   // Sunucu sayfayla birlikte ziyaretçinin oturumu olmadığını söylediyse cevabı beklemeden giriş ya da tanıtım çizilir; arada başka ekran görünüp kaybolmaz
   if (me.isPending) return boot?.guest ? <Login /> : <p className="hint">Yükleniyor…</p>;
@@ -82,7 +83,9 @@ function Shell({ user }: { user: Me }) {
   const unseen = inbox.data?.unseen ?? 0;
   const has = (m: string) => user.modules.includes(m);
   const [drawer, setDrawer] = useState(false);
-  const [panel, setPanel] = useState<'bildirim' | 'hesap' | 'ara' | null>(null);
+  const [panel, setPanel] = useState<'bildirim' | 'hesap' | 'ara' | 'sor' | null>(null);
+  const assistant = useAssistant();
+  const canAsk = !!assistant?.enabled && assistant.ready;
   useEffect(() => {
     if (!panel) return;
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('.dd-menu')) setPanel(null); };
@@ -102,6 +105,7 @@ function Shell({ user }: { user: Me }) {
         {current ? <Link to={current.path} className="bar-module"><ModuleIcon m={current} size={30} />{current.name}</Link> : <Link to="/" className="brand">derlip</Link>}
         <nav aria-label="Uygulama menüsü">{current && current.links.length > 1 && current.links.map(([to, label, sub]) => <NavItem key={to} to={to} label={label} sub={sub} />)}</nav>
         <button className="bar-search" aria-expanded={panel === 'ara'} onClick={() => setPanel(panel === 'ara' ? null : 'ara')}><Icon d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4" /><span>Ara</span></button>
+        {canAsk && <button className="bar-search bar-ask" aria-expanded={panel === 'sor'} onClick={() => setPanel(panel === 'sor' ? null : 'sor')}><Icon d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8zM18.5 15l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z" /><span>Sor</span></button>}
         <BranchLabel onClick={() => setPanel(panel === 'hesap' ? null : 'hesap')} />
         <button className="bell" aria-expanded={panel === 'bildirim'} aria-label={unseen ? `Bildirimler, ${unseen} yeni` : 'Bildirimler'} onClick={() => setPanel(panel === 'bildirim' ? null : 'bildirim')}><Icon d={BELL} />{unseen > 0 && <b>{unseen > 99 ? '99+' : unseen}</b>}</button>
         <button className="avatar" aria-expanded={panel === 'hesap'} aria-label={`Hesabım: ${user.fullName}`} title={user.fullName} onClick={() => setPanel(panel === 'hesap' ? null : 'hesap')}>{user.fullName.split(' ').map((w) => w[0]).slice(0, 2).join('')}</button>
@@ -113,7 +117,7 @@ function Shell({ user }: { user: Me }) {
         <div className="panel-back" onPointerDown={(e) => { if (e.target === e.currentTarget) setPanel(null); }}>
           <aside className={`panel ${panel}`} aria-label={PANELS[panel]} onClick={(e) => { if ((e.target as HTMLElement).closest('a')) setPanel(null); }}>
             <header><h2>{PANELS[panel]}</h2>{panel === 'bildirim' && <SeenButton />}<button className="icon-btn" aria-label="Kapat" onClick={() => setPanel(null)}><Icon d="M6 6l12 12M18 6L6 18" /></button></header>
-            <div className="panel-body">{panel === 'hesap' ? <AccountRows me={user} /> : panel === 'ara' ? <SearchBody me={user} /> : <NotificationList />}</div>
+            <div className="panel-body">{panel === 'hesap' ? <AccountRows me={user} /> : panel === 'ara' ? <SearchBody me={user} /> : panel === 'sor' ? <AskBody /> : <NotificationList />}</div>
           </aside>
         </div>
       )}
@@ -123,6 +127,7 @@ function Shell({ user }: { user: Me }) {
         {current ? <Link to={current.path} className="bar-module"><ModuleIcon m={current} size={26} />{current.name}</Link> : <Link to="/" className="brand">derlip</Link>}
         <span className="mbar-right">
           <BranchLabel onClick={() => setPanel('hesap')} />
+          {canAsk && <button className="icon-btn" aria-label="Soruyla sor" aria-expanded={panel === 'sor'} onClick={() => setPanel('sor')}><Icon d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8zM18.5 15l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z" /></button>}
           <button className="icon-btn" aria-label="Ara" aria-expanded={panel === 'ara'} onClick={() => setPanel('ara')}><Icon d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4" /></button>
           <button className="icon-btn mbell" aria-label={unseen ? `Bildirimler, ${unseen} yeni` : 'Bildirimler'} aria-expanded={panel === 'bildirim'} onClick={() => setPanel('bildirim')}><Icon d={BELL} />{unseen > 0 && <b>{unseen > 99 ? '99+' : unseen}</b>}</button>
           <button className="avatar" aria-label={`Hesabım: ${user.fullName}`} aria-expanded={panel === 'hesap'} onClick={() => setPanel('hesap')}>{user.fullName.split(' ').map((w) => w[0]).slice(0, 2).join('')}</button>
@@ -329,7 +334,7 @@ function BranchLabel({ onClick }: { onClick: () => void }) {
   return <button className="bar-branch" onClick={onClick} title="Şube seçimi">{!picked.length ? 'Bütün şubeler' : picked.length === 1 ? name(picked[0]) : `${picked.length} şube`}</button>;
 }
 
-const PANELS = { hesap: 'Hesabım', bildirim: 'Bildirimler', ara: 'Ara' };
+const PANELS = { hesap: 'Hesabım', bildirim: 'Bildirimler', ara: 'Ara', sor: 'Soruyla sor' };
 /** Açık uygulamalar; bilgisayarda sol üst kutucuğun altında, telefonda alt menüdeki panelde. */
 const AppGrid = ({ modules }: { modules: Module[] }) => {
   const { pathname } = useLocation();

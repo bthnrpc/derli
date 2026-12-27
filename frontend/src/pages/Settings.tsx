@@ -13,6 +13,7 @@ import { ApprovalRules } from './Requests';
 import { HelpSettings } from './Help';
 import { SubscriptionSettings } from './Subscriptions';
 import { AutomationSettings } from './Automation';
+import { ApiSettings } from './ApiSettings';
 
 const SECTIONS: { key: string; name: string; desc: string; needs?: string; admin?: boolean; lists: DefinitionKind[]; fields: (keyof Settings)[] }[] = [
   { key: 'genel', name: 'Genel', desc: 'Firma bilgileri ve adres', lists: [], fields: ['companyName', 'taxNo', 'taxOffice', 'address', 'district', 'city', 'phone', 'email'] },
@@ -29,6 +30,7 @@ const SECTIONS: { key: string; name: string; desc: string; needs?: string; admin
   { key: 'destek', name: 'Yardım masası', desc: 'Konu türleri, cevap süresi hedefi, herkese açık form', needs: 'destek', lists: ['HELP_TYPE'], fields: [] },
   { key: 'kullanici', name: 'Kullanıcılar', desc: 'Kim girebilir, hangi rolde', admin: true, lists: [], fields: [] },
   { key: 'otomasyon', name: 'Otomasyon', desc: 'Şu olunca şunu yap: hatırlatma, bildirim, müşteriye e-posta', admin: true, lists: [], fields: [] },
+  { key: 'api', name: 'API ve yapay zekâ', desc: 'Soruyla sor kutusu; başka programlar ve yapay zekâ araçları için bağlantı anahtarları', admin: true, lists: [], fields: [] },
   { key: 'eposta', name: 'E-posta', desc: 'Fatura ve teklifin müşteriye gideceği hesap', admin: true, lists: [], fields: [] },
   { key: 'aktar', name: "Excel'den aktarım", desc: 'Müşteri, ürün ve cihaz listesini toplu ekleyin', admin: true, lists: [], fields: [] },
   { key: 'sirket', name: 'Şirket ve şubeler', desc: 'Birden fazla şirketiniz ya da şubeniz varsa burada tanımlayın', admin: true, lists: [], fields: [] },
@@ -79,6 +81,7 @@ export function SettingsPage({ me }: { me: Me }) {
   if (s.key === 'rol') return <Roles />;
   if (s.key === 'eposta') return <MailSettings />;
   if (s.key === 'otomasyon') return <AutomationSettings />;
+  if (s.key === 'api') return <ApiSettings />;
   if (s.key === 'aktar') return <ImportPage />;
   if (s.key === 'sirket') return <OrgSettings />;
   return <Section key={s.key} s={s} admin={admin} />;

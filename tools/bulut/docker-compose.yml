@@ -47,6 +47,9 @@ services:
       DERLI_TRIAL_DAYS: ${DERLI_TRIAL_DAYS:-10}
       DERLI_SIGNUP_VERIFY: ${DERLI_SIGNUP_VERIFY:-true}
       DERLI_SIGNUP_CODE: ${DERLI_SIGNUP_CODE:-}
+      DERLI_AI_KEY: ${DERLI_AI_KEY:-}
+      DERLI_AI_MODEL: ${DERLI_AI_MODEL:-claude-opus-5-6}
+      DERLI_AI_DAILY: ${DERLI_AI_DAILY:-40}
       DERLI_MODULES: ${DERLI_MODULES:-servis,stok,satis,proje,personel,talep,firsat,abonelik,kiralama,pos,destek,uretim,portal}
       DERLI_PAID_MODULES: ${DERLI_PAID_MODULES:-}
       DERLI_FILES_DIR: /uygulama/dosyalar

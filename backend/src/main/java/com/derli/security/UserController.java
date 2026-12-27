@@ -41,7 +41,7 @@ public class UserController {
     @GetMapping
     List<UserDto> list() {
         var roles = roles();
-        return users.findAllByOrderByFullName().stream().map(u -> dto(u, roles)).toList();
+        return users.findAllByOrderByFullName().stream().filter(u -> !u.isService()).map(u -> dto(u, roles)).toList();
     }
 
     @PostMapping

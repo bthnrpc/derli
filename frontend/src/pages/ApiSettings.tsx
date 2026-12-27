@@ -1,0 +1,257 @@
+import { type ReactElement, useEffect, useRef, useState } from 'react';
+import { api, useGet, useSend } from '../api';
+import { day, moment } from '../format';
+import { toast } from '../toast';
+import { Card, ConfirmButton, Facts, type FieldSpec, FormPage, Page, Row, useSub } from '../ui';
+
+interface KeyRow { id: number; name: string; prefix: string; roleId: number; roleName: string | null; canWrite: boolean; urlOk: boolean; expiresOn: string | null; createdAt: string; lastUsedAt: string | null }
+interface Created { key: KeyRow; token: string }
+interface Named { id: number; name: string }
+interface Status { enabled: boolean; ready: boolean; ownKey: boolean; platformKey: boolean; usedToday: number; dailyLimit: number }
+interface Asked { id: number; user: string; question: string; tools: string | null; ok: boolean; createdAt: string }
+interface Docs { endpoints: { method: string; path: string; group: string; title: string; desc: string; list: boolean; writes: boolean; body: string | null }[]; tools: { name: string; title: string; desc: string; write: boolean }[] }
+
+const copy = (text: string) => navigator.clipboard.writeText(text).then(() => toast('Kopyalandı'), () => toast('Kopyalanamadı; elle seçip kopyalayın', true));
+
+/** Kopyalanabilen tek satır: adres, anahtar ya da komut. */
+function Copy({ label, text }: { label: string; text: string }) {
+  return (
+    <div className="copy-row">
+      <small>{label}</small>
+      <code>{text}</code>
+      <button type="button" className="btn small" data-view onClick={() => copy(text)}>Kopyala</button>
+    </div>
+  );
+}
+
+/** Ayarlar > API ve yapay zekâ: soruyla sor kutusu ve başka programların bağlandığı anahtarlar. Yalnız yönetici görür. */
+export function ApiSettings() {
+  const keys = useGet<KeyRow[]>('/keys');
+  const options = useGet<{ roles: Named[] }>('/keys/options');
+  const status = useGet<Status>('/assistant');
+  const [sub, open] = useSub();
+  const [made, setMade] = useState<Created | null>(null);
+  const create = useSend<Created>();
+  const send = useSend('Kaydedildi');
+  const origin = window.location.origin;
+
+  if (sub === 'yeni') {
+    const fields: FieldSpec[] = [
+      { name: 'name', label: 'Anahtarın adı', required: true, hint: 'Nerede kullanılacağını yazın: "İnternet sitesi", "Muhasebe programı", "Yapay zekâ" gibi. Yaptığı işler geçmişte bu adla görünür.' },
+      { name: 'roleId', label: 'Rol', type: 'select', required: true, options: (options.data?.roles ?? []).map((r) => ({ value: String(r.id), label: r.name })),
+        hint: 'Anahtar bu rolün gördüğünü görür. Yalnızca gereken yetkiyi taşıyan bir rol seçin; gerekirse Roller ve yetkiler\'den dar bir rol açın.' },
+      { name: 'canWrite', label: 'Kayıt açabilsin', type: 'check', hint: 'Kapalıyken anahtar yalnızca okur: hiçbir kaydı açamaz, değiştiremez. Yapay zekâ için açarsanız yalnızca müşteri, teklif taslağı, servis kaydı ve not açabilir.' },
+      { name: 'days', label: 'Geçerlilik', type: 'select', options: [{ value: '', label: 'Süresiz' }, { value: '30', label: '30 gün' }, { value: '90', label: '90 gün' }, { value: '365', label: '1 yıl' }] },
+      { name: 'urlOk', label: 'Anahtar adresin içinde gönderilebilsin', type: 'check', show: (v) => !v.canWrite,
+        hint: 'Yalnızca anahtarı başlıkta gönderemeyen yapay zekâ araçları için. Adres, anahtarın kendisi olur: kimseyle paylaşmayın.' },
+    ];
+    return <FormPage title="Yeni anahtar" sub="Anahtar yalnızca bir kez gösterilir" busy={create.isPending} onClose={() => open(null)} fields={fields} initial={{ canWrite: false, urlOk: false, days: '' }} submit="Anahtarı oluştur"
+      extra={!options.data?.roles.length && <p className="muted">Önce Ayarlar, Roller ve yetkiler'den bir rol açın.</p>}
+      onSubmit={(v) => create.mutate({ path: '/keys', body: { name: v.name, roleId: Number(v.roleId), canWrite: !!v.canWrite, urlOk: !v.canWrite && !!v.urlOk, days: v.days ? Number(v.days) : null } },
+        { onSuccess: (c) => { setMade(c); open(null); } })} />;
+  }
+  if (sub === 'sorular') return <AskedList onBack={() => open(null)} />;
+  if (sub === 'anahtar' && status.data) return <KeyForm status={status.data} onClose={() => open(null)} />;
+
+  const s = status.data;
+  return (
+    <Page title="API ve yapay zekâ" back="/ayarlar" narrow action={<button className="btn primary small" onClick={() => { setMade(null); open('yeni'); }}>Yeni anahtar</button>}>
+      {made && (
+        <Card title={`Anahtar hazır: ${made.key.name}`} sub="Bu anahtar bir daha gösterilmez. Şimdi kopyalayıp kullanacağınız yere yazın; kaybederseniz silip yenisini açın.">
+          <Copy label="Anahtar" text={made.token} />
+          <Copy label="API adresi" text={`${origin}/api/v1`} />
+          <Copy label="Yapay zekâ bağlantı adresi (MCP)" text={`${origin}/api/mcp`} />
+          {made.key.urlOk && <Copy label="Başlık gönderemeyen araçlar için adres" text={`${origin}/api/mcp/k/${made.token}`} />}
+          <Copy label="Claude Code'a eklemek için" text={`claude mcp add --transport http derlip ${origin}/api/mcp --header "Authorization: Bearer ${made.token}"`} />
+          <p className="muted">Her istekte şu başlık gönderilir: <code>Authorization: Bearer {made.token.slice(0, 8)}…</code>. Adresler ve örnekler <a href="/gelistirici" target="_blank" rel="noreferrer"><u>belge sayfasında</u></a>.</p>
+          <div className="actions"><button className="btn small" onClick={() => setMade(null)}>Kopyaladım, kapat</button></div>
+        </Card>
+      )}
+
+      <Card title="Soruyla sor" sub="Üst çubuktaki kutuya düz Türkçe soru yazılır: “bu ay en çok kime satış yaptık”, “gecikmiş alacağım ne kadar”. Cevap firmanızın kayıtlarından gelir; soran kişi yalnızca yetkisi olan veriyi görür, kutu hiçbir kaydı değiştirmez.">
+        {s && <>
+          <Facts items={[['Durum', s.enabled ? (s.ready ? 'Açık' : 'Açık, ama yapay zekâ anahtarı girilmemiş') : 'Kapalı'],
+            ['Yapay zekâ anahtarı', s.ownKey ? 'Firmanın kendi anahtarı kayıtlı' : s.platformKey ? 'Kurulumun anahtarı kullanılıyor' : 'Yok'],
+            ['Bugün sorulan', s.dailyLimit ? `${s.usedToday} / ${s.dailyLimit}` : String(s.usedToday)]]} />
+          <p className="who-note">Açıkken, sorulan soru ve cevap için gereken kayıtlar (müşteri adı, tutar gibi) cevabı üretmek üzere Anthropic'in Claude hizmetine gönderilir. Kapalıyken hiçbir veri gönderilmez.</p>
+          <div className="actions">
+            <button className={`btn small ${s.enabled ? '' : 'primary'}`} disabled={send.isPending} onClick={() => send.mutate({ path: '/assistant/config', method: 'PUT', body: { enabled: !s.enabled } })}>{s.enabled ? 'Kapat' : 'Aç'}</button>
+            <button className="btn small" onClick={() => open('anahtar')}>{s.ownKey ? 'Anahtarı değiştir' : 'Kendi anahtarımı gir'}</button>
+            {s.ownKey && <ConfirmButton className="btn small" label="Anahtarı sil" confirm="Sil" question="Firmanın yapay zekâ anahtarı silinecek." onConfirm={() => send.mutate({ path: '/assistant/config', method: 'PUT', body: { enabled: s.enabled, apiKey: '' } })} />}
+            <button className="btn small" data-view onClick={() => open('sorular')}>Sorulanlar</button>
+          </div>
+        </>}
+      </Card>
+
+      <Card title="Bağlantı anahtarları" sub="Başka bir program (internet siteniz, e-ticaret, muhasebe) ya da bir yapay zekâ aracı (Claude, ChatGPT) Derlip'e anahtarla bağlanır. Her bağlantıya ayrı anahtar açın; biri sızarsa yalnızca onu silersiniz.">
+        {(keys.data ?? []).map((k) => (
+          <Row key={k.id} title={k.name} sub={[k.roleName ?? 'Rolü silinmiş', k.canWrite ? 'kayıt açabilir' : 'yalnızca okur', k.urlOk && 'adreste gönderilebilir', k.expiresOn && `${day(k.expiresOn)} tarihine kadar`,
+            k.lastUsedAt ? `son kullanım ${moment(k.lastUsedAt)}` : 'hiç kullanılmadı'].filter(Boolean).join(', ')}
+            right={<ConfirmButton className="btn small danger" label="Sil" confirm="Sil" question={`"${k.name}" anahtarı silinecek; bu anahtarı kullanan bağlantı o anda kesilir.`}
+              onConfirm={() => send.mutate({ path: `/keys/${k.id}`, method: 'DELETE' })} />} />
+        ))}
+        {keys.data && !keys.data.length && <p className="muted">Henüz anahtar yok.</p>}
+      </Card>
+
+      <Card title="Nasıl bağlanılır?">
+        <Copy label="API adresi" text={`${origin}/api/v1`} />
+        <Copy label="Yapay zekâ bağlantı adresi (MCP)" text={`${origin}/api/mcp`} />
+        <p className="muted">Adreslerin listesi, örnek istekler ve yapay zekânın kullanabildiği araçlar <a href="/gelistirici" target="_blank" rel="noreferrer"><u>belge sayfasındadır</u></a>; yazılımcınıza bu sayfayı ve anahtarı verin.
+          Bir şey olduğunda başka bir programa haber vermek için Ayarlar, Otomasyon'da “Bir adrese haber ver” eylemini kullanın.</p>
+      </Card>
+    </Page>
+  );
+}
+
+function KeyForm({ status, onClose }: { status: Status; onClose: () => void }) {
+  const send = useSend('Anahtar kaydedildi');
+  return <FormPage title="Yapay zekâ anahtarı" sub="Claude API anahtarı; şifreli saklanır ve bir daha gösterilmez" busy={send.isPending} onClose={onClose}
+    fields={[{ name: 'apiKey', label: 'Anahtar', type: 'password', required: true, hint: 'Anthropic Console\'dan alınır (sk-ant- ile başlar). Kendi anahtarınızla günlük soru sınırı uygulanmaz; kullanım ücreti doğrudan sizin hesabınıza yansır.' }]}
+    onSubmit={(v) => send.mutate({ path: '/assistant/config', method: 'PUT', body: { enabled: status.enabled, apiKey: v.apiKey } }, { onSuccess: onClose })} />;
+}
+
+function AskedList({ onBack }: { onBack: () => void }) {
+  const log = useGet<Asked[]>('/assistant/log');
+  return (
+    <Page title="Sorulanlar" sub="Son 100 soru" onBack={onBack} narrow>
+      <Card>
+        {(log.data ?? []).map((l) => <Row key={l.id} title={l.question} sub={[l.user, l.tools ? `bakılan: ${l.tools}` : null, !l.ok && 'cevap verilemedi'].filter(Boolean).join(', ')} right={<small>{moment(l.createdAt)}</small>} />)}
+        {log.data && !log.data.length && <p className="muted">Henüz soru sorulmadı.</p>}
+      </Card>
+    </Page>
+  );
+}
+
+// ---- Soruyla sor paneli
+
+interface Turn { q: string; a?: string; steps?: string[]; failed?: boolean }
+/** Konuşma panel kapanınca kaybolmasın diye bileşenin dışında durur; sayfa yenilenince sıfırlanır, hiçbir yere kaydedilmez. */
+let talk: Turn[] = [];
+
+const SAMPLES = ['Gecikmiş alacağım ne kadar, en çok kimde?', 'Bu yıl aylara göre satışım nasıl?', 'Stoğu azalan ürünler hangileri?'];
+
+export function useAssistant() {
+  return useGet<Status>('/assistant').data;
+}
+
+/** Cevabın düz metni: "- " ile başlayan satırlar madde olur. */
+function AnswerText({ text }: { text: string }) {
+  const lines = text.split('\n');
+  const out: ReactElement[] = [];
+  let items: string[] = [];
+  const flush = () => { if (items.length) { out.push(<ul key={out.length}>{items.map((x, i) => <li key={i}>{x}</li>)}</ul>); items = []; } };
+  for (const line of lines) {
+    if (/^\s*[-•]\s+/.test(line)) items.push(line.replace(/^\s*[-•]\s+/, ''));
+    else { flush(); if (line.trim()) out.push(<p key={out.length}>{line}</p>); }
+  }
+  flush();
+  return <>{out}</>;
+}
+
+export function AskBody() {
+  const [turns, setTurns] = useState<Turn[]>(talk);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const end = useRef<HTMLDivElement>(null);
+  useEffect(() => { talk = turns; end.current?.scrollIntoView({ block: 'end' }); }, [turns, busy]);
+
+  const ask = (question: string) => {
+    const q = question.trim();
+    if (!q || busy) return;
+    const history = turns.filter((t) => t.a && !t.failed).slice(-6).map((t) => ({ q: t.q, a: t.a }));
+    setTurns((t) => [...t, { q }]);
+    setText('');
+    setBusy(true);
+    api<{ answer: string; steps: string[] }>('/assistant/ask', 'POST', { question: q, history })
+      .then((r) => setTurns((t) => t.map((x, i) => (i === t.length - 1 ? { ...x, a: r.answer, steps: r.steps } : x))))
+      .catch((e: Error) => setTurns((t) => t.map((x, i) => (i === t.length - 1 ? { ...x, a: e.message, failed: true } : x))))
+      .finally(() => setBusy(false));
+  };
+
+  return (
+    <div className="ask">
+      <div className="ask-talk">
+        {!turns.length && <div className="ask-empty">
+          <p>Firmanızın kayıtları hakkında düz Türkçe soru sorun. Yalnızca görme yetkiniz olan veriye bakılır; hiçbir kayıt değişmez.</p>
+          {SAMPLES.map((s) => <button key={s} type="button" className="ask-sample" data-view onClick={() => ask(s)}>{s}</button>)}
+        </div>}
+        {turns.map((t, i) => (
+          <div key={i} className="ask-turn">
+            <p className="ask-q">{t.q}</p>
+            {t.a ? <div className={`ask-a${t.failed ? ' failed' : ''}`}><AnswerText text={t.a} />{!!t.steps?.length && <small>Bakılan: {t.steps.join(', ')}</small>}</div>
+              : <div className="ask-a wait">Kayıtlara bakılıyor…</div>}
+          </div>
+        ))}
+        <div ref={end} />
+      </div>
+      <form className="ask-form" onSubmit={(e) => { e.preventDefault(); ask(text); }}>
+        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Sorunuzu yazın" maxLength={2000} aria-label="Soru" autoFocus />
+        <button className="btn primary" data-view disabled={busy || !text.trim()}>Sor</button>
+      </form>
+      {!!turns.length && <button type="button" className="ask-clear" data-view onClick={() => setTurns([])}>Konuşmayı temizle</button>}
+      <small className="ask-note">Cevabı yapay zekâ yazar; önemli bir karardan önce rakamı ilgili ekrandan doğrulayın.</small>
+    </div>
+  );
+}
+
+// ---- Herkese açık belge sayfası
+
+export function publicApiDocs(): ReactElement | null {
+  return window.location.pathname.replace(/\/$/, '') === '/gelistirici' ? <DocsPage /> : null;
+}
+
+function DocsPage() {
+  const docs = useGet<Docs>('/public/api-docs');
+  const origin = window.location.origin;
+  const groups = [...new Set((docs.data?.endpoints ?? []).map((e) => e.group))];
+  return (
+    <main className="landing">
+      <header className="lp-nav"><a className="lp-brand" href="/">derlip</a><div><a className="lp-btn ghost" href="/">Ana sayfa</a></div></header>
+      <section className="landing-text apidoc">
+        <h1>Derlip'e bağlanmak</h1>
+        <p>Başka bir program (internet sitesi, e-ticaret, muhasebe) ya da bir yapay zekâ aracı Derlip'teki kayıtları okuyabilir ve kayıt açabilir. Bağlantı, firmanın yöneticisinin Ayarlar, API ve yapay zekâ ekranından açtığı anahtarla kurulur.</p>
+
+        <h2>Anahtar ve güvenlik</h2>
+        <ul>
+          <li>Her istekte <code>Authorization: Bearer dk_…</code> başlığı gönderilir. Adres firmanın kendi adresidir: <code>{origin}/api/v1</code>.</li>
+          <li>Anahtar bir role bağlıdır: o rolün göremediğini göremez, yapamadığını yapamaz. Yetki olmayan istek 403 döner.</li>
+          <li>Anahtar “yalnızca okur” açılmışsa hiçbir kaydı açamaz ve değiştiremez.</li>
+          <li>Bir anahtar dakikada en çok 120 istek atabilir; aşılırsa 429 döner. Hatalı anahtar denemeleri de sınırlıdır.</li>
+          <li>Anahtarı tarayıcıda çalışan koda ya da herkesin görebildiği bir yere yazmayın; yalnızca sunucudan kullanın. Sızdığını düşünürseniz silip yenisini açın.</li>
+        </ul>
+
+        <h2>Listeler</h2>
+        <p>Liste adresleri sayfalıdır. Parametreler: <code>q</code> (arama), <code>f</code> (süzgeç), <code>sort</code> ve <code>desc</code> (sıralama), <code>page</code> (0'dan başlar), <code>size</code> (en çok 500). Cevapta <code>rows</code> kayıtları, <code>total</code> toplam sayıyı verir.</p>
+        <pre className="apidoc-code">{`curl -H "Authorization: Bearer dk_..." "${origin}/api/v1/customers?q=ornek&size=20"`}</pre>
+
+        {groups.map((g) => (
+          <div key={g}>
+            <h2>{g}</h2>
+            {docs.data!.endpoints.filter((e) => e.group === g).map((e) => (
+              <div key={e.method + e.path} className="apidoc-row">
+                <p><span className={`apidoc-method ${e.method.toLowerCase()}`}>{e.method}</span> <code>{e.path}</code> <b>{e.title}</b>{e.writes && <small> · kayıt açabilen anahtar ister</small>}</p>
+                {e.desc && <p className="muted">{e.desc}</p>}
+                {e.body && <pre className="apidoc-code">{e.body}</pre>}
+              </div>
+            ))}
+          </div>
+        ))}
+
+        <h2>Hatalar</h2>
+        <p>Hata cevabı <code>{'{"message": "…"}'}</code> biçimindedir ve iletisi Türkçedir. 400 ve 422: gönderilen veri eksik ya da kurala aykırı; 401: anahtar yok ya da geçersiz; 403: yetki yok; 404: kayıt ya da adres yok; 429: istek sınırı.</p>
+
+        <h2>Bir şey olduğunda haber almak</h2>
+        <p>Ayarlar, Otomasyon'da bir kurala “Bir adrese haber ver” eylemi seçilir (fatura kesildi, servis tamamlandı, tahsilat girildi gibi). Derlip o adrese kaydın bilgisini JSON olarak gönderir. Adres https olmalıdır.
+          Her gönderimde <code>X-Derlip-Imza: sha256=…</code> başlığı bulunur: gövdenin, kuralın sayfasında yazan gizli anahtarla alınmış HMAC-SHA256 özetidir. İsteğin gerçekten Derlip'ten geldiğini bununla doğrulayın.</p>
+
+        <h2>Yapay zekâ araçları (MCP)</h2>
+        <p>Claude, ChatGPT gibi araçlar Derlip'e MCP ile bağlanır. Bağlantı adresi <code>{origin}/api/mcp</code>, kimlik yine aynı anahtardır. Yapay zekâ, anahtarın rolünün gördüğü kayıtları okur; anahtar kayıt açabiliyorsa yalnızca müşteri, teklif taslağı, servis kaydı ve not açabilir. Fatura kesemez, tahsilat giremez, stok oynatamaz.</p>
+        <pre className="apidoc-code">{`claude mcp add --transport http derlip ${origin}/api/mcp --header "Authorization: Bearer dk_..."`}</pre>
+        {(docs.data?.tools ?? []).map((t) => (
+          <div key={t.name} className="apidoc-row"><p><code>{t.name}</code> <b>{t.title}</b>{t.write && <small> · kayıt açabilen anahtar ister</small>}</p><p className="muted">{t.desc}</p></div>
+        ))}
+        {!docs.data && <p className="muted">Yükleniyor…</p>}
+      </section>
+    </main>
+  );
+}

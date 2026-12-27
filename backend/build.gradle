@@ -25,6 +25,8 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-webmvc'
 	implementation 'org.flywaydb:flyway-database-postgresql'
 	implementation 'org.springframework.boot:spring-boot-starter-mail'
+	// "Soruyla sor" kutusu Claude'a bu kitaplıkla bağlanır
+	implementation 'com.anthropic:anthropic-java:3.24.0'
 	// Belgeyi PDF'e çevirir; DejaVu, Türkçe harfleri olan özgür bir yazı tipidir ve PDF'e gömülür
 	implementation 'io.github.openhtmltopdf:openhtmltopdf-pdfbox:1.1.22'
 	runtimeOnly 'net.sf.jasperreports:jasperreports-fonts:6.21.3'

@@ -40,6 +40,7 @@ java -jar build/libs/derli.jar
 | `DERLI_BASE_URL` | `http://localhost:8095` | Tarayıcının gördüğü adres (Jira OAuth dönüşü) |
 | `DERLI_TENANCY`, `DERLI_DOMAIN`, `DERLI_SIGNUP_CODE` | `false`, `localhost`, boş | Online kullanım: firma başına ayrı veritabanı. Firmalar `<ad>.<DERLI_DOMAIN>` adresinden girer; kayıt kodu doluysa yalnızca kodu bilen firma açabilir. Veritabanı kullanıcısının veritabanı açma yetkisi olmalı |
 | `DERLI_TRIAL_DAYS`, `DERLI_SIGNUP_VERIFY` | `10`, `true` | Online kullanım: yeni firmanın deneme süresi (gün; bitince firma yalnız okunur olur) ve kaydın e-postadaki bağlantıyla tamamlanması. Doğrulama iletisi ana adresteki Ayarlar > E-posta hesabından gider |
+| `DERLI_AI_KEY`, `DERLI_AI_MODEL`, `DERLI_AI_DAILY` | boş, `claude-opus-5-6`, `40` | "Soruyla sor" kutusu: kurulumun Claude API anahtarı, model ve bu anahtarı kullanan firmanın günlük soru hakkı. Anahtar boşsa kutuyu yalnızca Ayarlar'dan kendi anahtarını giren firma kullanır. Kutu firma başına Ayarlar > API ve yapay zekâ'dan açılır |
 | `DERLI_MODULES` | `servis,stok,satis,proje,personel,talep,firsat,abonelik,kiralama,pos,destek,uretim,portal` | Kurulumun sunduğu uygulamalar (firma Mağaza'dan açıp kapatır) |
 | `DERLI_FILES_DIR` | `./data/files` | Yüklenen dosya ve fotoğraflar. **Veritabanıyla birlikte yedeklenmeli** |
 | `DERLI_EINVOICE_PROVIDER` | boş | Boşsa XML indirilir; `nilvera` veya `uyumsoft` ise doğrudan gönderilir |

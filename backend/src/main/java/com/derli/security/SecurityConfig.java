@@ -32,9 +32,11 @@ public class SecurityConfig implements WebMvcConfigurer {
     private final Modules modules;
     private final Access access;
     private final org.springframework.web.servlet.HandlerInterceptor branches;
+    private final org.springframework.jdbc.core.simple.JdbcClient jdbc;
 
-    SecurityConfig(CurrentUser currentUser, Modules modules, Access access, @org.springframework.beans.factory.annotation.Qualifier("branchInterceptor") org.springframework.web.servlet.HandlerInterceptor branches) {
+    SecurityConfig(org.springframework.jdbc.core.simple.JdbcClient jdbc, CurrentUser currentUser, Modules modules, Access access, @org.springframework.beans.factory.annotation.Qualifier("branchInterceptor") org.springframework.web.servlet.HandlerInterceptor branches) {
         this.branches = branches;
+        this.jdbc = jdbc;
         this.access = access;
         this.currentUser = currentUser;
         this.modules = modules;
@@ -43,12 +45,14 @@ public class SecurityConfig implements WebMvcConfigurer {
     @Bean
     SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         return http
-                .csrf(csrf -> csrf.spa())
+                // Anahtarla çalışan uçlarda oturum çerezi geçmez (KeyAuth), bu yüzden sahte istek koruması orada gereksizdir
+                .csrf(csrf -> { csrf.spa(); csrf.ignoringRequestMatchers("/api/v1/**", "/api/mcp/**"); })
+                .addFilterBefore(new com.derli.api.KeyAuth(jdbc), org.springframework.security.web.authentication.AnonymousAuthenticationFilter.class)
                 .authorizeHttpRequests(a -> a
                         .requestMatchers("/api/auth/login", "/api/auth/csrf", "/api/auth/forgot", "/api/auth/reset", "/api/signup", "/api/signup/**", "/api/public/**").permitAll()
                         // Onay zincirini yalnız yönetici değiştirir
                         .requestMatchers(HttpMethod.PUT, "/api/requests/rules/**").hasRole("ADMIN")
-                        .requestMatchers("/api/automation/**").hasRole("ADMIN")
+                        .requestMatchers("/api/automation/**", "/api/keys/**", "/api/keys", "/api/assistant/config", "/api/assistant/log").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/org").authenticated()
                         .requestMatchers("/api/users/**", "/api/roles/**", "/api/org/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/settings").hasRole("ADMIN")

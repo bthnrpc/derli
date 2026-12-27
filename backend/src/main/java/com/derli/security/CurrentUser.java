@@ -26,7 +26,7 @@ public class CurrentUser {
         org.springframework.web.context.request.RequestAttributes req = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
         if (req != null && req.getAttribute(KEY, org.springframework.web.context.request.RequestAttributes.SCOPE_REQUEST) instanceof AppUser cached && cached.getUsername().equals(name)) return cached;
         AppUser u = users.findByUsername(name)
-                .filter(AppUser::isActive)
+                .filter(x -> x.isActive() || x.isService())
                 // Yöneticiliği verilen ya da alınan kullanıcının açık oturumu geçersizdir; diğer yetkiler her istekte rolden okunur
                 .filter(x -> (x.getRole() == AppUser.Role.ADMIN) == auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN")))
                 .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "Oturum geçersiz, tekrar giriş yapın"));

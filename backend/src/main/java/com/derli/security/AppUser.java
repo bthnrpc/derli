@@ -24,4 +24,6 @@ public class AppUser extends BaseEntity {
     private Long accessRoleId;
     /** Şifre sıfırlama bağlantısının gideceği adres; boşsa kullanıcı şifresini kendisi sıfırlayamaz, yönetici değiştirir. */
     private String email;
+    /** API anahtarının bağlantı kullanıcısı: şifreyle giremez, kullanıcı listesinde görünmez. */
+    private boolean service;
 }
