@@ -9,10 +9,11 @@ import { Card, ConfirmButton, Facts, type FieldSpec, FormPage, Loaded, Page, typ
 import { RecordSide } from './Collab';
 import { PartnerCard, PurchaseReturnsCard } from './Partials';
 import { type PurchaseOptions, USE, USE_HINT } from './Budgets';
+import type { OrderDetail } from './Orders';
 
 interface Supplier { id: number; title: string; taxNo: string | null; taxOffice: string | null; phone: string | null; email: string | null; city: string | null; address: string | null; note: string | null; paymentDays: number; accountingCode: string | null; active: boolean; balance: number; overdue: number }
 interface Purchase { id: number; no: string; supplierId: number; supplierTitle: string; status: 'POSTED' | 'CANCELLED'; docDate: string; dueDate: string; net: number; vat: number; total: number; openAmount: number; note: string | null; createdBy: string }
-interface PurchaseDetail { purchase: Purchase; requestId: number | null; requestNo: string | null; assets: { id: number; name: string; serialNo: string | null; personName: string | null; status: string }[];
+interface PurchaseDetail { purchase: Purchase; requestId: number | null; requestNo: string | null; orderId: number | null; orderNo: string | null; assets: { id: number; name: string; serialNo: string | null; personName: string | null; status: string }[];
   lines: { id: number; productId: number | null; expenseTypeId: number | null; description: string; qty: number; unit: string; unitPrice: number; vatRate: number; net: number; useKind: string; departmentName: string | null; projectId: number | null; projectName: string | null; ticketId: number | null; ticketNo: string | null; budgetId: number | null; budgetName: string | null }[] }
 interface Entry { id: number; date: string; type: string; method: string | null; debit: number; credit: number; balance: number; reference: string | null; note: string | null }
 
@@ -62,6 +63,9 @@ export function NewPurchase() {
   // Onaylanmış satınalma talebinden açıldıysa ilk kalem talepten dolar ve alış o talebi kapatır
   const requestId = Number(params.get('talep')) || null;
   const request = useGet<{ request: { title: string; amount: number | null; useKind: string | null; budgetId: number | null; no: string }; departmentId: number | null; projectId: number | null }>(`/requests/${requestId}`, !!requestId).data;
+  // Siparişten açıldıysa tedarikçi ve gelmeyen kalemler siparişten dolar; alış kaydedilince gelen miktar siparişe sayılır
+  const orderId = Number(params.get('siparis')) || null;
+  const order = useGet<OrderDetail>(`/purchase-orders/${orderId}`, !!orderId).data;
   const [supplierId, setSupplier] = useState<number | null>(Number(params.get('tedarikci')) || null);
   const [no, setNo] = useState('');
   const [date, setDate] = useState(today());
@@ -73,6 +77,12 @@ export function NewPurchase() {
     if (request) setLines([{ ...line(), free: true, text: request.request.title, price: request.request.amount != null ? String(request.request.amount).replace('.', ',') : '', use: request.request.useKind && request.request.useKind !== 'STOCK' ? request.request.useKind : 'CONSUME',
       departmentId: request.departmentId, projectId: request.projectId, budgetId: request.request.budgetId }]);
   }, [request]);
+  useEffect(() => {
+    if (!order) return;
+    setSupplier(order.order.supplierId);
+    const left = order.lines.filter((l) => l.qty > l.receivedQty);
+    if (left.length) setLines(left.map((l) => ({ ...line(), productId: l.productId, free: !l.productId, text: l.productId ? '' : l.description, qty: String(l.qty - l.receivedQty).replace('.', ','), price: String(l.unitPrice).replace('.', ','), vat: String(l.vatRate) })));
+  }, [order]);
   const rates = useVatRates();
   const patch = (key: number, p: Partial<Line>) => setLines((x) => x.map((l) => (l.key === key ? { ...l, ...p } : l)));
   const parsed = lines.map((l) => ({ productId: l.productId, expenseTypeId: l.expenseTypeId, description: l.text.trim() || null, qty: parseNumber(l.qty), unitPrice: parseNumber(l.price), vatRate: parseNumber(l.vat),
@@ -82,7 +92,7 @@ export function NewPurchase() {
   const total = parsed.reduce((s, l) => s + (l.qty ?? 0) * (l.unitPrice ?? 0) * (1 + (l.vatRate ?? 0) / 100), 0);
   const days = suppliers.data?.find((s) => s.id === supplierId)?.paymentDays;
   return (
-    <Page title="Alış gir" sub={request ? `${request.request.no} talebi için` : undefined} back="/alislar" narrow>
+    <Page title="Alış gir" sub={request ? `${request.request.no} talebi için` : order ? `${order.order.no} siparişinden gelen mal` : undefined} back="/alislar" narrow>
       <div className="card form">
         <div className="cell"><Picker label="Tedarikçi" required options={(suppliers.data ?? []).filter((s) => s.active).map((s) => ({ id: s.id, label: s.title }))} value={supplierId} onChange={setSupplier} /><p className="muted">Listede yoksa önce <Link to="/tedarikciler/yeni"><u>tedarikçi ekleyin</u></Link>.</p></div>
         <div className="cell field"><label htmlFor="no">Fatura no *</label><input id="no" value={no} maxLength={60} onChange={(e) => setNo(e.target.value)} /></div>
@@ -120,7 +130,7 @@ export function NewPurchase() {
         <div className="actions"><button className="btn" onClick={() => setLines((x) => [...x, line()])}>Kalem ekle</button></div>
       </Card>
       <Card><Facts items={[['Ara toplam', money(net)], ['Genel toplam (KDV dahil)', <b key="t">{money(total)}</b>]]} /><div className="pad field"><label htmlFor="note">Not</label><input id="note" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} /></div></Card>
-      <div className="dock"><button className="btn primary" disabled={!valid || send.isPending} onClick={() => send.mutate({ path: '/purchases', body: { supplierId, no, docDate: date, dueDate: due || null, note: note || null, lines: parsed, requestId } }, { onSuccess: (r) => navigate(`/alislar/${r.purchase.id}`, { replace: true }) })}>{send.isPending ? 'Kaydediliyor…' : 'Kaydet'}</button></div>
+      <div className="dock"><button className="btn primary" disabled={!valid || send.isPending} onClick={() => send.mutate({ path: '/purchases', body: { supplierId, no, docDate: date, dueDate: due || null, note: note || null, lines: parsed, requestId, orderId } }, { onSuccess: (r) => navigate(`/alislar/${r.purchase.id}`, { replace: true }) })}>{send.isPending ? 'Kaydediliyor…' : 'Kaydet'}</button></div>
     </Page>
   );
 }
@@ -139,7 +149,7 @@ export function PurchasePage() {
         <div className="stack"><Table rows={lines} rowKey={(l) => l.id} empty="" columns={[{ head: 'Kalem', cell: (l) => <>{l.description} {l.expenseTypeId && <span className="badge gray">Gider</span>}</> }, { head: 'Nereye', cell: (l) => where(l) }, { head: 'Miktar', num: true, cell: (l) => `${num(l.qty)} ${l.unit}` }, { head: 'Birim fiyat', num: true, cell: (l) => `${num(l.unitPrice)} ₺` }, { head: 'KDV', num: true, cell: (l) => `%${l.vatRate}` }, { head: 'Tutar', num: true, cell: (l) => money(l.net) }]}
           phone={(l) => ({ title: l.description, sub: `${num(l.qty)} ${l.unit} × ${num(l.unitPrice)} ₺, KDV %${l.vatRate}`, right: money(l.net) })} />
           <div className="grid two"><Card title="Toplam"><dl className="facts total"><div><dt>Ara toplam</dt><dd>{money(p.net)}</dd></div><div><dt>KDV</dt><dd>{money(p.vat)}</dd></div><div><dt>Toplam</dt><dd>{money(p.total)}</dd></div></dl></Card>
-          <Card title="Bilgiler"><Row to={`/tedarikciler/${p.supplierId}`} title={p.supplierTitle} sub="Tedarikçi kartını aç" right="›" /><Facts items={[['Tarih', day(p.docDate)], ['Vade', day(p.dueDate)], ['Kalan', money(p.openAmount)], ['Giren', p.createdBy], ['Talep', requestId && <Link className="link-plain" to={`/talepler/${requestId}`}>{requestNo}</Link>], ['Not', p.note]]} /></Card></div>
+          <Card title="Bilgiler"><Row to={`/tedarikciler/${p.supplierId}`} title={p.supplierTitle} sub="Tedarikçi kartını aç" right="›" /><Facts items={[['Tarih', day(p.docDate)], ['Vade', day(p.dueDate)], ['Kalan', money(p.openAmount)], ['Giren', p.createdBy], ['Talep', requestId && <Link className="link-plain" to={`/talepler/${requestId}`}>{requestNo}</Link>], ['Sipariş', q.data.orderId && <Link className="link-plain" to={`/siparisler/${q.data.orderId}`}>{q.data.orderNo}</Link>], ['Not', p.note]]} /></Card></div>
           {assets.length > 0 && <Card title="Demirbaşlar" sub="Bu alıştan açılan demirbaş kayıtları">{assets.map((a) => <Row key={a.id} to={`/demirbaslar/${a.id}`} title={a.name} sub={[a.serialNo, a.personName ?? 'Kimsede değil', a.status === 'DISPOSED' && 'Kullanım dışı'].filter(Boolean).join(', ')} right="›" />)}</Card>}
           <PurchaseReturnsCard purchaseId={p.id} posted={p.status === 'POSTED'} />
           {p.status === 'POSTED' && <ConfirmButton className="btn danger" label="Alışı iptal et" confirm="İptal et" question="Stoğa giren ürünler stoktan, tutar tedarikçi borcundan ve bütçeden düşülecek. Bu alıştan açılan demirbaşlar kullanım dışı olur." onConfirm={() => send.mutate({ path: `/purchases/${p.id}/cancel` })} />}</div>

@@ -31,6 +31,14 @@ import { NewRental, RentalPage, Rentals } from './pages/Rentals';
 import { Pos, PosDay } from './pages/Pos';
 import { HelpPage, HelpRequests, NewHelp, publicHelpPage } from './pages/Help';
 import { Finance } from './pages/Finance';
+import { PortalLinks, publicPortalPage } from './pages/Portal';
+import { BankLines } from './pages/Bank';
+import { Reports } from './pages/Reports';
+import { ServicePlan } from './pages/Planning';
+import { BomForm, Boms, NewProduction, ProductionOrders, ProductionPage } from './pages/Production';
+import { DepotPage, Depots } from './pages/Depots';
+import { StockCount, UnitFind } from './pages/Units';
+import { OrderForm, OrderPage, Orders, OrderSuggestions } from './pages/Orders';
 import { Organization } from './pages/staff/Organization';
 import { Receipt } from './pages/Workshop';
 import { Signature } from './pages/Signature';
@@ -56,7 +64,7 @@ const boot = (window as unknown as { __derli?: { signup?: SignupInfo; guest?: bo
 export function App() {
   const me = useGet<Me>('/auth/me');
   // Herkese açık destek formu ve izleme sayfası oturum aramaz
-  const open = publicHelpPage() ?? publicAuthPage() ?? publicLegalPage();
+  const open = publicHelpPage() ?? publicPortalPage() ?? publicAuthPage() ?? publicLegalPage();
   if (open) return open;
   // Sunucu sayfayla birlikte ziyaretçinin oturumu olmadığını söylediyse cevabı beklemeden giriş ya da tanıtım çizilir; arada başka ekran görünüp kaybolmaz
   if (me.isPending) return boot?.guest ? <Login /> : <p className="hint">Yükleniyor…</p>;
@@ -149,6 +157,7 @@ function Shell({ user }: { user: Me }) {
           <>
             <Route path="/servis" element={<Tickets me={user} />} />
             <Route path="/servis/yeni" element={<NewTicket me={user} />} />
+            <Route path="/servis/takvim" element={<ServicePlan />} />
             <Route path="/servis/:id" element={<TicketPage me={user} />} />
             <Route path="/servis/:id/fis" element={<Receipt />} />
             <Route path="/servis/:id/imza" element={<Signature />} />
@@ -168,6 +177,7 @@ function Shell({ user }: { user: Me }) {
             {can(user, 'musteri') && <><Route path="/musteriler" element={<Customers />} /><Route path="/musteriler/yeni" element={<NewCustomer />} /><Route path="/musteriler/grup/:id" element={<FirmGroupPage me={user} />} /><Route path="/musteriler/:id" element={<CustomerPage me={user} />} /><Route path="/tahsilatlar/:id" element={<PaymentPage />} /></>}
             {can(user, 'ik') && may(user, 'ik.hepsi') && <><Route path="/calisanlar" element={<Staff me={user} />} /><Route path="/organizasyon" element={<Organization />} /><Route path="/calisanlar/yeni" element={<NewStaff />} /><Route path="/calisanlar/:id" element={<StaffPage me={user} />} /></>}
             {admin && <Route path="/ayarlar/:section?" element={<SettingsPage me={user} />} />}
+            {user.office && <Route path="/raporlar" element={<Reports />} />}
             {admin && <Route path="/uygulamalar" element={<Apps me={user} />} />}
             {admin && user.platform && <><Route path="/firmalar" element={<Firms />} /><Route path="/firmalar/:slug" element={<FirmPage />} /></>}
           </>
@@ -191,6 +201,9 @@ function Shell({ user }: { user: Me }) {
             <Route path="/stok" element={<Products />} />
             <Route path="/stok/yeni" element={<NewProduct />} />
             <Route path="/stok/:id" element={<ProductPage />} />
+            {has('stok') && may(user, 'stok.hareket') && <Route path="/stok/sayim" element={<StockCount />} />}
+            {has('stok') && user.features?.includes('seri') && <Route path="/stok/seri" element={<UnitFind />} />}
+            {has('stok') && user.features?.includes('depo') && <><Route path="/depolar" element={<Depots />} /><Route path="/depolar/:id" element={<DepotPage />} /></>}
           </>
         )}
         {has('satis') && (
@@ -208,6 +221,8 @@ function Shell({ user }: { user: Me }) {
             <Route path="/musteriler/:id/mahsup" element={<OffsetPage />} />
           </>
         )}
+        {has('uretim') && <><Route path="/uretim" element={<ProductionOrders />} /><Route path="/uretim/yeni" element={<NewProduction />} /><Route path="/uretim/:id" element={<ProductionPage />} /><Route path="/receteler" element={<Boms />} /><Route path="/receteler/yeni" element={<BomForm />} /><Route path="/receteler/:id" element={<BomForm />} /></>}
+        {has('portal') && <Route path="/musteri-portali" element={<PortalLinks />} />}
         {has('firsat') && <><Route path="/firsatlar" element={<Leads />} /><Route path="/firsatlar/yeni" element={<NewLead />} /><Route path="/firsatlar/:id" element={<LeadPage />} /></>}
         {has('destek') && <><Route path="/destek" element={<HelpRequests />} /><Route path="/destek/yeni" element={<NewHelp />} /><Route path="/destek/:id" element={<HelpPage />} /></>}
         {has('abonelik') && <><Route path="/abonelikler" element={<Subscriptions />} /><Route path="/abonelikler/yeni" element={<SubscriptionForm />} /><Route path="/abonelikler/:id" element={<SubscriptionPage />} /><Route path="/abonelikler/:id/duzenle" element={<SubscriptionForm />} /></>}
@@ -222,6 +237,11 @@ function Shell({ user }: { user: Me }) {
         )}
         {has('satinalma') && (
           <>
+            <Route path="/siparisler" element={<Orders />} />
+            <Route path="/siparisler/yeni" element={<OrderForm />} />
+            <Route path="/siparisler/oneri" element={<OrderSuggestions />} />
+            <Route path="/siparisler/:id" element={<OrderPage />} />
+            <Route path="/siparisler/:id/duzenle" element={<OrderForm />} />
             <Route path="/alislar" element={<Purchases />} />
             <Route path="/alislar/yeni" element={<NewPurchase />} />
             <Route path="/alislar/:id" element={<PurchasePage />} />
@@ -240,6 +260,7 @@ function Shell({ user }: { user: Me }) {
         {has('finans') && (
           <>
             <Route path="/finans" element={<Finance />} />
+            {may(user, 'finans.hareket') && <Route path="/finans/banka" element={<BankLines />} />}
             {may(user, 'finans.rapor') && <Route path="/kazanc" element={<Earnings />} />}
             {may(user, 'finans.muhasebe') && <Route path="/muhasebe" element={<Accounting />} />}
             <Route path="/cekler" element={<Cheques />} />

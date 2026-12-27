@@ -49,6 +49,7 @@ public class HelpController {
     private final Activity activity;
     private final Notifier notifier;
     private final com.derli.mail.MailController mail;
+    private final org.springframework.context.ApplicationEventPublisher happenings;
 
     public record Row(Long id, String no, String subject, Long customerId, String who, Long typeId, String typeName, String priority, String status, Long assigneeUserId, String assignee, boolean fromForm, Instant dueAt,
                       boolean late, Instant createdAt) {}
@@ -135,7 +136,19 @@ public class HelpController {
         Long id = open(in, false);
         if (blank(in.body()) != null) message(id, true, who, in.body().trim());
         activity.flow("HELP", id, "Talep açıldı");
+        happenings.publishEvent(new com.derli.common.Happened("destek.acildi", id));
         return get(id);
+    }
+
+    /** Müşteri portalından gelen talep: müşteri kartına bağlı açılır, ofise bildirilir; yazışma talebin izleme sayfasından sürer. */
+    public void fromPortal(Long customerId, String subject, String body) {
+        var c = jdbc.sql("select title, email, phone from customer where id = :c").param("c", customerId).query((rs, n) -> new String[] {rs.getString(1), rs.getString(2), rs.getString(3)}).single();
+        Long id = open(new Input(subject, null, customerId, null, null, c[2], null, "NORMAL", null), true);
+        message(id, true, c[0], body.trim());
+        activity.flowBy(c[0], "HELP", id, "Talep müşteri portalından geldi");
+        happenings.publishEvent(new com.derli.common.Happened("destek.acildi", id));
+        String no = jdbc.sql("select no from help_request where id = :id").param("id", id).query(String.class).single();
+        notifier.sendFromOutside(office(), "Yeni destek talebi: " + no + " " + subject.trim(), "/destek/" + id);
     }
 
     private Long open(Input in, boolean fromForm) {
@@ -230,6 +243,7 @@ public class HelpController {
         Long id = open(new Input(in.subject(), null, known.size() == 1 ? known.get(0) : null, in.name(), in.email(), in.phone(), in.typeId(), "NORMAL", null), true);
         message(id, true, in.name().trim(), in.body().trim());
         activity.flowBy(in.name().trim(), "HELP", id, "Talep formdan geldi");
+        happenings.publishEvent(new com.derli.common.Happened("destek.acildi", id));
         Object[] x = jdbc.sql("select no, token from help_request where id = :id").param("id", id).query((rs, n) -> new Object[] {rs.getString(1), rs.getString(2)}).single();
         notifier.sendFromOutside(office(), "Yeni destek talebi: " + x[0] + " " + in.subject().trim(), "/destek/" + id);
         if (Boolean.TRUE.equals(settings().mail())) mail.trySend(in.email().trim(), x[0] + " " + in.subject().trim(), "Talebinizi aldık, en kısa sürede dönüş yapacağız. Talep numaranız: " + x[0] + trackLink((String) x[1]));

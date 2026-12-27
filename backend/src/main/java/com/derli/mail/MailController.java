@@ -348,6 +348,11 @@ public class MailController {
     }
 
     /** Platformun e-posta hesabı girilmiş mi (kayıt doğrulama ve şifre sıfırlama buna bağlıdır). */
+    /** Firmanın e-posta hesabı girilmiş mi. */
+    public boolean ready() {
+        return saved().isPresent();
+    }
+
     public boolean platformReady() {
         return saved(JdbcClient.create(tenants.base())).isPresent();
     }

@@ -11,7 +11,7 @@ import lombok.Setter;
 @Setter
 @Entity
 public class StockMove extends BaseEntity {
-    public enum Type { PURCHASE, SALE, SERVICE, RETURN, COUNT, TRANSFER, RENTAL }
+    public enum Type { PURCHASE, SALE, SERVICE, RETURN, COUNT, TRANSFER, RENTAL, PRODUCTION }
 
     @ManyToOne(fetch = FetchType.LAZY)
     private Product product;
@@ -27,4 +27,6 @@ public class StockMove extends BaseEntity {
     private String createdBy;
     /** Hareketin şubesi. */
     private Long branchId;
+    /** Hareketin işlendiği depo (şubenin içindeki stok yeri). */
+    private Long warehouseId;
 }

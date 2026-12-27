@@ -20,12 +20,14 @@ import org.springframework.web.context.request.RequestContextHolder;
 @RequestMapping("/api/features")
 @RequiredArgsConstructor
 public class Features {
-    public static final String FIYAT_LISTESI = "fiyat-listesi", SEVK = "sevk";
+    public static final String FIYAT_LISTESI = "fiyat-listesi", SEVK = "sevk", DEPO = "depo", SERI = "seri";
 
     public record Def(String key, String module, String name, String desc) {}
     public static final List<Def> CATALOG = List.of(
             new Def(FIYAT_LISTESI, Modules.SATIS, "Fiyat listeleri", "Müşteriye, adede ve tarihe göre özel fiyat ve indirim"),
-            new Def(SEVK, Modules.STOK, "Sevk irsaliyesi", "Satışın parça parça teslimi ve irsaliye çıktısı; üründe raf yeri"));
+            new Def(SEVK, Modules.STOK, "Sevk irsaliyesi", "Satışın parça parça teslimi ve irsaliye çıktısı; üründe raf yeri"),
+            new Def(DEPO, Modules.STOK, "Depolar", "Şubenin içinde birden çok stok yeri: mağaza, arka depo, servis aracı; depolar arası transfer ve depo sayımı"),
+            new Def(SERI, Modules.STOK, "Seri ve parti izleme", "Ürünü seri numarasıyla ya da parti ve son kullanma tarihiyle izleme; hangisinin kime gittiği"));
     private static final String CACHE = "derli.acik-ozellikler";
 
     private final JdbcClient jdbc;

@@ -111,6 +111,8 @@ public class InvoiceService {
                 l.setUnitCost(stock.issue(l.getProduct().getId(), l.getQty(), StockMove.Type.SALE, inv.getNo()));
         ledger.debit(inv.getCustomer(), LedgerEntry.Type.INVOICE, inv.getIssueDate(), inv.getPayable(), inv.getNo(), null);
         activity.flow("INVOICE", id, "Fatura kesildi: " + inv.getNo());
+        invoices.flush();
+        events.publishEvent(new com.derli.common.Happened("fatura.kesildi", id));
         return inv;
     }
 

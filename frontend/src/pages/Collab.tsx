@@ -52,7 +52,7 @@ export function Files({ entity, id, me }: { entity: 'TASK' | 'TICKET' | 'PURCHAS
 }
 
 /** Geçmişi tutulan ve not düşülebilen kayıtlar. */
-export type Noted = 'SALE' | 'INVOICE' | 'CUSTOMER' | 'CONTRACT' | 'PURCHASE' | 'DEVICE' | 'CHEQUE' | 'TASK' | 'TICKET' | 'PAYMENT' | 'REQUEST' | 'ASSET' | 'BUDGET' | 'LEAD' | 'SUB' | 'RENTAL' | 'HELP';
+export type Noted = 'SALE' | 'INVOICE' | 'CUSTOMER' | 'CONTRACT' | 'PURCHASE' | 'DEVICE' | 'CHEQUE' | 'TASK' | 'TICKET' | 'PAYMENT' | 'REQUEST' | 'ASSET' | 'BUDGET' | 'LEAD' | 'SUB' | 'RENTAL' | 'HELP' | 'PORDER' | 'MO';
 /** Dosya eklenebilen kayıtlar; tahsilatta dekont, müşteride sözleşme ve eski kayıt dosyaları eklenir. */
 const FILED: Noted[] = ['TASK', 'TICKET', 'PURCHASE', 'PAYMENT', 'CUSTOMER', 'REQUEST', 'ASSET', 'LEAD', 'HELP'];
 

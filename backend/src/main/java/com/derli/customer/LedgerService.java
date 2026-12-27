@@ -16,6 +16,7 @@ public class LedgerService {
     private final LedgerRepository ledger;
     private final CurrentUser currentUser;
     private final org.springframework.jdbc.core.simple.JdbcClient jdbc;
+    private final org.springframework.context.ApplicationEventPublisher happenings;
 
     public LedgerEntry entry(Long id) {
         return ledger.findById(id).orElseThrow(() -> com.derli.common.ApiException.notFound("Hesap hareketi"));
@@ -43,6 +44,8 @@ public class LedgerService {
         LedgerEntry e = post(c, LedgerEntry.Type.PAYMENT, date, BigDecimal.ZERO, amount, ref, note, method, linkKind, linkId);
         e.setSenderAccount(senderAccount);
         e.setMoneyEntryId(moneyEntryId);
+        ledger.flush();
+        happenings.publishEvent(new com.derli.common.Happened("tahsilat.girildi", e.getId()));
         return e;
     }
 

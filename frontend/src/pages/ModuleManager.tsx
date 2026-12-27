@@ -25,7 +25,8 @@ export function ModuleManager({ me }: { me: Me }) {
       return (
         <div className="stack">
           <div className="apps">{v.modules.map((m) => {
-            const icon = MODULES.find((x) => x.key === ICON[m.key]);
+            // Simge eşlemesi yazılmamış uygulama kendi anahtarıyla aranır; yeni uygulama için bu listeye satır eklemek gerekmez
+            const icon = MODULES.find((x) => x.key === (ICON[m.key] ?? m.key));
             return (
               <div key={m.key} className={`card app${m.open ? '' : ' off'}`}>
                 {icon && <ModuleIcon m={icon} size={46} />}

@@ -26,15 +26,15 @@ import org.springframework.web.servlet.HandlerInterceptor;
 @Component
 public class Modules implements HandlerInterceptor {
     public static final String SERVIS = "servis", STOK = "stok", SATIS = "satis", SATINALMA = "satinalma", FINANS = "finans", PROJE = "proje", PERSONEL = "personel", TALEP = "talep",
-            FIRSAT = "firsat", ABONELIK = "abonelik", KIRALAMA = "kiralama", POS = "pos", DESTEK = "destek";
+            FIRSAT = "firsat", ABONELIK = "abonelik", KIRALAMA = "kiralama", POS = "pos", DESTEK = "destek", URETIM = "uretim", PORTAL = "portal";
 
     /** needs: bu modül açılınca birlikte açılanlar. Yeni modül buraya ihtiyaçlarıyla yazılır; başka yerde bağımlılık kuralı yazılmaz. */
     public record Def(String key, String name, String desc, List<String> needs) {}
     public static final List<Def> CATALOG = List.of(
-            new Def(STOK, "Stok", "Stok takibi: miktar, maliyet, giriş çıkış, sayım, şubeler arası transfer", List.of()),
+            new Def(STOK, "Stok", "Stok takibi: miktar, maliyet, giriş çıkış, sayım, transfer; barkodla sayım ve etiket", List.of()),
             new Def(FINANS, "Finans", "Kasa, banka, çek ve senet, kazanç", List.of()),
             new Def(SATIS, "Satış", "Ürün ve hizmet listesi, teklif, satış, fatura, e-Fatura", List.of(FINANS)),
-            new Def(SATINALMA, "Satınalma", "Alış faturası, tedarikçi, bütçe ve demirbaş", List.of(FINANS)),
+            new Def(SATINALMA, "Satınalma", "Sipariş, alış faturası, tedarikçi, bütçe ve demirbaş", List.of(FINANS)),
             new Def(SERVIS, "Teknik servis", "Yerinde ve atölyede onarım, cihaz, sözleşme", List.of(SATIS)),
             new Def(PROJE, "Projeler", "Plan, iş takibi, şablon", List.of()),
             new Def(PERSONEL, "İnsan kaynakları", "Puantaj, mesai, izin, özlük, zimmet", List.of()),
@@ -43,7 +43,9 @@ public class Modules implements HandlerInterceptor {
             new Def(ABONELIK, "Abonelik", "Düzenli aralıkla faturalanan işler; her dönem bir satış üretir", List.of(SATIS)),
             new Def(KIRALAMA, "Kiralama", "Stoktaki ürünü kiraya verme, geri alma; kirası abonelikle faturalanır", List.of(ABONELIK, STOK)),
             new Def(POS, "Satış noktası", "Tezgâhta hızlı satış ve anında tahsilat, gün sonu", List.of(SATIS)),
-            new Def(DESTEK, "Yardım masası", "Müşterinin sorusu, şikâyeti ve isteği; herkese açık form ve izleme", List.of()));
+            new Def(DESTEK, "Yardım masası", "Müşterinin sorusu, şikâyeti ve isteği; herkese açık form ve izleme", List.of()),
+            new Def(URETIM, "Üretim", "Reçete ve üretim emri: malzeme stoktan düşer, bitmiş ürün maliyetiyle stoğa girer", List.of(STOK)),
+            new Def(PORTAL, "Müşteri portalı", "Müşteri kendi bağlantısından faturasını, teklifini, servis kaydını ve hesabını görür; teklifi onaylar", List.of()));
 
     /** Paketle gelen hazır tanım (tanım listesine eklenir). Firma sonradan Ayarlar'dan değiştirir, siler, ekler. */
     public record Seed(String kind, String name, String behavior) {}
@@ -63,6 +65,8 @@ public class Modules implements HandlerInterceptor {
             new Pack("proje-ofisi", "Yazılım, mimarlık, danışmanlık ofisi", "Projeler, fırsat takibi, insan kaynakları, talep ve onay", List.of(PROJE, PERSONEL, TALEP, FIRSAT), List.of(
                     new Seed("TASK_TYPE", "Toplantı", null), new Seed("TASK_TYPE", "Teslim", null), new Seed("EXPENSE_TYPE", "Yazılım ve lisans", null), new Seed("EXPENSE_TYPE", "Danışmanlık", null),
                     new Seed("CUSTOMER_SOURCE", "İhale", null), new Seed("CUSTOMER_SOURCE", "İnternet sitesi", null), new Seed("REQUEST_TYPE", "Masraf talebi", "EXPENSE"))),
+            new Pack("uretim", "Üretim yapan firma", "Üretim, stok, satınalma, satış ve finans", List.of(URETIM, STOK, SATINALMA, SATIS, FINANS, TALEP), List.of(
+                    new Seed("PRODUCT_TYPE", "Hammadde", null), new Seed("PRODUCT_TYPE", "Yarı mamul", null), new Seed("PRODUCT_TYPE", "Mamul", null), new Seed("EXPENSE_TYPE", "Enerji", null), new Seed("EXPENSE_TYPE", "Bakım ve onarım", null))),
             new Pack("hepsi", "Bütün uygulamalar", "Sunulan her uygulama açılır", CATALOG.stream().map(Def::key).toList(), List.of()));
 
     public static Pack pack(String key) {
@@ -78,11 +82,11 @@ public class Modules implements HandlerInterceptor {
             Map.entry("/api/tickets", List.of(SERVIS)), Map.entry("/api/devices", List.of(SERVIS)),
             Map.entry("/api/contracts", List.of(SERVIS, SATIS)),
             Map.entry("/api/invoices", List.of(SATIS)), Map.entry("/api/sales", List.of(SATIS)), Map.entry("/api/einvoice", List.of(SATIS)),
-            Map.entry("/api/suppliers", List.of(SATINALMA)), Map.entry("/api/purchases", List.of(SATINALMA)), Map.entry("/api/budgets", List.of(SATINALMA)), Map.entry("/api/assets", List.of(SATINALMA)), Map.entry("/api/partners", List.of(SATINALMA)),
-            Map.entry("/api/price-lists", List.of(SATIS)),
+            Map.entry("/api/suppliers", List.of(SATINALMA)), Map.entry("/api/purchases", List.of(SATINALMA)), Map.entry("/api/budgets", List.of(SATINALMA)), Map.entry("/api/assets", List.of(SATINALMA)), Map.entry("/api/partners", List.of(SATINALMA)), Map.entry("/api/purchase-orders", List.of(SATINALMA)),
+            Map.entry("/api/price-lists", List.of(SATIS)), Map.entry("/api/depots", List.of(STOK)), Map.entry("/api/stock-units", List.of(STOK)), Map.entry("/api/unit-uses", List.of(STOK)),
             Map.entry("/api/requests", List.of(TALEP)),
             Map.entry("/api/leads", List.of(FIRSAT)), Map.entry("/api/subscriptions", List.of(ABONELIK)), Map.entry("/api/rentals", List.of(KIRALAMA)), Map.entry("/api/pos", List.of(POS)),
-            Map.entry("/api/help", List.of(DESTEK)), Map.entry("/api/public/help", List.of(DESTEK)),
+            Map.entry("/api/help", List.of(DESTEK)), Map.entry("/api/production", List.of(URETIM)), Map.entry("/api/portal", List.of(PORTAL)), Map.entry("/api/public/portal", List.of(PORTAL)), Map.entry("/api/public/help", List.of(DESTEK)),
             Map.entry("/api/cheques", List.of(FINANS)), Map.entry("/api/finance", List.of(FINANS)), Map.entry("/api/reports", List.of(FINANS)), Map.entry("/api/accounting", List.of(FINANS)),
             Map.entry("/api/plans", List.of(PROJE)), Map.entry("/api/details", List.of(PROJE)), Map.entry("/api/projects", List.of(PROJE)), Map.entry("/api/tasks", List.of(PROJE)),
             Map.entry("/api/templates", List.of(PROJE)), Map.entry("/api/jira", List.of(PROJE)),

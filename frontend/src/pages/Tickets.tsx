@@ -11,6 +11,8 @@ import { toast } from '../toast';
 import { day, duration, L, money, num, T, today } from '../format';
 import { Card, type Column, ConfirmButton, FormPage, Loaded, Page, type Paged, Picker, Row, Search, Table, Tabs, usePeriod, useSort, useSub } from '../ui';
 import { TicketKnowledge } from './Knowledge';
+import { DocUnitsCard } from './Units';
+import { PlanForm, PlanLine } from './Planning';
 import { RecordSide } from './Collab';
 import { CATEGORY, StateBadge, useTicketStates } from './ticketStates';
 
@@ -244,6 +246,7 @@ function Detail({ d, me }: { d: TicketDetail; me: Me }) {
 
   const atelier = workshopPage(sub, d, me, run, form);
   if (atelier) return atelier;
+  if (sub === 'plan') return <PlanForm id={t.id} onClose={() => open(null)} />;
   if (sub === 'sure') return <FormPage {...form} title="Süre ekle" initial={{ date: today(), minutes: 30 }} onSubmit={(v) => run('/work', 'POST', v, true)}
     fields={[{ name: 'minutes', label: 'Süre (dakika)', type: 'int', required: true, quick: ['15', '30', '45', '60', '90', '120'].map((v) => ({ value: v, label: duration(Number(v)) })) }, { name: 'date', label: 'Tarih', type: 'date', required: true }, { name: 'note', label: 'Not' }]} />;
   if (sub === 'parca') return <FormPage {...form} title="Parça ekle" initial={{ qty: 1 }} submit="Ekle" onSubmit={(v) => run('/parts', 'POST', v, true)}
@@ -311,6 +314,7 @@ function Detail({ d, me }: { d: TicketDetail; me: Me }) {
               <div><small>Teklif</small><b>{d.quoteAmount != null ? money(d.quoteAmount) : quote}</b>{d.quoteAmount != null && <span className="muted">{quote}</span>}
                 {office && !closed && <button className="btn small" onClick={() => open('teklif')}>{t.quoteStatus === 'NONE' ? 'Teklif ver' : 'Güncelle'}</button>}</div>
             </div>
+            <PlanLine id={t.id} closed={closed} onPlan={() => open('plan')} />
           </Card>
           {(siblings.data?.length ?? 0) > 0 && <Card title="Aynı ziyaretteki diğer cihazlar" sub="Her cihazın kendi kaydı vardır" action={!closed && <Link className="btn small" to={`/servis/yeni?musteri=${t.customerId}&ziyaret=${t.id}`}>Cihaz ekle</Link>}>
             {siblings.data!.map((x) => <Row key={x.id} to={`/servis/${x.id}`} title={x.deviceLabel ?? x.itemName ?? 'Cihaz yazılmamış'} sub={`${x.no}, ${x.complaint}`} right={<StateBadge t={x} />} />)}
@@ -326,6 +330,7 @@ function Detail({ d, me }: { d: TicketDetail; me: Me }) {
           </Card>
           <WorkshopCard d={d} open={open} run={run} notice={settings.data?.uncollectedDays ?? 15} />
           <TicketKnowledge ticketId={t.id} faultGroupId={t.faultGroupId} closed={closed} hasResolution={!!d.resolution} />
+          <DocUnitsCard kind="TICKET" refId={t.id} active />
           <ExtraCard entity="TICKET" id={t.id} />
           {office && t.closedUnbilled && <div className="actions"><ConfirmButton className="btn danger" label="Cari servis kapatmasını geri al" confirm="Geri al" question="Müşteriye yazılan borç ters kayıtla geri alınacak; kayıt yeniden faturalanabilir ya da cari servis olarak kapatılabilir." onConfirm={() => run('/reopen-billing', 'POST')} /></div>}
           {!closed && <div className="actions"><ConfirmButton className="btn danger" label="Kaydı iptal et" question="Servis kaydı iptal edilecek. İptal edilen kayıt yeniden açılamaz." confirm="İptal et" onConfirm={() => setStatus('CANCELLED')} /></div>}

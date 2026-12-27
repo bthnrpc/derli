@@ -8,6 +8,8 @@ import { day, editNumber, money, num, parseNumber, today } from '../format';
 import { Card, ConfirmButton, Facts, Loaded, Page, Row, Picker, Stat, Table, useSort } from '../ui';
 import { RecordSide } from './Collab';
 import { DeliveriesCard } from './Partials';
+import { DocUnitsCard } from './Units';
+import { PortalAnswer } from './Portal';
 import { type PriceItem, listPrice } from './PriceLists';
 
 export interface Sale {
@@ -128,6 +130,7 @@ export function SalePage() {
   const { id } = useParams();
   const mayBill = useMay('satis.fatura'), mayCollect = useMay('musteri.tahsilat');
   const servis = !!useGet<Me>('/auth/me').data?.modules.includes('servis');
+  const portalMe = useGet<Me>('/auth/me').data;
   const navigate = useNavigate();
   const q = useGet<Detail>(`/sales/${id}`);
   const customer = useGet<Customer>(`/customers/${q.data?.sale.customerId}`, !!q.data);
@@ -155,6 +158,7 @@ export function SalePage() {
     </>}>
       <div className="stats"><Stat label="Toplam" value={money(amount(s))} hint={noVat ? 'Cari satış, KDV yok' : `KDV ${money(s.vat)}`} /><Stat label="Tarih" value={day(s.orderDate)} hint={s.validUntil ? `${day(s.validUntil)} tarihine kadar geçerli` : undefined} />
         <Stat label="Stok" value={s.movedStock ? 'Düşüldü' : 'Düşülmedi'} hint={s.status === 'QUOTE' ? 'Onaylanınca düşer' : undefined} /><Stat label="Fatura" value={invoiced(s) ? s.invoiceNo ?? 'Taslak' : 'Yok'} hint={invoiced(s) ? undefined : s.status === 'CONFIRMED' ? 'Henüz oluşturulmadı' : s.status === 'DONE' ? `Kesilmeyecek, kalan borç ${money(d.openAmount)}` : undefined} /></div>
+      <PortalAnswer saleId={s.id} me={portalMe} />
       {!mayBill && !s.sourceKind && s.status === 'CONFIRMED' && !invoiced(s) && <p className="who-note">Fatura kesme yetkiniz yok; faturayı yetkili kullanıcı keser.</p>}
       <div className="grid main">
         <div className="stack">
@@ -166,6 +170,7 @@ export function SalePage() {
           {servis && s.status !== 'QUOTE' && s.status !== 'CANCELLED' && d.lines.some((l) => l.productId) && <Card title="Satılan cihazı kaydet" sub="Cihaz kartı açılınca garanti, bakım ve servis geçmişi izlenir">
             {d.lines.filter((l) => l.productId).map((l) => <Row key={l.id} to={`/cihazlar/yeni?musteri=${s.customerId}&satis=${s.id}&urun=${encodeURIComponent(l.description)}`} title={l.description} sub="Seri numarasını yazıp cihaz kartı aç" right="›" />)}
           </Card>}
+          <DocUnitsCard kind="SALE" refId={s.id} active={s.status === 'CONFIRMED' || s.status === 'DONE'} />
           <DeliveriesCard saleId={s.id} customer={{ title: s.customerTitle, address: customer.data?.address }} active={s.status === 'CONFIRMED' || s.status === 'DONE'} />
           {s.note && <Card title="Belgedeki not"><p className="pre">{s.note}</p></Card>}
           {s.status !== 'CANCELLED' && <div className="actions">

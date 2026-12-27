@@ -31,6 +31,8 @@ Her kurulumda bulunan taban küçüktür: kullanıcılar ve yetkiler, ayarlar ve
 | `kiralama` | Kiralama | `abonelik`, `stok` | Stoktaki ürünü kiraya verme, geri alma; kirası abonelikle faturalanır |
 | `pos` | Satış noktası | `satis` | Tezgâhta hızlı satış ve anında tahsilat, gün sonu |
 | `destek` | Yardım masası | yok | Müşterinin sorusu ve isteği, herkese açık form, cevap süresi |
+| `uretim` | Üretim | `stok` | Reçete ve üretim emri; malzeme stoktan düşer, ürün maliyetiyle stoğa girer |
+| `portal` | Müşteri portalı | yok | Müşteriye gizli bağlantı: fatura, teklif, servis, hesap; teklifi onaylama |
 
 Kurallar:
 
@@ -39,6 +41,7 @@ Kurallar:
 - **Ürün ve hizmet listesi ayrı modül değildir** (`ANY` listesi): satış, satınalma, servis ya da stoktan biri açıksa vardır. Stok modülü yalnızca takibi açar.
 - **Modüller arası alan (köprü):** bir modülün kaydı başka modülün ekranında yalnızca iki modül de açıkken görünür ve kabul edilir. Ekranda `me.modules.includes(...)`, sunucuda `modules.has(...)`. Örnekler: satışta sözleşme seçimi (servis açıksa), alış satırında proje (proje açıksa), talepte bütçe (satınalma açıksa), izin talebinin onay zinciri (talep açıksa).
 - Kapatmak veri silmez; modül yeniden açılınca kaldığı yerden sürer.
+- **Sonradan eklenen uygulama var olan firmada kapalı gelir:** satırı olmayan modül açık sayıldığı için, yeni uygulamanın Flyway dosyası `module_choice`'a kapalı satırını yazar (`on conflict do nothing`; V65 `uretim`, V68 `portal`). Yeni kaydolan firmada bunun üstüne sektör paketinin seçimi yazılır. Yeni uygulama `DERLI_MODULES` varsayılanına da eklenir (application.yml, `tools/bulut/docker-compose.yml`, README, `docs/moduller.md`).
 
 ### Üç katman: tavan, izinli, açık
 
@@ -340,7 +343,55 @@ Tek firmalı kurulumda ya da geliştirme bilgisayarında hazırlanmış veritaba
 5. Ofis talepten "Alış gir" der; form talepten dolar. Fatura 38.000 ₺ geldiyse harcanan 38.000 ₺ olur, bekleyen sıfırlanır, kalan 162.000 ₺ olur. Talep "alındı" olarak kapanır.
 6. Aynı fuar için alınan iki dizüstü bilgisayar "demirbaş" satırıyla girilir: bütçeden düşer, iki demirbaş kaydı açılır, çalışanlara zimmetlenir. Fuarda dağıtılacak kalemler "stoğa" alınırsa stok artar.
 
-## 13. Henüz olmayanlar
+## 13. Temel taşlar (27 Aralık 2026): otomasyon, sipariş, depo, seri, barkod, üretim, planlama, rapor, banka, portal
+
+Kullanıcı isteği: "süreçleri otomatize eden, uçtan uca, her ihtiyaca göre özelleştirilebilen, kullanımı kolay ama kurumsal". Hepsi aynı kurala uyar: **yeni parça para, stok ve cari tutmaz; var olan servisleri çağırır.**
+
+### Otomasyon kuralları (`automation/Automation`, Ayarlar > Otomasyon, yalnız yönetici)
+
+Kural = tetikleyici + koşul (gün, en az tutar) + eylem. Katalog koddadır, kural firmanın veritabanındadır (`automation_rule`).
+
+- **Tetikleyici iki türdür.** Zamana bağlı olanlara her sabah 09:00'da bakılır (`Background.everywhere`; `derli.automation-cron`): gecikmiş borç, vadesi geçen fatura, bekleyen teklif, biten sözleşme ve abonelik, yaklaşan bakım, bekleyen servis kaydı, azalan stok, partinin son kullanma tarihi, fırsatın geçen kapanışı, geciken destek talebi, dönmeyen kiralık, çek vadesi. Olaya bağlı olanlar olduğu anda çalışır: servis açıldı ve tamamlandı, fatura kesildi, satış onaylandı, tahsilat girildi, fırsat kazanıldı, destek talebi geldi, müşteri teklife cevap verdi.
+- **Olay nasıl duyurulur:** olayı yaşayan servis yalnızca `common/Happened(anahtar, kimlik)` yayınlar, kimin dinlediğini bilmez. Otomasyon aynı işlemin içinde dinler; kuralın hatası asıl işi bozmaz (e-posta gönderilemezse sonuç kaydedilir). **Yeni uygulama:** tetikleyicisini sorgusuyla `Automation.TRIGGERS`'a yazar (sorgu `id, doc, customer_id, customer, email, amount, owner_id, day` döner), olayını `Happened` ile yayınlar; kural ekranı kendiliğinden görür. `AutomationTests` her tetikleyicinin sorgusunu çalıştırır.
+- **Eylemler:** bildirim (kaydın sorumlusu, yöneticiler, bir rol, bir kişi), müşteriye e-posta, belirli adrese e-posta, sipariş taslağına ekleme (yalnız azalan stokta). Kural belge, para ya da stok üretmez; sipariş eylemi de yalnızca **taslak** açar.
+- **Güvenlik kuralları:** kural aynı kayıt için bir kez çalışır (istenirse N günde bir yineler; `automation_log`); müşteriye giden e-posta müşteri başına tek iletide toplanır; bir çalışmada en çok 200 kayıt işlenir. Kural sayfası çalıştırmadan önce kaç kayda dokunacağını gösterir. Açık borç ve gecikmiş alacak tek hesaptan gelir (`Balances`).
+- Yazıdaki yer tutucular: `{musteri} {belge} {tutar} {miktar} {tarih} {gun} {firma}`. Hazır kurallar (`SAMPLES`) şablondur: formu doldurur, kendiliğinden kural açmaz.
+
+### Satınalma siparişi ve sipariş önerisi (`purchase/OrderController`, `/siparisler`)
+
+Akış: taslak, verildi, kısmen geldi, tamamlandı (ya da "kalanı beklemiyorum"), iptal. **Mal kabulü ayrı bir adım değildir:** mal gelince "Mal geldi, alış gir" alış faturasını siparişten açar; stoğa girişi ve tedarikçiye borcu alış yazar, sipariş yalnızca karşılanan miktarı izler (`purchase_order_receipt`; alış iptal edilirse miktar geri döner). Siparişten fazla gelen miktar siparişe sayılmaz. Verilmiş sipariş değişmez.
+
+**Sipariş önerisi:** uyarı sınırına inen ürünler, hedef stoğa tamamlayacak kadar; yoldaki ve taslaktaki miktar düşülür. Tedarikçi ürünün her zamanki tedarikçisidir (`product_supplier`; seçilmemişse son alınan), fiyat son alış fiyatıdır. Seçilenler tedarikçi başına bir taslak siparişe döner. Stok modülü satınalmayı bilmez: ürün sayfasındaki "Tedarik" kutusu köprüdür.
+
+### Depo, seri ve parti, barkod (Stok)
+
+- **Depo (ek özellik `depo`, `stock/DepotController`):** şubenin içindeki stok yeri (mağaza, arka depo, servis aracı). `warehouse_stock` şube stoğunun dağılımıdır ve **toplamı her zaman `branch_stock`'a eşittir**; bunu `StockService.shift` sağlar, depo tabloları her kurulumda vardır (her şubenin bir ana deposu), özellik yalnızca ekranı açar. **Girişte ve çıkışta depo sorulmaz:** işlemi yapan kullanıcının deposu (`app_user.warehouse_id`), yoksa şubenin ana deposu kullanılır; çıkışta o depoda yoksa şubenin diğer depolarından düşülür. Böylece satış, servis ve alış ekranları değişmeden çalışır; teknisyen aracından, kasiyer mağazadan düşer. Depolar arası transfer ve depo sayımı ürün sayfasındadır.
+- **Seri ve parti (ek özellik `seri`, `stock/UnitController`):** ürün seri numarasıyla (her biri tek adet) ya da parti numarası ve son kullanma tarihiyle izlenir. **Kayıt stok miktarını değiştirmez** ve zorunlu değildir: hangi seri ya da partinin stokta olduğunu, hangisinin hangi satışa ya da servis kaydına gittiğini söyler; eşit değilse ekranda gösterilir. Satış ve servis sayfasında "Seri ve parti" kutusu, Stok menüsünde numaradan sorgu vardır.
+- **Barkod:** barkod ürünün stok kodudur. Telefon kamerasıyla okutma (`scan.tsx`, tarayıcı destekliyorsa düğme çıkar; satış noktası, ürün listesi, sayım, seri girişi), barkodlu etiket (Code 128, ürün sayfasında "Etiket"), barkodla sayım (`/stok/sayim`: yalnızca okutulan ürünler sayılan miktara eşitlenir).
+
+### Üretim (`production/ProductionController`, `/uretim`, `/receteler`)
+
+Reçete bir ürünün hangi malzemelerden, ne kadarla yapıldığını söyler; üretim emri o reçeteden belli adet üretir. **Tamamlanınca** malzemeler `StockService.issue` ile çıkar (çıktıkları ortalama maliyetle), bitmiş ürün (malzeme maliyeti / adet + birim ek maliyet) ile `StockService.produce` üzerinden girer. Malzeme yetmezse hiçbir şey değişmez. **Geri alınınca** bitmiş ürün çıkar, malzemeler çıktıkları maliyetle döner (`production_use`). İş istasyonu, rota, süre ve fire takibi yoktur; yarı mamul ayrı reçete ve ayrı emirle üretilir.
+
+### Saha planlama takvimi (`service/PlanningController`, `/servis/takvim`)
+
+Plan ayrı bir kayıt değildir: servis kaydının günü ve saatidir (`ticket.planned_on/planned_at`); teknisyen kaydın kendi alanıdır ve atama kuralı `TicketService.assign`'dadır. Bilgisayarda haftanın günleri sütun, teknisyenler satırdır, kart sürüklenir; telefonda gün seçilir ve "Planla" formu kullanılır. Planlanan teknisyene bildirim gider.
+
+### Kullanıcının kurduğu rapor (`report/PivotController`, `/raporlar`)
+
+Kullanıcı kaynağı, satırı, sütunu ve ölçüyü seçer; sonuç sunucuda tek sorguyla toplanır. **Serbest SQL yoktur:** boyutlar ve ölçüler `PivotController.SOURCES` kataloğundadır, yalnızca yetkisi olan kaynak sunulur (uygulama açık + bölüm yetkisi + varsa özel izin; maliyetli ölçü `stok.maliyet` ister). Tanımlı alanlar (seçimli, metin, onay) kaynağın kaydına bağlıysa kendiliğinden boyut olur. Hazır dönemler bugüne göre hesaplanır (kayıtlı rapor hep güncel döneme bakar), yanında serbest tarih vardır. Rapor tanımı kaydedilir, istenirse paylaşılır (`saved_report`). **Yeni uygulama kendi kaynağını `SOURCES`'a ekler.** `FoundationTests` her kaynağın her boyutunu ve ölçüsünü çalıştırır.
+
+### Banka hareketleri (`finance/BankController`, `/finans/banka`)
+
+Ekstre Excel'den yapıştırılarak içe alınır (`bank_line`); **satır para kaydı değildir.** Her satır eşleştirilir: gelen para müşterinin tahsilatı (istenirse faturaya bağlı), giden para tedarikçi ödemesi ya da düz hesap hareketi olur ve normal yoldan (`LedgerService`, `MoneyService`) satırın kendi tarihi ve hesabıyla yazılır. Program öneri sunar (tutarı aynı tek açık fatura; açıklamada adının ilk iki kelimesi geçen tek müşteri ya da tedarikçi), eşleştirmeyi insan onaylar. Aynı ekstre iki kez içe alınırsa satır yinelenmez (satırın özeti benzersizdir).
+
+### Müşteri portalı (`portal/PortalController`, müşterinin adresi `/portal/<anahtar>`)
+
+Müşteriye gizli, uzun bir bağlantı verilir; müşteri giriş yapmadan faturalarını (PDF'iyle), tekliflerini, servis kayıtlarını ve hesap hareketlerini görür, destek talebi bırakır. **Portal kayıt tutmaz, para ve belge üretmez.** Teklifin onayı cevaptır (`sale_order.portal_answer`): teklif satışa dönmez, ofise bildirim gider, satışa çevirmek ofisin işidir (stoktan düşülsün mü kararı onundur). Bağlantı istenen an kapatılır ya da yenilenir (eskisi çalışmaz). Hangi bölümün görüneceğini açık uygulamalar belirler. Uçlar `/api/public/portal/**` altındadır; okuma işleri firmanın ilk yöneticisi adına yapılır (oturum yoktur), değişiklik yapan iki uç (teklif cevabı, destek talebi) kendi kaydını doğrudan yazar.
+
+## 14. Henüz olmayanlar
+
+- Üretimde iş istasyonu, rota, fire; çok seviyeli reçetenin tek emirde açılması. Depoda çıkışın depo seçilerek yapılması (kullanıcının deposu kuralı var). Seri numarasının satışta zorunlu tutulması. Portalda çevrim içi ödeme. Otomasyonda bir kurala birden çok eylem ve koşul birleştirme. Banka hesabına doğrudan bağlanma (ekstre yapıştırılır). Kayıtlı raporu ana ekrana kutu olarak koyma.
 
 - Ücretli modüllerin hangileri olacağı (karar bekliyor).
 - Bir satırı birden çok bütçeye bölmek; bütçe aşımını engelleme seçeneği.

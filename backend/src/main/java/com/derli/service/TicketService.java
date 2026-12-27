@@ -57,6 +57,7 @@ public class TicketService {
     private final org.springframework.jdbc.core.simple.JdbcClient jdbc;
     private final com.derli.customer.LedgerService ledger;
     private final com.derli.sale.SaleService sales;
+    private final org.springframework.context.ApplicationEventPublisher happenings;
     /** Servis kaydının satıştaki ve faturadaki kaynak adı. */
     private static final String SOURCE = "SERVICE";
 
@@ -115,6 +116,7 @@ public class TicketService {
         flow(t, "Kayıt açıldı");
         if (t.getCustody() == Ticket.Custody.WORKSHOP) flow(t, "Cihaz müşteriden teslim alındı");
         if (technicianId != null) assign(t.getId(), technicianId);
+        happenings.publishEvent(new com.derli.common.Happened("servis.acildi", t.getId()));
         return t;
     }
 
@@ -331,6 +333,10 @@ public class TicketService {
         }
         t.setCompletedAt(next == Ticket.Status.COMPLETED ? Instant.now() : null);
         t.setStatus(next);
+        if (next == Ticket.Status.COMPLETED) {
+            tickets.flush();
+            happenings.publishEvent(new com.derli.common.Happened("servis.tamamlandi", t.getId()));
+        }
     }
 
     /** Parça anında stoktan düşer. unitPrice boşsa ürünün satış fiyatı kullanılır. */
@@ -537,6 +543,11 @@ public class TicketService {
 
     private void requireOffice() {
         access.require("servis.ucret");
+    }
+
+    /** Kaydın geçmişine not düşer (planlama gibi, kaydın durumunu değiştirmeyen adımlar). */
+    public void note(Long id, String message) {
+        log(find(id), message);
     }
 
     private void log(Ticket t, String message) {

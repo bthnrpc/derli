@@ -1195,3 +1195,50 @@ button.bar-search { cursor: pointer; font: inherit; }
 
 /* Üst çubuktaki profil: çubuk iki temada da koyu olduğu için yuvarlak temaya bağlı değildir (koyu temada kayboluyordu) */
 .bar .avatar, .mbar .avatar { background: #fff; color: #0c5068; box-shadow: 0 0 0 2px rgb(255 255 255 / 0.28); }
+
+/* Barkod okuma penceresi, sayım satırı, barkodlu etiket (27 Aralık 2026) */
+.scan-veil { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 16px; background: rgb(8 22 30 / 0.78); }
+.scan-box { display: grid; gap: 12px; width: min(460px, 100%); padding: 14px; border-radius: 4px; background: var(--surface); } .scan-box video { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 4px; background: #000; }
+.count-row { display: grid; grid-template-columns: 1fr 96px auto auto; gap: 10px; align-items: center; padding: 8px 16px; border-top: 1px solid var(--line); } .count-row input { text-align: right; } .count-row span { min-width: 0; overflow-wrap: anywhere; }
+.labels { display: grid; grid-template-columns: repeat(auto-fill, 62mm); gap: 4mm; justify-content: center; max-width: 860px; margin: 0 auto; padding: 14px; background: #fff; }
+.label { display: grid; gap: 2px; justify-items: center; box-sizing: border-box; width: 62mm; height: 34mm; padding: 2.5mm 3mm; border: 1px dashed #b9c6cf; color: #000; background: #fff; text-align: center; overflow: hidden; break-inside: avoid; }
+.label b { font-size: 10.5px; line-height: 1.2; max-height: 2.4em; overflow: hidden; } .label strong { font-size: 15px; } .label small { font-size: 9px; letter-spacing: 0.08em; } .label svg { max-width: 54mm; }
+@media print { .labels { padding: 0; max-width: none; justify-content: start; } .label { border-color: transparent; } }
+
+/* Saha planlama takvimi (27 Aralık 2026) */
+.plan-grid { display: grid; gap: 1px; border: 1px solid var(--line); border-radius: 4px; background: var(--line); overflow-x: auto; }
+.plan-head, .plan-name, .plan-cell { background: var(--surface); } .plan-head { padding: 8px 10px; font-weight: 600; font-size: 0.9rem; color: var(--muted); } .plan-head.today { color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); }
+.plan-name { display: flex; justify-content: space-between; gap: 6px; padding: 10px; font-weight: 600; color: var(--title); } .plan-name small { color: var(--muted); font-weight: 500; }
+.plan-cell { display: grid; gap: 6px; align-content: start; min-height: 84px; padding: 6px; } .plan-cell.today { background: color-mix(in srgb, var(--accent) 4%, var(--surface)); }
+.plan-cell.over, .plan-pool.over { background: color-mix(in srgb, var(--brand) 11%, var(--surface)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand) 45%, transparent); }
+.plan-card { display: grid; gap: 2px; padding: 7px 9px; border: 1px solid var(--line); border-left: 3px solid var(--s1); border-radius: 3px; background: var(--surface); font-size: 0.88rem; cursor: grab; min-width: 0; }
+.plan-card b { font-weight: 600; color: var(--title); line-height: 1.3; overflow-wrap: anywhere; } .plan-card b i { margin-right: 6px; font-style: normal; color: var(--accent); } .plan-card small { color: var(--muted); }
+.plan-card.urgent { border-left-color: var(--s8); } .plan-card.done { border-left-color: var(--s3); opacity: 0.7; cursor: pointer; } .plan-card:hover { border-color: var(--accent); }
+.plan-pool { margin-top: 14px; padding: 12px; border-radius: 4px; background: var(--soft); } .plan-pool h2 { display: flex; gap: 8px; align-items: center; } .plan-pool h2 span { padding: 0 8px; border-radius: 4px; background: var(--surface); color: var(--muted); font-size: 0.88rem; line-height: 24px; }
+.plan-pool-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; margin-top: 10px; }
+.plan-days { padding: 0 0 10px; flex-wrap: nowrap; overflow-x: auto; } .plan-days .chip { flex: none; position: relative; } .plan-days .chip i { display: inline-block; width: 6px; height: 6px; margin-left: 6px; border-radius: 50%; background: var(--accent); vertical-align: middle; }
+
+/* Rapor: özet tablo (27 Aralık 2026) */
+.pivot-wrap { overflow-x: auto; } .pivot { width: 100%; border-collapse: collapse; font-size: 0.93rem; }
+.pivot th, .pivot td { padding: 7px 12px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; } .pivot .num { text-align: right; font-variant-numeric: tabular-nums; }
+.pivot thead th { position: sticky; top: 0; background: var(--soft); color: var(--muted); font-weight: 600; } .pivot tfoot td { font-weight: 650; border-top: 2px solid var(--line); border-bottom: 0; background: var(--soft); }
+.pivot td:first-child, .pivot th:first-child { position: sticky; left: 0; background: var(--surface); max-width: 280px; overflow: hidden; text-overflow: ellipsis; } .pivot thead th:first-child, .pivot tfoot td:first-child { background: var(--soft); }
+@media (min-width: 900px) { .grid.main.report { grid-template-columns: minmax(0, 1fr) 320px; } }
+
+/* Banka hareketleri (27 Aralık 2026) */
+.bank-row { display: grid; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--line); } .bank-row:first-child { border-top: 0; }
+.bank-main { display: flex; justify-content: space-between; gap: 14px; align-items: start; } .bank-main > div { display: grid; gap: 2px; min-width: 0; } .bank-main b { font-weight: 560; overflow-wrap: anywhere; } .bank-main small { color: var(--muted); }
+.bank-main strong { flex: none; font-variant-numeric: tabular-nums; } .bank-main .pos { color: var(--green, #17703f); } .bank-row .actions { padding: 0; justify-content: flex-start; flex-wrap: wrap; } .bank-form { max-width: 560px; }
+
+/* Müşteri portalı: oturumsuz müşteri sayfası (27 Aralık 2026) */
+.portal { min-height: 100vh; background: var(--bg, #f3f7fa); } .portal-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 8px 20px; padding: 18px clamp(16px, 4vw, 40px); background: #0c5068; color: #fff; }
+.portal-head div { display: grid; gap: 2px; } .portal-head b { font-size: 1.25rem; font-weight: 650; } .portal-head span { opacity: 0.9; } .portal-head small { opacity: 0.8; }
+.portal-tabs { position: sticky; top: 0; z-index: 5; display: flex; gap: 4px; padding: 0 clamp(12px, 4vw, 36px); background: var(--surface); border-bottom: 1px solid var(--line); overflow-x: auto; }
+.portal-tabs button { flex: none; min-height: 46px; padding: 0 14px; border: 0; border-bottom: 3px solid transparent; background: none; font-weight: 560; color: var(--muted); } .portal-tabs button[aria-pressed='true'] { color: var(--title); border-bottom-color: var(--accent, #0b7285); }
+.portal-body { display: grid; gap: 14px; max-width: 980px; margin: 0 auto; padding: 18px clamp(12px, 4vw, 28px) 48px; } .portal .stat { padding: 14px 16px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); display: grid; gap: 4px; } .portal .stat b { font-size: 1.4rem; } .portal .stat small, .portal .stat span { color: var(--muted); }
+.portal a.row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--line); color: inherit; text-decoration: none; } .portal a.row .row-main { display: grid; gap: 2px; min-width: 0; } .portal a.row small { color: var(--muted); }
+.report .bars > div { grid-template-columns: minmax(90px, 240px) 1fr auto; } .report .bars b { white-space: nowrap; min-width: 60px; }
+.portal-head, .portal-tabs { padding-inline: max(clamp(12px, 4vw, 28px), calc((100% - 980px) / 2 + 28px)); }
+.portal .prow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 12px 16px; border-top: 1px solid var(--line); } .portal .prow .row-main { flex: 1 1 180px; display: grid; gap: 2px; min-width: 0; } .portal .prow small { color: var(--muted); }
+.portal .prow-amount { min-width: 104px; text-align: right; font-variant-numeric: tabular-nums; }
+@media (max-width: 899px) { .grid.main.report > .stack:last-child { order: -1; } }

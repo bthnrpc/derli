@@ -29,6 +29,7 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 @Transactional
 public class PurchaseController {
+    private final OrderController orders;
     private final com.derli.collab.Activity activity;
     private final JdbcClient jdbc;
     private final SupplierController suppliers;
@@ -43,14 +44,14 @@ public class PurchaseController {
                             @NotNull @PositiveOrZero @Digits(integer = 11, fraction = 4) BigDecimal unitPrice, @Min(0) @Max(100) int vatRate,
                             @Pattern(regexp = "STOCK|CONSUME|ASSET|JOB") String useKind, Long departmentId, Long projectId, Long ticketId, Long budgetId) {}
     public record Input(@NotNull Long supplierId, @NotBlank @Size(max = 60) String no, @NotNull @PastOrPresent LocalDate docDate, LocalDate dueDate, @Size(max = 500) String note,
-                        @NotEmpty @Size(max = 300) List<@Valid LineInput> lines, Long requestId) {}
+                        @NotEmpty @Size(max = 300) List<@Valid LineInput> lines, Long requestId, Long orderId) {}
     public record Line(Long id, Long productId, Long expenseTypeId, String description, BigDecimal qty, String unit, BigDecimal unitPrice, int vatRate, BigDecimal net,
                        String useKind, Long departmentId, String departmentName, Long projectId, String projectName, Long ticketId, String ticketNo, Long budgetId, String budgetName) {}
     public record AssetRef(Long id, String name, String serialNo, String personName, String status) {}
     /** openAmount: ödemeler en eski faturadan düşüldükten sonra kalan. */
     public record Purchase(Long id, String no, Long supplierId, String supplierTitle, String status, LocalDate docDate, LocalDate dueDate, BigDecimal net, BigDecimal vat, BigDecimal total,
                            BigDecimal openAmount, String note, String createdBy, Long branchId) {}
-    public record Detail(Purchase purchase, List<Line> lines, Long requestId, String requestNo, List<AssetRef> assets) {}
+    public record Detail(Purchase purchase, List<Line> lines, Long requestId, String requestNo, List<AssetRef> assets, Long orderId, String orderNo) {}
 
     private static final String SELECT = """
             with b as (select supplier_id, sum(credit - debit) as balance from supplier_entry group by supplier_id),
@@ -82,6 +83,7 @@ public class PurchaseController {
         Purchase found = jdbc.sql(SELECT + " where p.id = :id").param("id", id).query(Purchase.class).optional().orElseThrow(() -> ApiException.notFound("Alış faturası"));
         com.derli.common.BranchScope.guard(found.branchId());
         var request = jdbc.sql("select r.id, r.no from request r join purchase p on p.request_id = r.id where p.id = :id").param("id", id).query((rs, i) -> new Object[] {rs.getLong(1), rs.getString(2)}).optional();
+        var order = jdbc.sql("select o.id, o.no from purchase_order o join purchase p on p.order_id = o.id where p.id = :id").param("id", id).query((rs, i) -> new Object[] {rs.getLong(1), rs.getString(2)}).optional();
         return new Detail(found,
                 jdbc.sql("""
                         select l.id, l.product_id, l.expense_type_id, l.description, l.qty, l.unit, l.unit_price, l.vat_rate, l.net, l.use_kind, l.department_id, d.name as department_name,
@@ -90,7 +92,8 @@ public class PurchaseController {
                         where l.purchase_id = :id order by l.id
                         """).param("id", id).query(Line.class).list(),
                 request.map(r -> (Long) r[0]).orElse(null), request.map(r -> (String) r[1]).orElse(null),
-                jdbc.sql("select a.id, a.name, a.serial_no, p.name as person_name, a.status from asset a left join person p on p.id = a.person_id where a.purchase_id = :id order by a.id").param("id", id).query(AssetRef.class).list());
+                jdbc.sql("select a.id, a.name, a.serial_no, p.name as person_name, a.status from asset a left join person p on p.id = a.person_id where a.purchase_id = :id order by a.id").param("id", id).query(AssetRef.class).list(),
+                order.map(r -> (Long) r[0]).orElse(null), order.map(r -> (String) r[1]).orElse(null));
     }
 
     @PostMapping
@@ -130,6 +133,11 @@ public class PurchaseController {
             if (l.use().equals("ASSET")) assets(id, in.docDate(), l.description(), l.in(), l.net());
         }
         if (in.requestId() != null) fulfil(in.requestId(), id, in.no().trim());
+        // Siparişten açılan alış: gelen miktar siparişe sayılır
+        if (in.orderId() != null) {
+            if (!orders.get(in.orderId()).order().supplierId().equals(s.id())) throw ApiException.rule("Sipariş başka bir tedarikçiye verilmiş");
+            orders.received(in.orderId(), id, in.no().trim(), in.lines());
+        }
         suppliers.post(s.id(), in.docDate(), "PURCHASE", null, BigDecimal.ZERO, t.payable(), in.no().trim(), in.note());
         return get(id);
     }
@@ -145,6 +153,7 @@ public class PurchaseController {
         jdbc.sql("update asset set status = 'DISPOSED', disposed_on = current_date, note = left(coalesce(note || ' ', '') || 'Alış iptal edildi', 500) where purchase_id = :id and status = 'ACTIVE'").param("id", id).update();
         // Talepten doğan alış iptal edilirse talep yeniden "onaylandı, alınacak" olur
         jdbc.sql("update request set status = 'APPROVED', purchase_id = null where purchase_id = :id").param("id", id).update();
+        orders.unreceived(id, d.purchase().no());
         suppliers.post(d.purchase().supplierId(), LocalDate.now(), "PURCHASE_CANCEL", null, d.purchase().total(), BigDecimal.ZERO, d.purchase().no(), null);
         return get(id);
     }

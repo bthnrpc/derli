@@ -36,6 +36,23 @@ Odoo'daki modül incelenip iş kuralı sadeleştirilerek sıfırdan yazıldı (k
 | `helpdesk` (Enterprise, belgelerinden) | Yardım masası | Ekip, SLA politikaları, e-postadan talep yok; tek süre hedefi, açık form ve izleme sayfası var |
 | Ortak (res.partner müşteri ve tedarikçi) | Kartların bağlanması ve mahsup | Kartlar birleştirilmedi; bağlandı |
 
+## 27 Aralık 2026'da alınanlar
+
+Yerel Odoo yeniden açılmadı; Odoo'nun herkesçe bilinen işleyişi ve bu belgedeki önceki notlar esas alındı, kod alınmadı. Ayrıntı `docs/mimari.md` 13. bölümde.
+
+| Odoo | Derlip'te | Sadeleştirme |
+|---|---|---|
+| Otomatik eylemler (`base_automation`) | Otomasyon kuralları | Tetikleyici ve eylem katalogdan seçilir; kod çalıştırma, alan güncelleme, zincirleme yok. Kural yalnızca haber verir ya da sipariş taslağı açar |
+| `purchase` (sipariş, mal kabul) ve yeniden sipariş kuralı | Satınalma siparişi, sipariş önerisi | Mal kabul ayrı belge değil: alış faturası siparişten açılır. Otomatik sipariş yok, taslak ve öneri var |
+| `stock` çoklu depo ve konum | Depolar (ek özellik) | Konum ağacı ve rota yok; şube içinde depo. Depo işlemi yapan kullanıcıdan gelir |
+| `stock` lot ve seri | Seri ve parti (ek özellik) | Zorunlu değil, stok miktarını değiştirmez; izlenebilirlik kaydıdır |
+| `barcodes`, `stock_barcode` | Kamerayla okutma, etiket, barkodla sayım | Barkod stok kodudur; ayrı barkod kuralları yok |
+| `mrp` | Üretim | Reçete ve emir; iş istasyonu, rota, planlama yok |
+| `industry_fsm`, `planning` | Saha planlama takvimi | Plan servis kaydının günü ve saatidir; vardiya, rota en iyileme yok |
+| Pivot ve grafik görünümü | Raporlar | Boyut ve ölçü katalogdan; tek satır ve tek sütun boyutu |
+| Banka mutabakatı | Banka hareketleri | Ekstre yapıştırılır; mutabakat modeli yok, öneri ve insan onayı var |
+| `portal` | Müşteri portalı | Hesap ve şifre yok, gizli bağlantı; çevrim içi ödeme ve imza yok |
+
 ## Sonraki sürümler için not edilenler
 
 - Mesai kuralları (hr_attendance): günlük/haftalık eşik, tolerans, çarpan. Türkiye için 45 saat kuralı ayrıca tasarlanacak.
@@ -45,4 +62,4 @@ Odoo'daki modül incelenip iş kuralı sadeleştirilerek sıfırdan yazıldı (k
 
 ## Bilerek alınmayanlar
 
-Genel muhasebe, üretim, e-ticaret, çoklu para birimi, çoklu depo. İhtiyaç doğarsa ayrı modül olarak ele alınır.
+Genel muhasebe, e-ticaret, çoklu para birimi. İhtiyaç doğarsa ayrı modül olarak ele alınır. (Üretim ve depo 27 Aralık 2026'da sade halleriyle alındı.)

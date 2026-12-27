@@ -44,6 +44,7 @@ public class SaleService {
     private final com.derli.customer.Balances balances;
     private final com.derli.collab.Activity activity;
     private final com.derli.settings.Modules modules;
+    private final org.springframework.context.ApplicationEventPublisher happenings;
 
     public record LineInput(Long productId, String description, BigDecimal qty, BigDecimal unitPrice, Integer vatRate) {}
     public record Line(Long id, Long productId, String description, BigDecimal qty, String unit, BigDecimal unitPrice, int vatRate, BigDecimal net, BigDecimal unitCost) {}
@@ -151,6 +152,7 @@ public class SaleService {
         jdbc.sql("update sale_order set status = 'CONFIRMED' where id = :id").param("id", id).update();
         activity.flow("SALE", id, "Teklif onaylandı, satışa döndü");
         if (moveStock) moveStock(id);
+        happenings.publishEvent(new com.derli.common.Happened("satis.onaylandi", id));
         return get(id);
     }
 

@@ -14,6 +14,7 @@ import { TicketTable } from './Tickets';
 import { linkOf, useCustomerDocs } from './customerDocs';
 import { RecordSide } from './Collab';
 import { PartnerCard, PriceListPicker } from './Partials';
+import { PortalCard } from './Portal';
 
 /** Picker'da yazılıp eklenen ya da listeden seçilen ad: "new:Ad" ve "n:Ad" yalnızca adı verir. */
 const plain = (v: unknown) => (v == null ? null : String(v).replace(/^(new|n):/, ''));
@@ -259,6 +260,7 @@ export function CustomerPage({ me }: { me: Me }) {
             {referred.length > 0 && <Card title="Referans olduğu müşteriler">{referred.map((x) => <Row key={x.id} to={`/musteriler/${x.id}`} title={x.title} sub={x.city} right="›" />)}</Card>}
             <PriceListPicker customer={c} />
             <PartnerCard customerId={c.id} />
+            <PortalCard customerId={c.id} me={me} />
             <ExtraCard entity="CUSTOMER" id={c.id} />
             {tahsil && <div className="actions"><button className="btn danger" onClick={() => open('iade')}>Para iadesi yap</button></div>}
           </div>

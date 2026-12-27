@@ -8,6 +8,8 @@ import { day, money, num, dayOf } from './format';
 export interface DocData {
   kind: string; no: string; date: string | null; extra?: [string, string][];
   customer: { title: string; taxNo?: string | null; taxOffice?: string | null; address?: string | null };
+  /** Karşı tarafın başlığı; verilmezse "Müşteri" (satınalma siparişinde "Tedarikçi"). */
+  party?: string;
   lines: { description: string; qty: number; unit: string; unitPrice: number; vatRate: number; net: number }[];
   net: number; vat: number; total: number; note?: string | null; totals?: [string, number][];
   /** Verilirse belge sunucuda PDF'e çevrilip e-postayla gönderilebilir. query: PDF adresine, body: gönderim isteğine eklenecekler (ekstrenin tarih aralığı). */
@@ -82,7 +84,7 @@ function PrintDialog({ doc, onClose }: { doc: DocData; onClose: () => void }) {
           <div className="doc-title"><h1>{doc.kind}</h1><p>{doc.no}</p></div>
         </header>
         <section className="doc-meta">
-          <div><small>Müşteri</small><b>{doc.customer.title}</b>
+          <div><small>{doc.party ?? 'Müşteri'}</small><b>{doc.customer.title}</b>
             {doc.customer.address && <p>{doc.customer.address}</p>}
             {(doc.customer.taxOffice || doc.customer.taxNo) && <p>{[doc.customer.taxOffice, doc.customer.taxNo && `VKN ${doc.customer.taxNo}`].filter(Boolean).join(', ')}</p>}</div>
           <dl>{([['Tarih', doc.date ? day(doc.date) : ''], ...(doc.extra ?? [])] as [string, string][]).filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>

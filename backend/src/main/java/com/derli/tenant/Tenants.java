@@ -421,7 +421,7 @@ public class Tenants {
                     s.setString(1, name);
                     s.executeUpdate();
                 }
-                try (PreparedStatement s = c.prepareStatement("insert into module_choice (key, open) values (?, ?)")) {
+                try (PreparedStatement s = c.prepareStatement("insert into module_choice (key, open) values (?, ?) on conflict (key) do update set open = excluded.open")) {
                     for (var e : moduleChoice.entrySet()) {
                         s.setString(1, e.getKey());
                         s.setBoolean(2, e.getValue());

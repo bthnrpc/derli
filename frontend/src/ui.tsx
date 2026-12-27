@@ -71,6 +71,7 @@ Object.assign(ACT_ICONS, {
 /** Düğmenin yazısından simgesini seçer; sıra önemlidir (özel söz genelinden önce). */
 const ACT_WORDS: [RegExp, string][] = [
   [/yol tarifi/, 'yol'], [/geri al|yeniden aç|vazgeç/, 'geri'], [/^ara$/, 'ara'],
+  [/beklemiyorum/, 'sil'], [/etiket/, 'yazdir'], [/çalıştır/, 'onay'], [/excel|aktar/, 'degis'],
   [/tahsilat|ödeme|(^| )öde|para|iade|masraf/, 'tahsilat'],
   [/(^| )sil|iptal|çıkar|reddet|kaybed|kapat|sonlandır|boşalt|durdur|bitir/, 'sil'],
   [/yazdır|pdf|form|fiş|irsaliye|ekstre|çıktı/, 'yazdir'], [/e-posta|gönder/, 'gonder'],

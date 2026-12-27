@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { type Option, type ProductOption, useDefs, useGet, useMay, useSend } from '../api';
 import { PrintButton } from '../doc';
 import { editNumber, fold, moment, money, num, parseNumber, today } from '../format';
+import { ScanButton } from '../scan';
 import { Card, Chips, Loaded, Page, Picker, Row, Stat, Table } from '../ui';
 import { type PriceItem, listPrice } from './PriceLists';
 
@@ -84,6 +85,7 @@ export function Pos() {
           <Card title="Ürün" sub="Adını yazın ya da barkodunu (stok kodunu) okutun">
             <div className="field pad"><input ref={box} autoFocus aria-label="Ürün ara" value={text} placeholder="Ürün adı ya da stok kodu" onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') { const p = exact ?? (found.length === 1 ? found[0] : undefined); if (p) add(p); } }} /></div>
+            <div className="actions"><ScanButton keep label="Kamerayla okut" onCode={(c) => { const p = products.find((x) => fold(x.label.split(' · ')[0]) === fold(c)); if (p) add(p); else setText(c); }} /></div>
             {found.map((p) => <Row key={p.id} onClick={() => add(p)} title={p.label} sub={p.tracked ? `Stokta ${num(p.stockQty)} ${p.unit}` : 'Hizmet'} right={money(priceOf(p, 1))} />)}
             {needle && !found.length && <p className="muted">Bu adla ürün yok.</p>}
           </Card>

@@ -49,7 +49,7 @@ export const L = {
 export const T: Record<string, string> = {
   NONE: 'Ücretli', WARRANTY: 'Garanti', CONTRACT: 'Sözleşme', SALE: 'Satış', SERVICE: 'Servis',
   FREE: 'Ücretsiz', PAYMENT: 'Tahsilat',
-  PURCHASE: 'Alış', RETURN: 'İade', COUNT: 'Sayım', TRANSFER: 'Şube transferi', RENTAL: 'Kiraya verildi',
+  PURCHASE: 'Alış', RETURN: 'İade', COUNT: 'Sayım', TRANSFER: 'Transfer', RENTAL: 'Kiraya verildi', PRODUCTION: 'Üretim',
   INVOICE: 'Fatura', INVOICE_CANCEL: 'Fatura iptali', SALE_CANCEL: 'Cari satış geri alındı',
   SERVICE_CANCEL: 'Cari servis geri alındı', PAYMENT_CANCEL: 'Tahsilat iptali', REFUND: 'Para iadesi', CARRY: 'Devir', INVOICE_RETURN: 'İade faturası', INVOICE_RETURN_CANCEL: 'İade faturası iptali',
   CHEQUE: 'Çek', NOTE: 'Senet', CHEQUE_RETURN: 'Çek/senet iadesi',

@@ -13,7 +13,7 @@ export const MODULES: (Module & { needs?: string; office?: boolean; /** Yalnızc
   {
     key: 'servis', area: 'servis', needs: 'servis', sector: true, name: 'Teknik servis', path: '/servis', color: '#c94f22', desc: 'Yerinde ve atölyede onarım, bakım',
     icon: 'M14.500 5.500a4 4 0 0 0 4.800 4.800L21 8.600A6 6 0 0 1 13.300 16L7 22l-5-5 6.300-6.300A6 6 0 0 1 15.800 3z',
-    links: [['/servis', 'Kayıtlar', [['/servis', 'Kayıt listesi'], ['/servis/yeni', 'Yeni servis kaydı']]], ['/atolye', 'Atölye'], ['/cihazlar', 'Müşteri cihazları', [['/cihazlar', 'Müşteri cihazları listesi'], ['/cihazlar/yeni', 'Yeni müşteri cihazı']]], ['/sozlesmeler', 'Sözleşmeler', [['/sozlesmeler', 'Sözleşme listesi'], ['/sozlesmeler/yeni', 'Yeni sözleşme']]], ['/ayarlar/servis', 'Ayarlar']],
+    links: [['/servis', 'Kayıtlar', [['/servis', 'Kayıt listesi'], ['/servis/yeni', 'Yeni servis kaydı']]], ['/servis/takvim', 'Takvim'], ['/atolye', 'Atölye'], ['/cihazlar', 'Müşteri cihazları', [['/cihazlar', 'Müşteri cihazları listesi'], ['/cihazlar/yeni', 'Yeni müşteri cihazı']]], ['/sozlesmeler', 'Sözleşmeler', [['/sozlesmeler', 'Sözleşme listesi'], ['/sozlesmeler/yeni', 'Yeni sözleşme']]], ['/ayarlar/servis', 'Ayarlar']],
     status: (d) => (d.urgent ? { text: `${d.urgent} acil iş`, alert: true } : d.toDeliver ? { text: `${d.toDeliver} cihaz teslime hazır` } : { text: d.open ? `${d.open} açık iş` : 'Açık iş yok' }),
   },
   {
@@ -47,8 +47,14 @@ export const MODULES: (Module & { needs?: string; office?: boolean; /** Yalnızc
   },
   {
     key: 'stok', area: 'stok', needs: 'stok', name: 'Stok', path: '/stok', color: '#2b7a4b', desc: 'Ürünler, giriş ve sayım',
-    icon: 'M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10', links: [['/stok', 'Ürünler', [['/stok', 'Ürün listesi'], ['/stok/yeni', 'Yeni ürün']]], ['/ayarlar/stok', 'Ayarlar']],
+    icon: 'M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10', links: [['/stok', 'Ürünler', [['/stok', 'Ürün listesi'], ['/stok/yeni', 'Yeni ürün']]], ['/depolar', 'Depolar'], ['/stok/sayim', 'Barkodla sayım'], ['/stok/seri', 'Seri ve parti'], ['/ayarlar/stok', 'Ayarlar']],
     status: (d) => (d.office?.lowStockCount ? { text: `${d.office.lowStockCount} ürün azaldı`, alert: true } : { text: `${d.office?.products ?? 0} ürün` }),
+  },
+  {
+    key: 'uretim', area: 'uretim', needs: 'uretim', name: 'Üretim', path: '/uretim', color: '#6a5a1c', desc: 'Reçete ve üretim emirleri',
+    icon: 'M3 21V11l6 3.500V11l6 3.500V5h6v16zM7.500 17.500h1M12.500 17.500h1M17.500 9v9',
+    links: [['/uretim', 'Üretim emirleri', [['/uretim', 'Emir listesi'], ['/uretim/yeni', 'Yeni üretim emri']]], ['/receteler', 'Reçeteler', [['/receteler', 'Reçete listesi'], ['/receteler/yeni', 'Yeni reçete']]]],
+    status: () => null,
   },
   {
     key: 'satis', area: 'satis', needs: 'satis', name: 'Satış', path: '/satislar', color: '#a3327a', desc: 'Teklif, satış ve fatura',
@@ -56,14 +62,14 @@ export const MODULES: (Module & { needs?: string; office?: boolean; /** Yalnızc
     status: (d) => (d.office?.toInvoice ? { text: `${d.office.toInvoice} iş fatura bekliyor`, alert: true } : { text: d.office?.draftInvoices ? `${d.office.draftInvoices} taslak fatura` : 'Bekleyen yok' }),
   },
   {
-    key: 'satinalma', area: 'satinalma', needs: 'satinalma', name: 'Satınalma', path: '/alislar', color: '#8a4a1f', desc: 'Alış, tedarikçi, bütçe ve demirbaş',
-    icon: 'M3 4h3l2.500 11h10l2-8H7M9.500 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2zM17.500 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2z', links: [['/alislar', 'Alışlar', [['/alislar', 'Alış listesi'], ['/alislar/yeni', 'Yeni alış']]], ['/tedarikciler', 'Tedarikçiler', [['/tedarikciler', 'Tedarikçi listesi'], ['/tedarikciler/yeni', 'Yeni tedarikçi']]],
+    key: 'satinalma', area: 'satinalma', needs: 'satinalma', name: 'Satınalma', path: '/alislar', color: '#8a4a1f', desc: 'Sipariş, alış, tedarikçi, bütçe ve demirbaş',
+    icon: 'M3 4h3l2.500 11h10l2-8H7M9.500 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2zM17.500 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2z', links: [['/alislar', 'Alışlar', [['/alislar', 'Alış listesi'], ['/alislar/yeni', 'Yeni alış']]], ['/siparisler', 'Siparişler', [['/siparisler', 'Sipariş listesi'], ['/siparisler/yeni', 'Yeni sipariş'], ['/siparisler/oneri', 'Sipariş önerisi']]], ['/tedarikciler', 'Tedarikçiler', [['/tedarikciler', 'Tedarikçi listesi'], ['/tedarikciler/yeni', 'Yeni tedarikçi']]],
       ['/butceler', 'Bütçeler', [['/butceler', 'Bütçe listesi'], ['/butceler/yeni', 'Yeni bütçe']]], ['/demirbaslar', 'Demirbaşlar', [['/demirbaslar', 'Demirbaş listesi'], ['/demirbaslar/yeni', 'Yeni demirbaş']]]],
     status: () => null,
   },
   {
     key: 'finans', area: 'finans', needs: 'finans', name: 'Finans', path: '/finans', color: '#1f6f54', desc: 'Kasa, banka, çek ve kazanç',
-    icon: 'M3 10l9-6 9 6M5 10v8M10 10v8M14 10v8M19 10v8M3 21h18', links: [['/finans', 'Kasa ve banka'], ['/cekler', 'Çek ve senet'], ['/kazanc', 'Kazanç'], ['/muhasebe', 'Muhasebe']],
+    icon: 'M3 10l9-6 9 6M5 10v8M10 10v8M14 10v8M19 10v8M3 21h18', links: [['/finans', 'Kasa ve banka'], ['/finans/banka', 'Banka hareketleri'], ['/cekler', 'Çek ve senet'], ['/kazanc', 'Kazanç'], ['/muhasebe', 'Muhasebe']],
     status: (d) => ({ text: money(d.office?.cash ?? 0) }),
   },
   {
@@ -97,6 +103,14 @@ export const MODULES: (Module & { needs?: string; office?: boolean; /** Yalnızc
     status: () => null,
   },
   {
+    key: 'portal', area: 'portal', needs: 'portal', name: 'Müşteri portalı', path: '/musteri-portali', color: '#2f7f86', desc: 'Müşteri faturasını, teklifini, hesabını kendisi görür',
+    icon: 'M3 5h18v12H3zM8 21h8M12 17v4M8 10h5M8 13h8', links: [['/musteri-portali', 'Bağlantılar']], status: () => null,
+  },
+  {
+    key: 'rapor', office: true, name: 'Raporlar', path: '/raporlar', color: '#3f5f9a', desc: 'Kendi raporunuzu kurun: satır, sütun, ölçü',
+    icon: 'M4 20V4M4 20h16M8 16v-4M12 16V8M16 16v-6', links: [['/raporlar', 'Raporlar']], status: () => null,
+  },
+  {
     key: 'ayarlar', admin: true, name: 'Ayarlar', path: '/ayarlar', color: '#56616d', desc: 'Listeler, uyarılar, kullanıcılar',
     icon: 'M4 7h9M19 7h1M4 17h1M11 17h9M16 4.500v5M8 14.500v5', links: [['/ayarlar', 'Ayarlar']], status: () => null,
   },
@@ -114,14 +128,14 @@ export const MODULES: (Module & { needs?: string; office?: boolean; /** Yalnızc
 /** Menü maddesini açmak için gereken özel izin; yazılmayan madde bölümü gören herkese açıktır. Ayar sayfaları ofis ister. */
 const LINK_PERM: Record<string, string> = {
   '/cihazlar': 'servis.hepsi', '/sozlesmeler': 'servis.ucret', '/planlar': 'proje.hepsi', '/sablonlar': 'proje.hepsi', '/projeler/yeni': 'proje.hepsi', '/projeler/jira': 'proje.hepsi',
-  '/calisanlar': 'ik.hepsi', '/organizasyon': 'ik.hepsi', '/kazanc': 'finans.rapor', '/muhasebe': 'finans.muhasebe', '/satis-noktasi/gun-sonu': 'pos.gunsonu', '/butceler/yeni': 'satinalma.butce',
+  '/calisanlar': 'ik.hepsi', '/organizasyon': 'ik.hepsi', '/kazanc': 'finans.rapor', '/muhasebe': 'finans.muhasebe', '/satis-noktasi/gun-sonu': 'pos.gunsonu', '/butceler/yeni': 'satinalma.butce', '/stok/sayim': 'stok.hareket', '/finans/banka': 'finans.hareket',
 };
 const linkOk = (me: Me, p: string) => (!LINK_PERM[p] || may(me, LINK_PERM[p])) && (!p.startsWith('/ayarlar') || me.role === 'ADMIN');
 
 export const modulesFor = (me: Me): Module[] =>
   MODULES.filter((m) => (!m.area || can(me, m.area)) && (!m.needs || me.modules.includes(m.needs)) && (!m.office || isOffice(me)) && (!m.admin || me.role === 'ADMIN') && (!m.platform || me.platform) && (!m.perm || may(me, m.perm)) && (!m.without || !may(me, m.without))).map((m) => ({
     ...m,
-    links: m.links.filter(([p]) => linkOk(me, p)).map(([p, l, sub]): NavDef => [p, l, sub?.filter(([x]) => (!m.area || canWrite(me, m.area) || !/\/(yeni|jira|teklif)$/.test(x)) && linkOk(me, x))]).filter(([p]) => (p !== '/fiyat-listeleri' || me.features?.includes('fiyat-listesi')) && (p !== '/stok' || m.key === 'stok' || !me.modules.includes('stok')) && (p !== '/sozlesmeler' || me.modules.includes('satis')) && (!['/mesaim', '/ayarlar/personel'].includes(p) || me.modules.includes('personel'))),
+    links: m.links.filter(([p]) => linkOk(me, p)).map(([p, l, sub]): NavDef => [p, l, sub?.filter(([x]) => (!m.area || canWrite(me, m.area) || !/\/(yeni|jira|teklif)$/.test(x)) && linkOk(me, x))]).filter(([p]) => (p !== '/fiyat-listeleri' || me.features?.includes('fiyat-listesi')) && (p !== '/depolar' || me.features?.includes('depo')) && (p !== '/stok/seri' || me.features?.includes('seri')) && (p !== '/stok' || m.key === 'stok' || !me.modules.includes('stok')) && (p !== '/sozlesmeler' || me.modules.includes('satis')) && (!['/mesaim', '/ayarlar/personel'].includes(p) || me.modules.includes('personel'))),
   }));
 
 export const ModuleIcon = ({ m, size = 52 }: { m: Module; size?: number }) => (

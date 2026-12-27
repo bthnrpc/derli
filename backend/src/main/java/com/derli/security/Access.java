@@ -32,15 +32,15 @@ public class Access implements HandlerInterceptor {
     public enum Level { NONE, READ, WRITE, FULL }
 
     public static final String MUSTERI = "musteri", SERVIS = "servis", STOK = "stok", SATIS = "satis", SATINALMA = "satinalma", FINANS = "finans", PROJE = "proje", IK = "ik",
-            TALEP = "talep", FIRSAT = "firsat", ABONELIK = "abonelik", KIRALAMA = "kiralama", POS = "pos", DESTEK = "destek", BILGI = "bilgi";
+            TALEP = "talep", FIRSAT = "firsat", ABONELIK = "abonelik", KIRALAMA = "kiralama", POS = "pos", DESTEK = "destek", BILGI = "bilgi", URETIM = "uretim", PORTAL = "portal";
 
     /** module: bölümün ait olduğu uygulama; boşsa her kurulumda vardır. Uygulaması kapalı bölüm rol ekranında görünmez. */
     public record Area(String key, String module, String name, String desc) {}
     private static final Map<String, String> DESC = Map.ofEntries(
             Map.entry(SERVIS, "Servis kayıtları, atölye, müşteri cihazları, sözleşmeler"), Map.entry(STOK, "Ürünler, giriş, sayım"), Map.entry(SATIS, "Teklif, satış, fatura"),
-            Map.entry(SATINALMA, "Alış faturası, tedarikçi, bütçe, demirbaş"), Map.entry(FINANS, "Kasa, banka, çek, kazanç, muhasebe"), Map.entry(PROJE, "Proje, iş, plan ve şablon"),
+            Map.entry(SATINALMA, "Sipariş, alış faturası, tedarikçi, bütçe, demirbaş"), Map.entry(FINANS, "Kasa, banka, çek, kazanç, muhasebe"), Map.entry(PROJE, "Proje, iş, plan ve şablon"),
             Map.entry(IK, "Çalışan listesi, organizasyon, puantaj, mesai, izin"), Map.entry(TALEP, "Talep açma ve onay"), Map.entry(FIRSAT, "Fırsatlar ve pano"), Map.entry(ABONELIK, "Abonelikler ve dönemleri"),
-            Map.entry(KIRALAMA, "Kiraya verme ve geri alma"), Map.entry(POS, "Tezgâhta satış ve tahsilat"), Map.entry(DESTEK, "Destek talepleri ve yazışma"));
+            Map.entry(KIRALAMA, "Kiraya verme ve geri alma"), Map.entry(POS, "Tezgâhta satış ve tahsilat"), Map.entry(DESTEK, "Destek talepleri ve yazışma"), Map.entry(URETIM, "Reçeteler ve üretim emirleri"), Map.entry(PORTAL, "Müşteriye portal bağlantısı verme, kapatma"));
     public static final List<Area> AREAS = areas();
     public static final List<String> KEYS = AREAS.stream().map(Area::key).toList();
 
@@ -76,7 +76,7 @@ public class Access implements HandlerInterceptor {
             new Perm("servis.hepsi", SERVIS, "Bütün servis kayıtlarını görür", "Müşteri cihazlarının kartlarını da açar. Verilmezse yalnızca kendisine atanan ve henüz atanmamış kayıtları görür, kaydı yalnızca kendi üstüne alır", List.of("* /api/devices/**")),
             new Perm("servis.ucret", SERVIS, "Ücretlendirir ve fatura oluşturur", "Servis ücretini ve teklifi yazar, kaydı faturalar ya da cari servis olarak kapatır; sözleşmeleri görür", List.of("* /api/contracts/**")),
             new Perm("stok.hareket", STOK, "Stok girişi, sayım ve transfer yapar", "Ürün kartını düzenlemekten ayrıdır",
-                    List.of("POST /api/products/*/receive", "POST /api/products/*/count", "POST /api/products/*/transfer")),
+                    List.of("POST /api/products/*/receive", "POST /api/products/*/count", "POST /api/products/*/transfer", "POST /api/depots/transfer", "POST /api/depots/count")),
             new Perm("stok.maliyet", STOK, "Maliyeti görür", "Ürünün alış maliyeti ve stok değeri", List.of()),
             new Perm("satis.fatura", SATIS, "Fatura keser", "Satıştan fatura oluşturur ve taslak faturayı kesinleştirir",
                     List.of("POST /api/invoices", "POST /api/invoices/*/issue", "POST /api/sales/*/invoice")),
@@ -114,6 +114,8 @@ public class Access implements HandlerInterceptor {
             new Template("Kasiyer", Modules.POS, "Yalnızca satış noktasında satış yapar", Map.of(POS, Level.WRITE), List.of()),
             new Template("Depo sorumlusu", Modules.STOK, "Ürün, stok girişi, sayım ve transfer; maliyeti görmez",
                     Map.of(STOK, Level.WRITE, TALEP, Level.WRITE, IK, Level.WRITE), List.of("stok.hareket")),
+            new Template("Üretim sorumlusu", Modules.URETIM, "Reçete, üretim emri ve stok hareketi; maliyeti görür",
+                    Map.of(URETIM, Level.FULL, STOK, Level.WRITE, TALEP, Level.WRITE, IK, Level.WRITE), List.of("stok.hareket", "stok.maliyet")),
             new Template("Satınalma sorumlusu", Modules.SATINALMA, "Alış, tedarikçi, bütçe ve demirbaş",
                     Map.of(SATINALMA, Level.FULL, STOK, Level.WRITE, TALEP, Level.WRITE, IK, Level.WRITE), List.of("satinalma.butce", "stok.hareket", "stok.maliyet", "talep.hepsi")),
             new Template("Ön muhasebe", Modules.FINANS, "Kasa, banka, çek, tahsilat, fatura ve raporlar",
@@ -138,12 +140,12 @@ public class Access implements HandlerInterceptor {
             Map.entry("/api/customers", MUSTERI),
             Map.entry("/api/tickets", SERVIS), Map.entry("/api/devices", SERVIS), Map.entry("/api/contracts", SERVIS),
             Map.entry("/api/invoices", SATIS), Map.entry("/api/sales", SATIS), Map.entry("/api/price-lists", SATIS), Map.entry("/api/einvoice", SATIS),
-            Map.entry("/api/purchases", SATINALMA), Map.entry("/api/suppliers", SATINALMA), Map.entry("/api/budgets", SATINALMA), Map.entry("/api/assets", SATINALMA), Map.entry("/api/partners", SATINALMA),
+            Map.entry("/api/purchases", SATINALMA), Map.entry("/api/suppliers", SATINALMA), Map.entry("/api/budgets", SATINALMA), Map.entry("/api/assets", SATINALMA), Map.entry("/api/partners", SATINALMA), Map.entry("/api/purchase-orders", SATINALMA),
             Map.entry("/api/finance", FINANS), Map.entry("/api/cheques", FINANS), Map.entry("/api/reports", FINANS), Map.entry("/api/accounting", FINANS),
             Map.entry("/api/projects", PROJE), Map.entry("/api/tasks", PROJE), Map.entry("/api/plans", PROJE), Map.entry("/api/details", PROJE), Map.entry("/api/templates", PROJE), Map.entry("/api/jira", PROJE),
             Map.entry("/api/staff", IK), Map.entry("/api/hr", IK), Map.entry("/api/departments", IK),
             Map.entry("/api/requests", TALEP), Map.entry("/api/leads", FIRSAT), Map.entry("/api/subscriptions", ABONELIK), Map.entry("/api/rentals", KIRALAMA), Map.entry("/api/pos", POS),
-            Map.entry("/api/help", DESTEK), Map.entry("/api/kb", BILGI));
+            Map.entry("/api/help", DESTEK), Map.entry("/api/kb", BILGI), Map.entry("/api/depots", STOK), Map.entry("/api/production", URETIM), Map.entry("/api/portal", PORTAL), Map.entry("/api/stock-units", STOK));
     /**
      * Birden çok uygulamanın kullandığı uçlar: sayılan bölümlerden en yüksek düzey geçerlidir. Ürün listesi stok kapalıyken de vardır;
      * satış noktası ve satış formu fiyat önerisini fiyat listesinden okur.
@@ -156,7 +158,7 @@ public class Access implements HandlerInterceptor {
     /** Çalışan ve ekip listesini proje planı da okur; yalnızca değiştirmek insan kaynakları yetkisi ister. */
     private static final List<String> WRITE_ONLY = List.of("/api/people", "/api/teams");
     /** Oturumu olan herkese açık uçlar; kimin neyi göreceğini kendi denetimleri belirler (kayda göre dosya, yorum, geçmiş). */
-    private static final List<String> COMMON = List.of("/api/auth", "/api/lookup", "/api/dashboard", "/api/notifications", "/api/comments", "/api/files", "/api/extra", "/api/activity");
+    private static final List<String> COMMON = List.of("/api/auth", "/api/lookup", "/api/dashboard", "/api/notifications", "/api/comments", "/api/files", "/api/extra", "/api/activity", "/api/unit-uses");
     /** Müşteri, cihaz ve ürün seçim listeleri: paylaşılan kayıtlarla çalışan bir bölümü olan görür (yalnız kendi mesaisini tutan çalışan görmez). */
     private static final List<String> SHARED_LOOKUPS = List.of("/api/lookup/customers", "/api/lookup/devices", "/api/lookup/products", "/api/lookup/customer-sites");
     /** Yalnızca kendi kaydını gösterebilen bölümler: bunlardan başka yetkisi olmayan kullanıcı "ofis" sayılmaz. */

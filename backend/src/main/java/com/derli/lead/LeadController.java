@@ -53,6 +53,7 @@ public class LeadController {
     private final Activity activity;
     private final CustomerRepository customers;
     private final Modules modules;
+    private final org.springframework.context.ApplicationEventPublisher happenings;
 
     public record Row(Long id, String no, String title, Long customerId, String who, String contactName, String phone, String email, Long stageId, String stage, String status,
                       BigDecimal expectedAmount, int probability, LocalDate expectedClose, Long ownerUserId, String owner, Instant createdAt) {}
@@ -198,6 +199,7 @@ public class LeadController {
         if (!get(id).lead().status().equals("OPEN")) throw ApiException.rule("Fırsat zaten kapanmış");
         jdbc.sql("update lead set status = 'WON', probability = 100, closed_at = now(), lost_reason_id = null where id = :id").param("id", id).update();
         activity.flow("LEAD", id, "Kazanıldı");
+        happenings.publishEvent(new com.derli.common.Happened("firsat.kazanildi", id));
         return get(id);
     }
 

@@ -7,7 +7,7 @@
    "key": "servis",
    "name": "Teknik servis",
    "tag": "Arızadan teslimata",
-   "text": "Yerinde ve atölyede onarım, cihaz geçmişi, sayaç ve sözleşme. Teknisyen işi telefondan kapatır, müşteri ekranda imzalar."
+   "text": "Yerinde ve atölyede onarım, haftalık takvim, cihaz geçmişi, sayaç ve sözleşme. Teknisyen işi telefondan kapatır, müşteri ekranda imzalar."
   },
   {
    "key": "satis",
@@ -19,7 +19,7 @@
    "key": "stok",
    "name": "Stok",
    "tag": "Rafta ne var, bilin",
-   "text": "Miktar, ortalama maliyet, sayım ve şubeler arası transfer. Azalan ürün siz sormadan haber verir."
+   "text": "Miktar, maliyet, depolar, seri ve parti takibi. Telefonla barkod okutun; azalan ürün için sipariş taslağı kendiliğinden hazırlansın."
   },
   {
    "key": "musteri",
@@ -31,13 +31,13 @@
    "key": "finans",
    "name": "Finans",
    "tag": "Para nerede, görün",
-   "text": "Kasa, banka, çek ve senet, nakit akışı ve kazanç. Her tahsilat doğru hesaba kendiliğinden yazılır."
+   "text": "Kasa, banka, çek ve senet, nakit akışı ve kazanç. Banka ekstresini yapıştırın, hareketler tahsilata ve ödemeye dönsün."
   },
   {
    "key": "satinalma",
    "name": "Satınalma",
    "tag": "Alınan nereye gitti",
-   "text": "Alış, tedarikçi, bütçe ve demirbaş. Harcama hangi birimin, hangi işin; hepsi belli."
+   "text": "Sipariş, alış, tedarikçi, bütçe ve demirbaş. Ne sipariş edildi, ne kadarı geldi, harcama hangi işin; hepsi belli."
   },
   {
    "key": "proje",
@@ -88,6 +88,24 @@
    "text": "Sitenize koyacağınız formdan gelen talepler tek listede. Müşteri durumu kendi sayfasından izler."
   },
   {
+   "key": "uretim",
+   "name": "Üretim",
+   "tag": "Reçeteden rafa",
+   "text": "Ürünün reçetesini yazın, üretim emrini açın. Malzeme stoktan düşer, ürün gerçek maliyetiyle rafa girer."
+  },
+  {
+   "key": "portal",
+   "name": "Müşteri portalı",
+   "tag": "Müşteri sormadan görsün",
+   "text": "Müşteriniz faturasını, teklifini, servisinin durumunu ve hesabını kendi sayfasından görür; teklifi oradan onaylar."
+  },
+  {
+   "key": "rapor",
+   "name": "Raporlar",
+   "tag": "Sorunuzu siz sorun",
+   "text": "Neyi, neye göre görmek istiyorsanız seçin: tablo ve grafik hazır. Raporu kaydedin, ekibinizle paylaşın."
+  },
+  {
    "key": "bilgi",
    "name": "Bilgi defteri",
    "tag": "Bilen gidince bilgi kalsın",
@@ -109,7 +127,7 @@
   },
   {
    "name": "Verimli",
-   "text": "Aynı bilgi bir kez girilir. Fatura, stok ve müşteri hesabı arkadan kendiliğinden işler; ekibiniz işine bakar."
+   "text": "Aynı bilgi bir kez girilir. Fatura, stok ve müşteri hesabı arkadan kendiliğinden işler; hatırlatmayı ve takibi koyduğunuz kurallar yapar."
   },
   {
    "name": "Esnek",

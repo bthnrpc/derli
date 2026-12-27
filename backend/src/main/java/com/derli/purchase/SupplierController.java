@@ -93,7 +93,7 @@ public class SupplierController {
         return get(id);
     }
 
-    void post(Long supplier, LocalDate date, String type, String method, BigDecimal debit, BigDecimal credit, String reference, String note) {
+    public void post(Long supplier, LocalDate date, String type, String method, BigDecimal debit, BigDecimal credit, String reference, String note) {
         jdbc.sql("""
                 insert into supplier_entry (supplier_id, entry_date, type, method, debit, credit, reference, note, created_by) values (:s, :d, :t, :m, :de, :cr, :r, :n, :u)
                 """).param("s", supplier).param("d", date).param("t", type).param("m", method, Types.VARCHAR).param("de", debit).param("cr", credit).param("r", reference, Types.VARCHAR)
