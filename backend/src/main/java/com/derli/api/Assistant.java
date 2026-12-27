@@ -211,16 +211,27 @@ public class Assistant {
 
     public record Preview(String sent, List<String> hidden) {}
 
-    /** Firmanın her zaman gizlenmesini istediği sözler. */
-    private List<String> always() {
+    /**
+     * Cümlede kendiliğinden gizlenecek sözler: firmanın "her zaman gizle" listesi ve cümlede adı geçen kayıtlı müşteri, tedarikçi, çalışan,
+     * kullanıcı ve yetkili kişi adları. Eşleştirme Derlip'in kendi veritabanında yapılır; kullanıcı "Gizle"yi unutsa da kayıtlı bir ad yapay zekâya gitmez.
+     */
+    private List<String> always(String question) {
         String words = jdbc.sql("select coalesce(hidden_words, '') from assistant_config where id = 1").query(String.class).single();
-        return words.isBlank() ? List.of() : java.util.Arrays.stream(words.split("\\R")).map(String::trim).filter(w -> w.length() >= 2).limit(200).toList();
+        List<String> out = new ArrayList<>(words.isBlank() ? List.<String>of() : java.util.Arrays.stream(words.split("\\R")).map(String::trim).filter(w -> w.length() >= 2).limit(200).toList());
+        out.addAll(jdbc.sql("""
+                select x.name from (
+                    select title as name from customer union select alias from customer where alias is not null
+                    union select title from supplier union select name from person union select name from customer_contact
+                    union select full_name from app_user where not service union select name from firm_group
+                ) x where length(x.name) >= 4 and position(tr_norm(x.name) in tr_norm(:q)) > 0 order by length(x.name) desc limit 30
+                """).param("q", Mask.plain(question)).query(String.class).list());
+        return out;
     }
 
     /** Yazılan cümlenin yapay zekâya gidecek hali: kullanıcı göndermeden önce neyin gidip neyin gitmeyeceğini görür. Hiçbir yere istek atmaz. */
     @PostMapping("/preview")
     Preview preview(@Valid @RequestBody Ask in) {
-        Mask mask = Mask.of(in.question().trim(), always());
+        Mask mask = Mask.of(in.question().trim(), always(in.question()));
         // Yalnızca bu cümlede gizlenenler döner; firmanın kalıcı listesinin tamamı kullanıcıya açılmaz
         return new Preview(mask.question, List.of());
     }
@@ -230,7 +241,7 @@ public class Assistant {
         AppUser me = currentUser.get();
         Saved s = saved();
         if (!s.enabled()) throw ApiException.rule("Soruyla sor kutusu bu firmada açık değil");
-        Mask mask = Mask.of(in.question().trim(), always());
+        Mask mask = Mask.of(in.question().trim(), always(in.question()));
         if (!s.answers()) return viaGuide(s, me, in, mask);
         if (s.other()) return viaOther(s, me, in, mask);
         int limit = platformLimit();
@@ -278,7 +289,7 @@ public class Assistant {
                         try {
                             @SuppressWarnings("unchecked") Map<String, Object> args = use._input().convert(Map.class);
                             if (usable.stream().noneMatch(t -> t.name().equals(use.name()))) throw new Tools.Failed("Bu araç kullanılamıyor");
-                            out = mask.hide(tools.call(use.name(), mask.show(args), false, true));
+                            out = mask.alias(tools.call(use.name(), mask.show(args), false, true));
                         } catch (Tools.Failed e) {
                             out = e.getMessage();
                             failed = true;

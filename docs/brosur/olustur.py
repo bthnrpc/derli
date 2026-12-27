@@ -18,9 +18,9 @@ extras = [('Kendiliğinden çalışır', 'Kurallarınızı bir kez koyun: vadesi
           ('Diğer programlarınızla konuşur', 'İnternet siteniz, e-ticaret mağazanız ya da muhasebe programınız Derlip\'e bağlanır; her bağlantının yetkisini siz belirlersiniz.')]
 ai = [('Yazın, ekran açılsın', '“Gecikmiş alacaklarımı göster”, “bu yıl aylara göre satışım”, “yeni teklif hazırla”. Düz Türkçe yazarsınız, Derlip ilgili ekranı hazır açar.'),
       ('Kayıtlarınız yapay zekâya gönderilmez', 'Yapay zekâ yalnızca yazdığınız cümleyi görür ve hangi ekranın açılacağını söyler. Müşteriyi, faturayı, tutarı Derlip kendi içinde bulur ve kendi ekranında gösterir.'),
-      ('Neyin gittiğini yazarken görürsünüz', 'Cümlenizin yapay zekâya gidecek hali gözünüzün önündedir. Telefon, e-posta ve kimlik numarası kendiliğinden gizlenir; istediğiniz adı siz de tek dokunuşla gizlersiniz.'),
+      ('Neyin gittiğini yazarken görürsünüz', 'Cümlenizin yapay zekâya gidecek hali gözünüzün önündedir. Kayıtlı müşteri ve kişi adları, telefon, e-posta ve kimlik numarası kendiliğinden gizlenir; dilediğiniz sözü siz de gizlersiniz.'),
       ('Karar sizde', 'Yapay zekâ her firmada kapalı gelir; yöneticiniz açar. Hangi bilgilerin hiç verilmeyeceğini siz seçersiniz; kimin ne sorduğu kayıt altındadır.'),
-      ('Cevap da yazsın isterseniz', 'Dilerseniz yapay zekâ kayıtlarınıza bakıp cevabı cümleyle yazar. Bu durumda yalnızca cevap için gereken bilgi gider; iletişim ve kimlik bilgileri yine gitmez.'),
+      ('Cevap da yazsın isterseniz', 'Dilerseniz yapay zekâ cevabı cümleyle yazar. O zaman yalnızca tutar ve tarihler gider; adlar takma adla gönderilir, cevap size gerçek adlarla gösterilir.'),
       ('Kendi yapay zekânızla da çalışır', 'Kullandığınız yapay zekâ aracını Derlip\'e bağlayın ya da kendi modelinizi gösterin. Bağlanan araç, bağlayan kişinin yetkisi kadar görür; fatura kesemez, kayıt silemez.')]
 page = lambda cls, body: f'<section class="page {cls}">{body}</section>'
 foot = lambda n: f'<footer><span class="brand small">derlip</span><span>derlip.com</span><span>{n}</span></footer>'
@@ -68,7 +68,7 @@ footer .brand {{ color: #0a3d50; font-size: 11pt; }}
 {page('', f"""<h2>Bu kadar basit</h2><p class="small-lead">Bir servis işi baştan sona beş adım. Hiçbir bilgi ikinci kez yazılmaz; stok, fatura ve müşterinin hesabı arkadan kendiliğinden işler.</p>
 <div class="steps tight">{''.join(f'<div class="step"><span>{i + 1}</span><b>{e(t)}</b><p>{e(x)}</p></div>' for i, (t, x) in enumerate(steps))}</div>
 <h2>Neden Derlip?</h2><div class="grid3 tight">{''.join(f'<div class="val"><h3>{e(v["name"])}</h3><p>{e(v["text"])}</p></div>' for v in d['values'])}</div>
-<div class="ai"><h2>Yapay zekâ, kayıtlarınız sizde kalarak</h2><p class="sub">Yapay zekâdan yararlanmak için kayıtlarınızı elden çıkarmanız gerekmez. Neyin gidip neyin gitmeyeceğine siz karar verirsiniz.</p>
+<div class="ai"><h2>Yapay zekâ, kayıtlarınız sizde kalarak</h2><p class="sub">Kişisel verilerin korunması gözetilerek tasarlandı: yapay zekâdan yararlanmak için kayıtlarınızı elden çıkarmanız gerekmez. Neyin gidip neyin gitmeyeceğine siz karar verirsiniz.</p>
 <div class="grid3">{''.join(f'<div><h3>{e(t)}</h3><p>{e(x)}</p></div>' for t, x in ai)}</div></div>{foot(3)}""")}
 {page('', f"""<h2>Sektörünüzün diliyle</h2><p class="lead">{e(d['sectorsLead'])}</p>
 <div class="grid3" style="margin-bottom:0">{''.join(f'<div class="sec"><h3>{e(s["name"])}</h3><p>{e(s["text"])}</p></div>' for s in d['sectors'])}</div>

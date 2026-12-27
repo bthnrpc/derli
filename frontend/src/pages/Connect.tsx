@@ -105,12 +105,13 @@ function NoticePage() {
         <p>Kutu iki şekilde çalışır; hangisinin kullanılacağına firmanın yöneticisi karar verir. İlk açıldığında birincisi geçerlidir.</p>
         <h3>1. Yalnızca ilgili ekranı açar (kayıtlar yapay zekâya gitmez)</h3>
         <ul>
-          <li><b>Ne gider:</b> yalnızca kullanıcının yazdığı cümle ve programdaki ekranların adları. Cümlede bir ad geçiyorsa (örneğin bir müşterinin adı) o ad da cümlenin içinde gider.</li>
+          <li><b>Ne gider:</b> yalnızca kullanıcının yazdığı cümle ve programdaki ekranların adları. Cümlede kayıtlı bir müşterinin, tedarikçinin, çalışanın ya da yetkili kişinin adı geçiyorsa Derlip onu kendiliğinden gizler; o ad yapay zekâya gitmez.</li>
           <li><b>Ne gitmez:</b> hiçbir kayıt. Bakiye, tutar, liste, fatura, iletişim bilgisi gönderilmez. Yapay zekâ yalnızca hangi ekranın açılacağını söyler; kaydı Derlip bulur ve kendi ekranında gösterir.</li>
         </ul>
         <h3>2. Cevabı kendisi yazar (cevap için gereken kayıtlar gider)</h3>
         <ul>
-          <li><b>Ne gider:</b> kullanıcının yazdığı soru ve cevap için gereken kayıtlar (örneğin müşteri unvanı, tutar, tarih, ürün adı, servis kaydının konusu). Yönetici bu şekle geçerken bunu ayrıca kabul eder.</li>
+          <li><b>Ne gider:</b> kullanıcının yazdığı soru ve cevap için gereken kayıtlardaki tutar, tarih, ürün adı, servis kaydının konusu gibi bilgiler. Yönetici bu şekle geçerken bunu ayrıca kabul eder.</li>
+          <li><b>Adlar takma adla gider:</b> müşteri, tedarikçi, çalışan ve firma grubu adları yapay zekâya “GİZLİ_1”, “GİZLİ_2” gibi yer tutucularla gönderilir. Yapay zekâ kimin kim olduğunu bilmeden sayıları görür; cevap size gösterilirken adlar Derlip tarafından geri konur. Eşleme yalnızca o sorunun içinde yaşar, saklanmaz.</li>
           <li><b>Ne gitmez:</b> telefon, e-posta, adres, kimlik ve vergi numarası, banka hesabı ve serbest notlar. Şifreler ve dosyalar hiçbir zaman gönderilmez.</li>
         </ul>
         <h3>İkisinde de</h3>
@@ -119,7 +120,7 @@ function NoticePage() {
           <li><b>Ne için kullanılır:</b> yalnızca yazılanı karşılamak için. Derlip bu veriyi yapay zekâ modeli eğitmek için kullanmaz; Anthropic'in ticari hizmet koşullarına göre API üzerinden gelen veri model eğitiminde kullanılmaz. Firmanın kendi seçtiği hizmette o hizmetin koşulları geçerlidir.</li>
           <li><b>Kim görebilir:</b> soran kişi yalnızca programda görme yetkisi olan veriyi görür. Kutu hiçbir kaydı değiştirmez.</li>
           <li><b>Ne kadar saklanır:</b> Derlip yazılan soruyu ve verilen karşılığı 90 gün saklar, sonra siler; firmanın yöneticisi kimin ne sorduğunu görebilir. Sağlayıcı, kötüye kullanım denetimi için kendisine gideni kendi koşullarındaki süre kadar saklayabilir.</li>
-          <li><b>Yazdığınız cümlede neyin gittiğini görürsünüz:</b> kutunun altında, yapay zekâya gidecek cümle yazarken gösterilir. Telefon, e-posta, kimlik ve vergi numarası ve IBAN'a benzeyen yerler kendiliğinden gizlenir; bir adı ya da başka bir sözü seçip “Gizle”ye basarak siz de gizleyebilirsiniz. Gizlenen söz yapay zekâya gitmez; kaydı Derlip kendi içinde o sözle bulur.</li>
+          <li><b>Yazdığınız cümlede neyin gittiğini görürsünüz:</b> kutunun altında, yapay zekâya gidecek cümle yazarken gösterilir. Telefon, e-posta, kimlik ve vergi numarası ve IBAN'a benzeyen yerler kendiliğinden gizlenir; kayıtlı müşteri, tedarikçi ve çalışan adları da kendiliğinden gizlenir; kayıtlı olmayan bir adı ya da başka bir sözü seçip “Gizle”ye basarak siz gizleyebilirsiniz. Gizlenen söz yapay zekâya gitmez; kaydı Derlip kendi içinde o sözle bulur.</li>
           <li><b>Hangi bilgilerin verilmeyeceğini firma seçer:</b> yönetici Ayarlar'dan telefon ve e-posta, adres, kimlik ve vergi numarası, banka hesabı, notlar, şehir, maliyet, çalışan adları gibi grupları işaretler.</li>
           <li><b>Yapay zekâ ile konuştuğunuzu bilin:</b> ekranı ya da cevabı bir yapay zekâ seçer ve yanılabilir. Kutuya sağlık bilgisi gibi özel nitelikli kişisel veri yazmayın.</li>
         </ul>

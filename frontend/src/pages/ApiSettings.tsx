@@ -78,13 +78,13 @@ export function ApiSettings() {
       <Card title="Soruyla sor" sub="Üst çubuktaki kutuya düz Türkçe yazılır: “gecikmiş alacaklarımı göster”, “bu yıl aylara göre satışım”, “yeni teklif hazırla”. Kutu ilgili ekranı açar; soran kişi yalnızca yetkisi olan veriyi görür, kutu hiçbir kaydı değiştirmez.">
         {s && <>
           <Facts items={[['Durum', s.enabled ? (s.ready ? 'Açık' : 'Açık, ama yapay zekâ anahtarı girilmemiş') : 'Kapalı'],
-            ['Çalışma şekli', s.mode === 'cevap' ? 'Cevabı yazar (cevap için gereken kayıtlar yapay zekâya gider)' : 'Yalnızca ilgili ekranı açar (kayıtlar yapay zekâya gitmez)'],
+            ['Çalışma şekli', s.mode === 'cevap' ? 'Cevabı yazar (tutarlar gider, adlar takma adla gider)' : 'Yalnızca ilgili ekranı açar (kayıtlar yapay zekâya gitmez)'],
             ['Verilmeyen bilgiler', s.groups.filter((g) => s.hiddenGroups.includes(g.key)).map((g) => g.name).join(', ') || 'Seçilmemiş'],
             ['Yapay zekâ hizmeti', s.provider === 'openai' ? `${s.providerHost}${s.model ? `, model ${s.model}` : ''}` : 'Anthropic (Claude)'],
             ['Yapay zekâ anahtarı', s.provider === 'openai' ? (s.ownKey ? 'Firmanın kendi hizmeti' : 'Yok') : s.ownKey ? 'Firmanın kendi anahtarı kayıtlı' : s.platformKey ? 'Kurulumun anahtarı kullanılıyor' : 'Yok'],
             ['Bugün sorulan', s.dailyLimit ? `${s.usedToday} / ${s.dailyLimit}` : String(s.usedToday)]]} />
           <p className="who-note">{s.mode === 'cevap'
-            ? `Açıkken, sorulan soru ve cevap için gereken kayıtlar (müşteri adı, tutar gibi) ${s.provider === 'openai' ? `firmanızın seçtiği yapay zekâ hizmetine (${s.providerHost})` : 'yurt dışındaki bir yapay zekâ hizmetine (Anthropic, Claude)'} gönderilir; telefon, e-posta, adres ve kimlik numarası gönderilmez.`
+            ? `Açıkken, sorulan soru ve cevap için gereken tutar ve tarihler ${s.provider === 'openai' ? `firmanızın seçtiği yapay zekâ hizmetine (${s.providerHost})` : 'yurt dışındaki bir yapay zekâ hizmetine (Anthropic, Claude)'} gönderilir; müşteri ve kişi adları takma adla gider, telefon, e-posta, adres ve kimlik numarası hiç gönderilmez.`
             : `Açıkken yapay zekâ hizmetine (${s.provider === 'openai' ? s.providerHost : 'Anthropic, Claude'}) yalnızca kullanıcının yazdığı cümle gider; kayıtlarınız gitmez. Kaydı Derlip bulur ve ekranı açar.`} Kapalıyken hiçbir veri gönderilmez.
             {' '}<a href="/yapay-zeka-bilgilendirme" target="_blank" rel="noreferrer"><u>Ayrıntılı bilgi</u></a>{s.accepted && s.acceptedAt && <> · Bilgilendirmeyi {s.acceptedBy ?? 'yönetici'} {moment(s.acceptedAt)} tarihinde kabul etti.</>}</p>
           <div className="actions">
@@ -163,10 +163,10 @@ function ModeForm({ status, onClose }: { status: Status; onClose: () => void }) 
   const send = useSend('Çalışma şekli kaydedildi');
   const fields: FieldSpec[] = [
     { name: 'mode', label: 'Soruyla sor kutusu ne yapsın?', type: 'select', required: true,
-      options: [{ value: 'yonlendir', label: 'Yalnızca ilgili ekranı açsın (kayıtlar yapay zekâya gitmez)' }, { value: 'cevap', label: 'Cevabı kendisi yazsın (kayıtlar yapay zekâya gider)' }],
-      hint: 'İlkinde yapay zekâ yalnızca yazılan cümleyi görür ve hangi ekranın açılacağını söyler; rakamları programın kendi ekranı gösterir. İkincisinde yapay zekâ kayıtlara bakıp cevabı cümleyle yazar; bunun için gereken kayıtlar ona gönderilir.' },
+      options: [{ value: 'yonlendir', label: 'Yalnızca ilgili ekranı açsın (kayıtlar yapay zekâya gitmez)' }, { value: 'cevap', label: 'Cevabı kendisi yazsın (tutarlar gider, adlar takma adla gider)' }],
+      hint: 'İlkinde yapay zekâ yalnızca yazılan cümleyi görür ve hangi ekranın açılacağını söyler; rakamları programın kendi ekranı gösterir. İkincisinde yapay zekâ kayıtlara bakıp cevabı cümleyle yazar; bunun için gereken tutar ve tarihler ona gönderilir, müşteri ve kişi adları ise takma adla gider ve cevap size gösterilirken geri konur.' },
     { name: 'accept', label: 'Cevap için gereken kayıtların yapay zekâ hizmetine gönderileceğini biliyorum', type: 'check', show: (v) => v.mode === 'cevap',
-      hint: `Müşteri adı, tutar, tarih gibi kayıtlar ${status.provider === 'openai' ? status.providerHost : 'Anthropic\'in Claude hizmetine (ABD)'} gönderilir. Telefon, e-posta, adres ve kimlik numarası gönderilmez. Kabulünüz adınız ve tarihle kaydedilir.` },
+      hint: `Tutar, tarih, ürün adı gibi bilgiler ${status.provider === 'openai' ? status.providerHost : 'Anthropic\'in Claude hizmetine (ABD)'} gönderilir. Müşteri ve kişi adları takma adla gider; telefon, e-posta, adres ve kimlik numarası hiç gönderilmez. Kabulünüz adınız ve tarihle kaydedilir.` },
   ];
   return <FormPage title="Çalışma şekli" sub="Soruyla sor kutusu" busy={send.isPending} onClose={onClose} fields={fields} initial={{ mode: status.mode }}
     onSubmit={(v) => { if (v.mode === 'cevap' && !v.accept) { toast('Bu şekle geçmek için kutuyu işaretleyin', true); return; }

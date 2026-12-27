@@ -201,8 +201,10 @@ class OpenApiTests extends Api {
 
     @Test
     void soruylaSorAraclaCevaplarVeKapaliykenCalismaz() throws Exception {
-        wanted = "Asistan Müşterisi " + n;
-        ok(post("/api/customers"), "{\"title\":\"" + wanted + "\",\"phone\":\"0555 111 22 33\",\"email\":\"kisi" + n + "@ornek.com\",\"withholdingCode\":null,\"paymentDays\":30,\"active\":true}");
+        String asked = "Asistan Müşterisi " + n;
+        // Kayıtlı müşterinin adı cümlede geçince kendiliğinden gizlenir: yapay zekâ onu GIZLI_1 diye görür
+        wanted = "GIZLI_1";
+        ok(post("/api/customers"), "{\"title\":\"" + asked + "\",\"phone\":\"0555 111 22 33\",\"email\":\"kisi" + n + "@ornek.com\",\"withholdingCode\":null,\"paymentDays\":30,\"active\":true}");
         // Kapalıyken soru sorulamaz, hizmete istek gitmez
         int before = aiRequests.size();
         assertThat(send(post("/api/assistant/ask"), "{\"question\":\"Kim var?\"}").getStatus()).isEqualTo(422);
@@ -216,15 +218,18 @@ class OpenApiTests extends Api {
         assertThat(send(put("/api/assistant/config"), "{\"mode\":\"cevap\"}").getStatus()).isEqualTo(422);
         ok(put("/api/assistant/config"), "{\"mode\":\"cevap\",\"accept\":true}");
         assertThat(JsonPath.<Boolean>read(ok(get("/api/assistant"), null), "$.ready")).isTrue();
-        String answer = ok(post("/api/assistant/ask"), "{\"question\":\"" + wanted + " kayıtlı mı?\"}");
-        assertThat(JsonPath.<String>read(answer, "$.answer")).isEqualTo("Bulunan: " + wanted);
+        String answer = ok(post("/api/assistant/ask"), "{\"question\":\"" + asked + " kayıtlı mı?\"}");
+        assertThat(JsonPath.<String>read(answer, "$.answer")).isEqualTo("Bulunan: " + asked);
         assertThat(JsonPath.<List<String>>read(answer, "$.steps")).containsExactly("Müşteri ara");
+        // Ad ne soruda ne araç sonucunda gider; cevap kullanıcıya asıl adla gösterilir
+        assertThat(aiRequests.get(aiRequests.size() - 1)).doesNotContain(asked);
+        assertThat(aiRequests.get(aiRequests.size() - 2)).doesNotContain(asked);
         // İkinci istekte aracın sonucu gitmiş; yazan araçlar modele hiç verilmemiş
         assertThat(aiRequests.get(aiRequests.size() - 1)).contains("tool_result").contains(wanted);
         // Veri azaltma: telefon ve e-posta yapay zekâ hizmetine gitmez
         assertThat(aiRequests.get(aiRequests.size() - 1)).doesNotContain("0555 111").doesNotContain("kisi" + n + "@ornek.com");
         assertThat(aiRequests.get(aiRequests.size() - 2)).contains("musteri_ara").doesNotContain("musteri_ac").doesNotContain("teklif_ac");
-        assertThat(jdbc.sql("select count(*) from assistant_log where question like :q").param("q", wanted + "%").query(Long.class).single()).isEqualTo(1);
+        assertThat(jdbc.sql("select count(*) from assistant_log where question like :q").param("q", asked + "%").query(Long.class).single()).isEqualTo(1);
 
         // Kurulumun anahtarıyla günlük sınır (testte 3)
         jdbc.sql("insert into assistant_log (user_id, question) select id, 'dolgu' from app_user where username = 'admin' union all select id, 'dolgu' from app_user where username = 'admin'").update();
@@ -260,8 +265,9 @@ class OpenApiTests extends Api {
 
     @Test
     void soruylaSorBaskaSaglayiciylaVeYerelModelleCalisir() throws Exception {
-        wanted = "Yerel Model Müşterisi " + n;
-        ok(post("/api/customers"), "{\"title\":\"" + wanted + "\",\"phone\":\"0555 444 55 66\",\"withholdingCode\":null,\"paymentDays\":30,\"active\":true}");
+        String asked = "Yerel Model Müşterisi " + n;
+        wanted = "GIZLI_1";
+        ok(post("/api/customers"), "{\"title\":\"" + asked + "\",\"phone\":\"0555 444 55 66\",\"withholdingCode\":null,\"paymentDays\":30,\"active\":true}");
         ok(put("/api/assistant/config"), "{\"enabled\":true,\"accept\":true,\"mode\":\"cevap\"}");
         // Adres ve model zorunlu; sağlayıcı değişirken kabul yenilenir (veri başka yere gidecek)
         assertThat(send(put("/api/assistant/config"), "{\"provider\":\"openai\",\"accept\":true}").getStatus()).isEqualTo(422);
@@ -273,12 +279,12 @@ class OpenApiTests extends Api {
 
         // Anahtarsız yerel model: soru araçla cevaplanır, Claude'a hiçbir istek gitmez, kişisel alan gitmez
         int claudeBefore = aiRequests.size();
-        String answer = ok(post("/api/assistant/ask"), "{\"question\":\"" + wanted + " kayıtlı mı?\"}");
-        assertThat(JsonPath.<String>read(answer, "$.answer")).isEqualTo("Yerel: " + wanted);
+        String answer = ok(post("/api/assistant/ask"), "{\"question\":\"" + asked + " kayıtlı mı?\"}");
+        assertThat(JsonPath.<String>read(answer, "$.answer")).isEqualTo("Yerel: " + asked);
         assertThat(JsonPath.<List<String>>read(answer, "$.steps")).containsExactly("Müşteri ara");
         assertThat(aiRequests).hasSize(claudeBefore);
         String last = otherRequests.get(otherRequests.size() - 1);
-        assertThat(last).contains("yerel-model").contains(wanted).doesNotContain("0555 444").doesNotContain("musteri_ac");
+        assertThat(last).contains("yerel-model").contains(wanted).doesNotContain(asked).doesNotContain("0555 444").doesNotContain("musteri_ac");
         assertThat(otherAuth.get(otherAuth.size() - 1)).isEqualTo("null");
         // Anahtar girilince başlıkta gider; günlük sınır kendi sağlayıcısında uygulanmaz
         ok(put("/api/assistant/config"), "{\"apiKey\":\"baska-saglayici-anahtari\"}");
@@ -394,6 +400,13 @@ class OpenApiTests extends Api {
         assertThat(JsonPath.<String>read(answer, "$.answer")).isEqualTo("Bulunan: " + name);
         String last = aiRequests.get(aiRequests.size() - 1);
         assertThat(last).contains("tool_result").contains("GIZLI_1").doesNotContain(name);
+        // Kullanıcı işaretlemese de kayıtlı ad kendiliğinden gizlenir; Türkçe harfsiz yazılsa da
+        String plainTyped = ok(post("/api/assistant/preview"), "{\"question\":\"sakli kisi " + n + " borcu ne\"}");
+        assertThat(JsonPath.<String>read(plainTyped, "$.sent")).isEqualTo("GIZLI_1 borcu ne");
+        // Araç sonucundaki diğer müşterilerin adları da takma adla gider: listede hiçbir ad açık değildir
+        wanted = "";
+        ok(post("/api/assistant/ask"), "{\"question\":\"borçlular kim\"}");
+        assertThat(aiRequests.get(aiRequests.size() - 1)).contains("tool_result").contains("GIZLI_").doesNotContain(name).doesNotContain(always).doesNotContain("\\\"title\\\":\\\"" + name);
         // Sorulanlar listesinde soru işaretler olmadan durur
         assertThat(jdbc.sql("select count(*) from assistant_log where question = :q").param("q", name + " kayıtlı mı?").query(Long.class).single()).isEqualTo(1);
 

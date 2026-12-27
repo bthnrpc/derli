@@ -87,7 +87,7 @@ public class OtherAi {
                 try {
                     if (usable.stream().noneMatch(t -> t.name().equals(name))) throw new Tools.Failed("Bu araç kullanılamıyor");
                     Object args = fn.get("arguments") == null || String.valueOf(fn.get("arguments")).isBlank() ? Map.of() : json.readValue(String.valueOf(fn.get("arguments")), Object.class);
-                    result = mask.hide(tools.call(name, mask.show(args instanceof Map<?, ?> a ? (Map<String, Object>) a : Map.<String, Object>of()), false, true));
+                    result = mask.alias(tools.call(name, mask.show(args instanceof Map<?, ?> a ? (Map<String, Object>) a : Map.<String, Object>of()), false, true));
                 } catch (Tools.Failed e) {
                     result = "Hata: " + e.getMessage();
                 } catch (RuntimeException e) {
