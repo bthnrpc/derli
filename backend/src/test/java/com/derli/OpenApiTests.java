@@ -374,6 +374,11 @@ class OpenApiTests extends Api {
         String preview = ok(post("/api/assistant/preview"), "{\"question\":\"[[" + name + "]] borcu, telefonu 0532 111 22 33, e-postası kisi@ornek.com, kimlik 12345678901\"}");
         assertThat(JsonPath.<String>read(preview, "$.sent")).isEqualTo("GIZLI_1 borcu, telefonu GIZLI_3, e-postası GIZLI_2, kimlik GIZLI_4");
 
+        // Gizlenen sözün kayıtlarda karşılığı yoksa uyarılır (yapay zekâ görmediği için düzeltemez); karşılığı varsa uyarı yoktur
+        assertThat(JsonPath.<String>read(preview, "$.warn")).contains("0532 111 22 33").contains("kisi@ornek.com").doesNotContain(name);
+        assertThat(JsonPath.<Object>read(ok(post("/api/assistant/preview"), "{\"question\":\"[[" + name + "]] kartını aç\"}"), "$.warn")).isNull();
+        assertThat(JsonPath.<String>read(ok(post("/api/assistant/preview"), "{\"question\":\"[[Olmayan Kimse " + n + "]] kartını aç\"}"), "$.warn")).contains("Olmayan Kimse " + n);
+
         // Yönlendiren kip: yapay zekâ adı hiç görmez, yer tutucuyu arama sözüne yazar; Derlip asıl adı geri koyup kaydı bulur
         guideInput = "{\"ekran\":\"musteri\",\"q\":\"GIZLI_1\",\"baslik\":\"Müşteri\"}";
         assertThat(JsonPath.<String>read(ok(post("/api/assistant/ask"), "{\"question\":\"[[" + name + "]] kartını aç\"}"), "$.url")).isEqualTo("/musteriler/" + c);
@@ -385,6 +390,7 @@ class OpenApiTests extends Api {
         String typo = ok(post("/api/assistant/ask"), "{\"question\":\"[[Saklx Kişi " + n + "]] kartını aç\"}");
         assertThat(JsonPath.<Object>read(typo, "$.url")).isNull();
         assertThat(JsonPath.<List<String>>read(typo, "$.choices[*].url")).contains("/musteriler/" + c);
+        assertThat(JsonPath.<String>read(typo, "$.warn")).contains("Saklx Kişi " + n);
         assertThat(aiRequests).hasSize(asked + 1);
 
         // Firmanın kalıcı listesi: kullanıcı işaretlemese de gitmez

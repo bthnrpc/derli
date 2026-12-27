@@ -62,7 +62,9 @@ public class Assistant {
     public record Turn(@Size(max = 4000) String q, @Size(max = 12000) String a) {}
     public record Ask(@NotBlank @Size(max = 2000) String question, @Size(max = 6) List<@Valid Turn> history) {}
     /** url: açılacak ekran (yönlendiren kip). choices: birden çok kayıt eşleştiyse kullanıcının seçeceği liste. */
-    public record Answer(String answer, List<String> steps, String url, List<Guide.Choice> choices) {}
+    public record Answer(String answer, List<String> steps, String url, List<Guide.Choice> choices, String warn) {
+        Answer warned(String w) { return new Answer(answer, steps, url, choices, w); }
+    }
 
     private final JdbcClient jdbc;
     private final Vault vault;
@@ -209,7 +211,8 @@ public class Assistant {
             - Teknik söz (alan adı, id, araç adı, JSON) kullanma; kullanıcı bunları görmez.
             """;
 
-    public record Preview(String sent, List<String> hidden) {}
+    /** sent: yapay zekâya gidecek cümle. warn: gizlenen sözün kayıtlarda karşılığı yoksa uyarı. */
+    public record Preview(String sent, String warn) {}
 
     /**
      * Cümlede kendiliğinden gizlenecek sözler: firmanın "her zaman gizle" listesi ve cümlede adı geçen kayıtlı müşteri, tedarikçi, çalışan,
@@ -232,8 +235,7 @@ public class Assistant {
     @PostMapping("/preview")
     Preview preview(@Valid @RequestBody Ask in) {
         Mask mask = Mask.of(in.question().trim(), always(in.question()));
-        // Yalnızca bu cümlede gizlenenler döner; firmanın kalıcı listesinin tamamı kullanıcıya açılmaz
-        return new Preview(mask.question, List.of());
+        return new Preview(mask.question, warning(mask));
     }
 
     @PostMapping("/ask")
@@ -242,8 +244,10 @@ public class Assistant {
         Saved s = saved();
         if (!s.enabled()) throw ApiException.rule("Soruyla sor kutusu bu firmada açık değil");
         Mask mask = Mask.of(in.question().trim(), always(in.question()));
-        if (!s.answers()) return viaGuide(s, me, in, mask);
-        if (s.other()) return viaOther(s, me, in, mask);
+        // Gizlenen sözün kayıtlarda karşılığı yoksa kullanıcı uyarılır: yapay zekâ o sözü görmediği için düzeltemez
+        String warn = warning(mask);
+        if (!s.answers()) return viaGuide(s, me, in, mask).warned(warn);
+        if (s.other()) return viaOther(s, me, in, mask).warned(warn);
         int limit = platformLimit();
         if (s.key() == null && limit == 0) throw ApiException.rule(platformKey.isBlank() ? "Yapay zekâ anahtarı girilmemiş (Ayarlar, API ve yapay zekâ)" : "Deneme sürümünde soruyla sor kutusu yalnızca kendi yapay zekâ anahtarınızla çalışır (Ayarlar, API ve yapay zekâ)");
         String key = s.key() != null ? vault.decrypt(s.key()) : platformKey;
@@ -326,7 +330,33 @@ public class Assistant {
             client.close();
             log(me, Mask.plain(in.question()), answer, steps, inTokens, outTokens, ok);
         }
-        return new Answer(answer, List.copyOf(steps), null, List.of());
+        return new Answer(answer, List.copyOf(steps), null, List.of(), warn);
+    }
+
+    /** Kullanıcının gizlediği sözlerden kayıtlarda karşılığı olmayanlar için uyarı; hepsi bulunuyorsa boş. */
+    private String warning(Mask mask) {
+        List<String> missing = mask.typed().stream().filter(t -> !known(t)).distinct().toList();
+        return missing.isEmpty() ? null : "Kayıtlarınızda bulunamadı: " + String.join(", ", missing) + ". Yazımı kontrol edin; gizlediğiniz söz yapay zekâya gitmediği için o düzeltemez.";
+    }
+
+    /** Söz, Derlip'in kendi kayıtlarında geçiyor mu: adlar, belge numaraları, telefon, e-posta, vergi numarası. */
+    private boolean known(String term) {
+        String digits = term.replaceAll("\\D", "");
+        if (digits.length() >= 7 && digits.length() >= term.replaceAll("\\s", "").length() - 4)
+            return jdbc.sql("""
+                    select exists (select 1 from customer where regexp_replace(coalesce(phone, ''), '\\D', '', 'g') like :d or coalesce(tax_no, '') = :raw)
+                        or exists (select 1 from customer_contact where regexp_replace(coalesce(phone, ''), '\\D', '', 'g') like :d)
+                        or exists (select 1 from supplier where regexp_replace(coalesce(phone, ''), '\\D', '', 'g') like :d or coalesce(tax_no, '') = :raw)
+                    """).param("d", "%" + (digits.length() > 10 ? digits.substring(digits.length() - 10) : digits) + "%").param("raw", digits).query(Boolean.class).single();
+        return jdbc.sql("""
+                select exists (select 1 from (
+                    select title as name from customer union all select alias from customer union all select email from customer
+                    union all select title from supplier union all select name from person union all select name from customer_contact
+                    union all select full_name from app_user where not service union all select name from firm_group
+                    union all select name from product union all select sku from product
+                    union all select no from invoice union all select no from sale_order union all select no from ticket
+                ) x where x.name is not null and position(tr_norm(:t) in tr_norm(x.name)) > 0)
+                """).param("t", term).query(Boolean.class).single();
     }
 
     /** Soru ve kullanım kaydı: günlük sınır buradan sayılır, yönetici kimin ne sorduğunu görebilir. Sorular 90 gün saklanır, sonra silinir. */
@@ -365,7 +395,7 @@ public class Assistant {
     private Answer viaGuide(Saved s, AppUser me, Ask in, Mask mask) {
         List<Guide.Screen> screens = guide.visible();
         // Açabileceği ekran olmayan kullanıcı için yapay zekâya hiç gidilmez
-        if (screens.isEmpty()) return new Answer("Yetkinizle açabileceğim bir ekran yok.", List.of(), null, List.of());
+        if (screens.isEmpty()) return new Answer("Yetkinizle açabileceğim bir ekran yok.", List.of(), null, List.of(), null);
         Map<String, Object> schema = guide.schema(screens);
         String system = GUIDE_SYSTEM + (mask.any() ? Mask.NOTE : "") + "\nBugünün tarihi: " + LocalDate.now() + ".\n\n" + guide.catalog(screens), question = mask.question, toolDesc = "Seçilen ekranı kullanıcı için açar";
         Map<String, Object> args = null;
@@ -410,7 +440,7 @@ public class Assistant {
             }
             // Gizlenen sözler arama yapılmadan önce geri konur; yapay zekâ onları hiç görmedi
             target = args != null ? guide.resolve(mask.show(args), screens) : new Guide.Target(text == null || text.isBlank() ? "Bunu açabileceğim bir ekran bulamadım." : mask.show(text), null, List.of());
-            return new Answer(target.text(), List.of(), target.url(), target.choices());
+            return new Answer(target.text(), List.of(), target.url(), target.choices(), null);
         } finally {
             log(me, Mask.plain(in.question()), target == null ? null : target.text(), Set.of("Yönlendirme" + (args != null && args.get("ekran") != null ? ": " + args.get("ekran") : "")), inTokens, outTokens, target != null && (target.url() != null || !target.choices().isEmpty()));
         }
@@ -424,7 +454,7 @@ public class Assistant {
         OtherAi.Outcome out = null;
         try {
             out = other.ask(base, key, s.model(), SYSTEM + (mask.any() ? Mask.NOTE : "") + "\nBugünün tarihi: " + LocalDate.now() + ".", in.history(), mask.question, tools.visible(false), mask);
-            return new Answer(out.answer(), List.copyOf(out.steps()), null, List.of());
+            return new Answer(out.answer(), List.copyOf(out.steps()), null, List.of(), null);
         } finally {
             log(me, Mask.plain(in.question()), out == null ? null : out.answer(), out == null ? Set.of() : out.steps(), out == null ? 0 : out.inTokens(), out == null ? 0 : out.outTokens(), out != null && out.ok());
         }

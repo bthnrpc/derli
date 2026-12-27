@@ -23,6 +23,8 @@ final class Mask {
 
     /** {yer tutucu, asıl söz} */
     private final List<String[]> pairs = new ArrayList<>();
+    /** Kullanıcının kendi cümlesinde gizlenen sözler (işaretlediği ve kendiliğinden yakalanan numara, e-posta): kayıtlarda karşılığı aranır. */
+    private final List<String> typed = new ArrayList<>();
     /** Yapay zekâya gidecek cümle. */
     final String question;
 
@@ -48,24 +50,35 @@ final class Mask {
         for (String w : always) if (w != null && w.trim().length() >= 2) m.holder(w);
         StringBuilder out = new StringBuilder();
         Matcher marked = MARKED.matcher(raw);
-        while (marked.find()) marked.appendReplacement(out, marked.group(1).isBlank() ? "" : m.holder(marked.group(1)));
+        while (marked.find()) {
+            if (!marked.group(1).isBlank()) m.typed.add(marked.group(1).trim());
+            marked.appendReplacement(out, marked.group(1).isBlank() ? "" : m.holder(marked.group(1)));
+        }
         marked.appendTail(out);
         String text = m.hide(out.toString());
         for (Pattern p : AUTO) {
             StringBuilder next = new StringBuilder();
             Matcher a = p.matcher(text);
-            while (a.find()) a.appendReplacement(next, m.holder(a.group()));
+            while (a.find()) {
+                m.typed.add(a.group().trim());
+                a.appendReplacement(next, m.holder(a.group()));
+            }
             a.appendTail(next);
             text = next.toString();
         }
         Mask done = new Mask(text);
         done.pairs.addAll(m.pairs);
+        done.typed.addAll(m.typed);
         return done;
     }
 
     /** Gizlenen asıl sözler (yalnızca kullanıcının kendi ekranına döner). */
     List<String> hidden() {
         return pairs.stream().map(x -> x[1]).toList();
+    }
+
+    List<String> typed() {
+        return List.copyOf(typed);
     }
 
     boolean any() {

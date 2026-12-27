@@ -1284,3 +1284,5 @@ button.bar-search { cursor: pointer; font: inherit; }
 .ask-sent { margin: 0; padding: 6px 10px; border: 1px dashed var(--line); border-radius: 4px; overflow-wrap: anywhere; font-size: 0.92rem; }
 .ask-sent small { display: block; color: var(--muted); }
 .ask-sent mark { margin: 0 2px; padding: 1px 6px; border-radius: 3px; background: #ffe7a3; color: #5b4300; font-size: 0.82rem; font-weight: 600; }
+
+.ask-warn { margin: 0; padding: 6px 10px; border-left: 3px solid #c98a00; background: #fff6dc; color: #5b4300; font-size: 0.9rem; overflow-wrap: anywhere; }

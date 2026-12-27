@@ -214,7 +214,7 @@ function AskedList({ onBack }: { onBack: () => void }) {
 
 // ---- Soruyla sor paneli
 
-interface Turn { q: string; a?: string; steps?: string[]; failed?: boolean; choices?: { label: string; url: string }[] }
+interface Turn { q: string; a?: string; steps?: string[]; failed?: boolean; choices?: { label: string; url: string }[]; warn?: string | null }
 /** Konuşma panel kapanınca kaybolmasın diye bileşenin dışında durur; sayfa yenilenince sıfırlanır, hiçbir yere kaydedilmez. */
 let talk: Turn[] = [];
 
@@ -251,9 +251,10 @@ export function AskBody({ onDone }: { onDone?: () => void }) {
   const input = useRef<HTMLInputElement>(null);
   // Yazılan cümlenin yapay zekâya gidecek hali: sunucu üretir, yani görünen gerçekten gidecek olandır
   const [sent, setSent] = useState<string | null>(null);
+  const [warn, setWarn] = useState<string | null>(null);
   useEffect(() => {
-    if (!text.trim()) { setSent(null); return; }
-    const timer = setTimeout(() => { api<{ sent: string }>('/assistant/preview', 'POST', { question: text }).then((r) => setSent(r.sent), () => setSent(null)); }, 250);
+    if (!text.trim()) { setSent(null); setWarn(null); return; }
+    const timer = setTimeout(() => { api<{ sent: string; warn: string | null }>('/assistant/preview', 'POST', { question: text }).then((r) => { setSent(r.sent); setWarn(r.warn); }, () => { setSent(null); setWarn(null); }); }, 250);
     return () => clearTimeout(timer);
   }, [text]);
   /** Seçili sözü [[ ]] içine alır: o söz yapay zekâya gitmez. */
@@ -273,10 +274,11 @@ export function AskBody({ onDone }: { onDone?: () => void }) {
     setTurns((t) => [...t, { q }]);
     setText('');
     setBusy(true);
-    api<{ answer: string; steps: string[]; url: string | null; choices: { label: string; url: string }[] }>('/assistant/ask', 'POST', { question: q, history: guide ? [] : history })
+    api<{ answer: string; steps: string[]; url: string | null; choices: { label: string; url: string }[]; warn: string | null }>('/assistant/ask', 'POST', { question: q, history: guide ? [] : history })
       .then((r) => {
-        setTurns((t) => t.map((x, i) => (i === t.length - 1 ? { ...x, a: r.answer, steps: r.steps, choices: r.choices } : x)));
-        if (!r.url) return;
+        setTurns((t) => t.map((x, i) => (i === t.length - 1 ? { ...x, a: r.answer, steps: r.steps, choices: r.choices, warn: r.warn } : x)));
+        // Gizlenen söz kayıtlarda yoksa ekran açılmaz: uyarı görünür kalsın
+        if (!r.url || r.warn) return;
         // Aynı sayfa yeni süzgeçle isteniyorsa baştan yüklenir (liste arama sözünü açılışta okur)
         if (r.url.split('?')[0] === window.location.pathname) window.location.assign(r.url);
         else { navigate(r.url); onDone?.(); }
@@ -298,6 +300,7 @@ export function AskBody({ onDone }: { onDone?: () => void }) {
             <p className="ask-q">{t.q.replace(/\[\[(.+?)\]\]/g, '$1')}</p>
             {t.a ? <div className={`ask-a${t.failed ? ' failed' : ''}`}><AnswerText text={t.a} />
               {!!t.choices?.length && <div className="ask-choices">{t.choices.map((c) => <Link key={c.url} to={c.url}>{c.label}</Link>)}</div>}
+              {t.warn && <p className="ask-warn">{t.warn}</p>}
               {!guide && !!t.steps?.length && <small>Bakılan: {t.steps.join(', ')}</small>}</div>
               : <div className="ask-a wait">{guide ? 'Ekran bulunuyor…' : 'Kayıtlara bakılıyor…'}</div>}
           </div>
@@ -311,6 +314,7 @@ export function AskBody({ onDone }: { onDone?: () => void }) {
       </form>
       {sent && <p className="ask-sent"><small>Yapay zekâya gidecek cümle</small>
         {sent.split(/(GIZLI_\d+)/).map((part, i) => (/^GIZLI_\d+$/.test(part) ? <mark key={i}>gizli</mark> : <span key={i}>{part}</span>))}</p>}
+      {warn && text.trim() && <p className="ask-warn">{warn}</p>}
       {!!turns.length && <button type="button" className="ask-clear" data-view onClick={() => setTurns([])}>Konuşmayı temizle</button>}
       <small className="ask-note">{guide ? 'Ekranı bir yapay zekâ seçer; yanlış yeri açarsa başka sözlerle yeniden yazın. Yazdığınız cümle yapay zekâ hizmetine gider; içine sağlık bilgisi gibi özel kişisel veri yazmayın.' : 'Cevabı yapay zekâ yazar ve yanılabilir; önemli bir karardan önce rakamı ilgili ekrandan doğrulayın. Sağlık bilgisi gibi özel kişisel veri yazmayın.'} <a href="/yapay-zeka-bilgilendirme" target="_blank" rel="noreferrer"><u>Verilerim nasıl işleniyor?</u></a></small>
     </div>
