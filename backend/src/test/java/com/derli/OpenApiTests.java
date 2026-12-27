@@ -169,20 +169,25 @@ class OpenApiTests extends Api {
 
     @Test
     void soruylaSorAraclaCevaplarVeKapaliykenCalismaz() throws Exception {
-        customer("Asistan Müşterisi");
         wanted = "Asistan Müşterisi " + n;
+        ok(post("/api/customers"), "{\"title\":\"" + wanted + "\",\"phone\":\"0555 111 22 33\",\"email\":\"kisi" + n + "@ornek.com\",\"withholdingCode\":null,\"paymentDays\":30,\"active\":true}");
         // Kapalıyken soru sorulamaz, hizmete istek gitmez
         int before = aiRequests.size();
         assertThat(send(post("/api/assistant/ask"), "{\"question\":\"Kim var?\"}").getStatus()).isEqualTo(422);
         assertThat(aiRequests).hasSize(before);
 
-        ok(put("/api/assistant/config"), "{\"enabled\":true}");
+        // İlk açılışta bilgilendirme kabul edilmeden açılmaz; kabul eden ve zamanı saklanır
+        jdbc.sql("update assistant_config set accepted_by = null, accepted_at = null, enabled = false").update();
+        assertThat(send(put("/api/assistant/config"), "{\"enabled\":true}").getStatus()).isEqualTo(422);
+        assertThat(JsonPath.<Boolean>read(ok(put("/api/assistant/config"), "{\"enabled\":true,\"accept\":true}"), "$.accepted")).isTrue();
         assertThat(JsonPath.<Boolean>read(ok(get("/api/assistant"), null), "$.ready")).isTrue();
         String answer = ok(post("/api/assistant/ask"), "{\"question\":\"" + wanted + " kayıtlı mı?\"}");
         assertThat(JsonPath.<String>read(answer, "$.answer")).isEqualTo("Bulunan: " + wanted);
         assertThat(JsonPath.<List<String>>read(answer, "$.steps")).containsExactly("Müşteri ara");
         // İkinci istekte aracın sonucu gitmiş; yazan araçlar modele hiç verilmemiş
         assertThat(aiRequests.get(aiRequests.size() - 1)).contains("tool_result").contains(wanted);
+        // Veri azaltma: telefon ve e-posta yapay zekâ hizmetine gitmez
+        assertThat(aiRequests.get(aiRequests.size() - 1)).doesNotContain("0555 111").doesNotContain("kisi" + n + "@ornek.com");
         assertThat(aiRequests.get(aiRequests.size() - 2)).contains("musteri_ara").doesNotContain("musteri_ac").doesNotContain("teklif_ac");
         assertThat(jdbc.sql("select count(*) from assistant_log where question like :q").param("q", wanted + "%").query(Long.class).single()).isEqualTo(1);
 
@@ -216,5 +221,105 @@ class OpenApiTests extends Api {
         Outbound strict = new Outbound(false);
         for (String url : List.of("http://example.com/x", "https://127.0.0.1/x", "https://localhost/x", "https://10.0.0.5/x", "https://192.168.1.1/x", "https://169.254.169.254/latest", "https://[::1]/x", "https://kullanici:sifre@example.com/x", "https://example.com:8443/x"))
             assertThatThrownBy(() -> strict.check(url)).as(url).isInstanceOf(com.derli.common.ApiException.class);
+    }
+
+    // ---- OAuth 2: yapay zekâ aracının kullanıcı onayıyla bağlanması
+
+    static String challenge(String verifier) throws Exception {
+        return java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(java.security.MessageDigest.getInstance("SHA-256").digest(verifier.getBytes(StandardCharsets.US_ASCII)));
+    }
+
+    MockHttpServletResponse as(String username, MockHttpServletRequestBuilder req, String json) throws Exception {
+        req.with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user(username).roles(username.equals("admin") ? "ADMIN" : "USER"))
+                .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf());
+        if (json != null) req.contentType(MediaType.APPLICATION_JSON).content(json);
+        return mvc.perform(req).andReturn().getResponse();
+    }
+
+    /** Kullanıcı onaylar, araç kodu anahtara çevirir; cevabın gövdesini döner. */
+    MockHttpServletResponse connect(String username, String client, String verifier, boolean write) throws Exception {
+        String cb = "https://claude.ai/api/mcp/auth_callback";
+        MockHttpServletResponse approved = as(username, post("/api/oauth/approve"), "{\"clientId\":\"" + client + "\",\"redirectUri\":\"" + cb + "\",\"codeChallenge\":\"" + challenge("v".repeat(50)) + "\",\"state\":\"s1\",\"allowWrite\":" + write + "}");
+        assertThat(approved.getStatus()).as(approved.getContentAsString(StandardCharsets.UTF_8)).isEqualTo(200);
+        String url = JsonPath.read(approved.getContentAsString(StandardCharsets.UTF_8), "$.url");
+        assertThat(url).startsWith(cb + "?code=").endsWith("&state=s1");
+        String code = url.substring(url.indexOf("code=") + 5, url.indexOf("&state"));
+        return mvc.perform(post("/api/public/oauth/token").contentType(MediaType.APPLICATION_FORM_URLENCODED).param("grant_type", "authorization_code").param("code", code)
+                .param("client_id", client).param("redirect_uri", cb).param("code_verifier", verifier)).andReturn().getResponse();
+    }
+
+    @Test
+    void yapayZekaAraciKullaniciOnayiylaBaglanir() throws Exception {
+        long c = customer("OAuth Müşterisi");
+        String cb = "https://claude.ai/api/mcp/auth_callback", reg = "{\"client_name\":\"Claude\",\"redirect_uris\":[\"" + cb + "\"]}";
+        // Kapalıyken araç kaydolamaz
+        ok(put("/api/assistant/config"), "{\"oauthEnabled\":false}");
+        assertThat(mvc.perform(post("/api/public/oauth/register").contentType(MediaType.APPLICATION_JSON).content(reg)).andReturn().getResponse().getStatus()).isEqualTo(403);
+        ok(put("/api/assistant/config"), "{\"oauthEnabled\":true,\"accept\":true}");
+
+        // Keşif: anahtarsız istek belgeyi gösterir, belgeler uçları verir
+        MockHttpServletResponse bare = key(post("/api/mcp"), null, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}");
+        assertThat(bare.getStatus()).isEqualTo(401);
+        assertThat(bare.getHeader("WWW-Authenticate")).contains("resource_metadata=").contains("/.well-known/oauth-protected-resource");
+        String meta = mvc.perform(get("/.well-known/oauth-authorization-server")).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertThat(JsonPath.<String>read(meta, "$.token_endpoint")).endsWith("/api/public/oauth/token");
+        assertThat(JsonPath.<List<String>>read(meta, "$.code_challenge_methods_supported")).containsExactly("S256");
+        assertThat(JsonPath.<String>read(mvc.perform(get("/.well-known/oauth-protected-resource")).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8), "$.resource")).endsWith("/api/mcp");
+
+        // Kayıt: dönüş adresi https olmalı
+        for (String badUri : List.of("http://kotu.example.com/cb", "javascript:alert(1)", "https://kullanici:sifre@example.com/cb"))
+            assertThat(mvc.perform(post("/api/public/oauth/register").contentType(MediaType.APPLICATION_JSON).content("{\"redirect_uris\":[\"" + badUri + "\"]}")).andReturn().getResponse().getStatus()).as(badUri).isEqualTo(400);
+        MockHttpServletResponse made = mvc.perform(post("/api/public/oauth/register").contentType(MediaType.APPLICATION_JSON).content(reg)).andReturn().getResponse();
+        assertThat(made.getStatus()).isEqualTo(201);
+        String client = JsonPath.read(made.getContentAsString(StandardCharsets.UTF_8), "$.client_id");
+
+        // Onay ekranı aracın adını ve dönüş adresinin sahibini gösterir; kayıtlı olmayan dönüş adresi reddedilir; oturumsuz onay olmaz
+        assertThat(JsonPath.<String>read(ok(get("/api/oauth/client").param("clientId", client).param("redirectUri", cb), null), "$.host")).isEqualTo("claude.ai");
+        assertThat(send(get("/api/oauth/client").param("clientId", client).param("redirectUri", "https://baska.example.com/cb"), null).getStatus()).isEqualTo(422);
+        assertThat(anon(post("/api/oauth/approve"), "{\"clientId\":\"" + client + "\",\"redirectUri\":\"" + cb + "\",\"codeChallenge\":\"" + challenge("v".repeat(50)) + "\"}").getStatus()).isEqualTo(401);
+
+        // Doğrulama değeri yanlışsa anahtar verilmez; kod tek kullanımlıktır
+        assertThat(connect("admin", client, "x".repeat(50), false).getStatus()).isEqualTo(400);
+        MockHttpServletResponse tokens = connect("admin", client, "v".repeat(50), false);
+        assertThat(tokens.getStatus()).as(tokens.getContentAsString(StandardCharsets.UTF_8)).isEqualTo(200);
+        String access = JsonPath.read(tokens.getContentAsString(StandardCharsets.UTF_8), "$.access_token"), refresh = JsonPath.read(tokens.getContentAsString(StandardCharsets.UTF_8), "$.refresh_token");
+        assertThat(jdbc.sql("select count(*) from oauth_code").query(Long.class).single()).isZero();
+        assertThat(jdbc.sql("select count(*) from oauth_grant where access_hash = :a or refresh_hash = :r").param("a", access).param("r", refresh).query(Long.class).single()).isZero();
+
+        // Bağlantı yalnızca MCP ucunda geçer; kayıt açma izni verilmediyse yazan araç yoktur
+        assertThat(JsonPath.<List<String>>read(rpc(access, "tools/list", "{}"), "$.result.tools[*].name")).contains("musteri_ara").doesNotContain("musteri_ac");
+        assertThat(key(get("/api/v1/customers"), access, null).getStatus()).isEqualTo(401);
+        assertThat(key(get("/api/customers/" + c), access, null).getStatus()).isEqualTo(401);
+        assertThat(key(post("/api/mcp/k/" + access), null, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}").getStatus()).isEqualTo(401);
+
+        // Yenileme: anahtarlar değişir, eskileri geçmez
+        MockHttpServletResponse renewed = mvc.perform(post("/api/public/oauth/token").contentType(MediaType.APPLICATION_FORM_URLENCODED).param("grant_type", "refresh_token").param("refresh_token", refresh).param("client_id", client)).andReturn().getResponse();
+        assertThat(renewed.getStatus()).isEqualTo(200);
+        String access2 = JsonPath.read(renewed.getContentAsString(StandardCharsets.UTF_8), "$.access_token");
+        assertThat(key(post("/api/mcp"), access, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}").getStatus()).isEqualTo(401);
+        assertThat(mvc.perform(post("/api/public/oauth/token").contentType(MediaType.APPLICATION_FORM_URLENCODED).param("grant_type", "refresh_token").param("refresh_token", refresh)).andReturn().getResponse().getStatus()).isEqualTo(400);
+        assertThat(key(post("/api/mcp"), access2, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}").getStatus()).isEqualTo(200);
+
+        // Araç, onaylayan kullanıcının yetkisiyle çalışır: satış temsilcisi hesap hareketlerini göremez
+        String rep = "temsilci" + n;
+        ok(post("/api/users"), "{\"username\":\"" + rep + "\",\"fullName\":\"Temsilci " + n + "\",\"roleId\":" + TestRoles.id(jdbc, "Satış temsilcisi") + ",\"active\":true,\"password\":\"deneme-sifre-1\"}");
+        String repAccess = JsonPath.read(connect(rep, client, "v".repeat(50), true).getContentAsString(StandardCharsets.UTF_8), "$.access_token");
+        assertThat(JsonPath.<Boolean>read(rpc(repAccess, "tools/call", "{\"name\":\"musteri_hesap_hareketleri\",\"arguments\":{\"id\":" + c + "}}"), "$.result.isError")).isTrue();
+        assertThat(JsonPath.<List<String>>read(rpc(repAccess, "tools/list", "{}"), "$.result.tools[*].name")).contains("teklif_ac");
+        // Kullanıcı yalnızca kendi bağlantısını görür ve keser; yönetici hepsini görür
+        assertThat(JsonPath.<List<Object>>read(as(rep, get("/api/oauth/grants"), null).getContentAsString(StandardCharsets.UTF_8), "$[*]")).hasSize(1);
+        String all = ok(get("/api/oauth/grants"), null);
+        assertThat(JsonPath.<List<Object>>read(all, "$[*]").size()).isGreaterThanOrEqualTo(2);
+        long mine = jdbc.sql("select id from oauth_grant where access_hash = :h").param("h", com.derli.api.KeyAuth.hash(access2)).query(Long.class).single();
+        assertThat(as(rep, delete("/api/oauth/grants/" + mine), null).getStatus()).isEqualTo(404);
+        // Pasifleştirilen kullanıcının bağlantısı geçmez
+        jdbc.sql("update app_user set active = false where username = :u").param("u", rep).update();
+        assertThat(key(post("/api/mcp"), repAccess, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}").getStatus()).isEqualTo(401);
+
+        // Kesilen bağlantı o anda geçersizdir; özellik kapatılınca bütün bağlantılar kesilir
+        ok(delete("/api/oauth/grants/" + mine), null);
+        assertThat(key(post("/api/mcp"), access2, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}").getStatus()).isEqualTo(401);
+        ok(put("/api/assistant/config"), "{\"oauthEnabled\":false}");
+        assertThat(jdbc.sql("select count(*) from oauth_grant").query(Long.class).single()).isZero();
     }
 }

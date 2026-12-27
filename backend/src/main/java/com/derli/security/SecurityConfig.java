@@ -46,7 +46,7 @@ public class SecurityConfig implements WebMvcConfigurer {
     SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         return http
                 // Anahtarla çalışan uçlarda oturum çerezi geçmez (KeyAuth), bu yüzden sahte istek koruması orada gereksizdir
-                .csrf(csrf -> { csrf.spa(); csrf.ignoringRequestMatchers("/api/v1/**", "/api/mcp/**"); })
+                .csrf(csrf -> { csrf.spa(); csrf.ignoringRequestMatchers("/api/v1/**", "/api/mcp/**", "/api/public/oauth/**"); })
                 .addFilterBefore(new com.derli.api.KeyAuth(jdbc), org.springframework.security.web.authentication.AnonymousAuthenticationFilter.class)
                 .authorizeHttpRequests(a -> a
                         .requestMatchers("/api/auth/login", "/api/auth/csrf", "/api/auth/forgot", "/api/auth/reset", "/api/signup", "/api/signup/**", "/api/public/**").permitAll()

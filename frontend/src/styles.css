@@ -1270,3 +1270,8 @@ button.bar-search { cursor: pointer; font: inherit; }
 .apidoc-row { padding: 8px 0; border-bottom: 1px solid #e3e8eb; } .apidoc-row p { margin: 0 0 2px; }
 .apidoc-method { display: inline-block; min-width: 44px; padding: 1px 6px; border-radius: 3px; background: #1f7a4d; color: #fff; font-size: 0.74rem; font-weight: 700; text-align: center; }
 .apidoc-method.post { background: #0f6a88; } .apidoc-method.put { background: #a86a12; }
+
+.connect-list { margin: 4px 0 12px; padding: 0 16px 0 34px; line-height: 1.6; }
+.connect-check { display: flex; gap: 10px; align-items: flex-start; margin: 0 16px 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 4px; cursor: pointer; }
+.connect-check input { width: 20px; height: 20px; margin-top: 2px; flex: none; }
+.connect-check small { display: block; color: var(--muted); }

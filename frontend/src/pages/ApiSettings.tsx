@@ -3,11 +3,12 @@ import { api, useGet, useSend } from '../api';
 import { day, moment } from '../format';
 import { toast } from '../toast';
 import { Card, ConfirmButton, Facts, type FieldSpec, FormPage, Page, Row, useSub } from '../ui';
+import { GrantList } from './Connect';
 
 interface KeyRow { id: number; name: string; prefix: string; roleId: number; roleName: string | null; canWrite: boolean; urlOk: boolean; expiresOn: string | null; createdAt: string; lastUsedAt: string | null }
 interface Created { key: KeyRow; token: string }
 interface Named { id: number; name: string }
-interface Status { enabled: boolean; ready: boolean; ownKey: boolean; platformKey: boolean; usedToday: number; dailyLimit: number }
+interface Status { enabled: boolean; ready: boolean; ownKey: boolean; platformKey: boolean; usedToday: number; dailyLimit: number; oauthEnabled: boolean; accepted: boolean; acceptedBy: string | null; acceptedAt: string | null }
 interface Asked { id: number; user: string; question: string; tools: string | null; ok: boolean; createdAt: string }
 interface Docs { endpoints: { method: string; path: string; group: string; title: string; desc: string; list: boolean; writes: boolean; body: string | null }[]; tools: { name: string; title: string; desc: string; write: boolean }[] }
 
@@ -51,6 +52,7 @@ export function ApiSettings() {
         { onSuccess: (c) => { setMade(c); open(null); } })} />;
   }
   if (sub === 'sorular') return <AskedList onBack={() => open(null)} />;
+  if ((sub === 'ac:kutu' || sub === 'ac:arac') && status.data) return <AcceptForm what={sub === 'ac:kutu' ? 'kutu' : 'arac'} onClose={() => open(null)} />;
   if (sub === 'anahtar' && status.data) return <KeyForm status={status.data} onClose={() => open(null)} />;
 
   const s = status.data;
@@ -73,9 +75,11 @@ export function ApiSettings() {
           <Facts items={[['Durum', s.enabled ? (s.ready ? 'Açık' : 'Açık, ama yapay zekâ anahtarı girilmemiş') : 'Kapalı'],
             ['Yapay zekâ anahtarı', s.ownKey ? 'Firmanın kendi anahtarı kayıtlı' : s.platformKey ? 'Kurulumun anahtarı kullanılıyor' : 'Yok'],
             ['Bugün sorulan', s.dailyLimit ? `${s.usedToday} / ${s.dailyLimit}` : String(s.usedToday)]]} />
-          <p className="who-note">Açıkken, sorulan soru ve cevap için gereken kayıtlar (müşteri adı, tutar gibi) cevabı üretmek üzere Anthropic'in Claude hizmetine gönderilir. Kapalıyken hiçbir veri gönderilmez.</p>
+          <p className="who-note">Açıkken, sorulan soru ve cevap için gereken kayıtlar (müşteri adı, tutar gibi) cevabı üretmek üzere yurt dışındaki bir yapay zekâ hizmetine (Anthropic, Claude) gönderilir; telefon, e-posta, adres ve kimlik numarası gönderilmez. Kapalıyken hiçbir veri gönderilmez.
+            {' '}<a href="/yapay-zeka-bilgilendirme" target="_blank" rel="noreferrer"><u>Ayrıntılı bilgi</u></a>{s.accepted && s.acceptedAt && <> · Bilgilendirmeyi {s.acceptedBy ?? 'yönetici'} {moment(s.acceptedAt)} tarihinde kabul etti.</>}</p>
           <div className="actions">
-            <button className={`btn small ${s.enabled ? '' : 'primary'}`} disabled={send.isPending} onClick={() => send.mutate({ path: '/assistant/config', method: 'PUT', body: { enabled: !s.enabled } })}>{s.enabled ? 'Kapat' : 'Aç'}</button>
+            <button className={`btn small ${s.enabled ? '' : 'primary'}`} disabled={send.isPending}
+              onClick={() => (!s.enabled && !s.accepted ? open('ac:kutu') : send.mutate({ path: '/assistant/config', method: 'PUT', body: { enabled: !s.enabled } }))}>{s.enabled ? 'Kapat' : 'Aç'}</button>
             <button className="btn small" onClick={() => open('anahtar')}>{s.ownKey ? 'Anahtarı değiştir' : 'Kendi anahtarımı gir'}</button>
             {s.ownKey && <ConfirmButton className="btn small" label="Anahtarı sil" confirm="Sil" question="Firmanın yapay zekâ anahtarı silinecek." onConfirm={() => send.mutate({ path: '/assistant/config', method: 'PUT', body: { enabled: s.enabled, apiKey: '' } })} />}
             <button className="btn small" data-view onClick={() => open('sorular')}>Sorulanlar</button>
@@ -93,6 +97,18 @@ export function ApiSettings() {
         {keys.data && !keys.data.length && <p className="muted">Henüz anahtar yok.</p>}
       </Card>
 
+      <Card title="Kullanıcıların kendi yapay zekâ araçları" sub="Açıkken kullanıcılar Claude, ChatGPT gibi bir aracı kendi Derlip hesaplarına bağlayabilir: araç onay ekranından geçer, bağlayan kişinin yetkisiyle çalışır, anahtar kopyalanmaz. Kapatınca bütün bağlantılar kesilir.">
+        {s && <>
+          <Facts items={[['Durum', s.oauthEnabled ? 'Açık' : 'Kapalı'], ['Araca yazılacak adres', s.oauthEnabled ? `${origin}/api/mcp` : null]]} />
+          <div className="actions">
+            {s.oauthEnabled
+              ? <ConfirmButton className="btn small" label="Kapat" confirm="Kapat" question="Kullanıcıların bağladığı bütün yapay zekâ araçlarının bağlantısı kesilecek." onConfirm={() => send.mutate({ path: '/assistant/config', method: 'PUT', body: { oauthEnabled: false } })} />
+              : <button className="btn small primary" disabled={send.isPending} onClick={() => (s.accepted ? send.mutate({ path: '/assistant/config', method: 'PUT', body: { oauthEnabled: true } }) : open('ac:arac'))}>Aç</button>}
+          </div>
+          {s.oauthEnabled && <GrantList all />}
+        </>}
+      </Card>
+
       <Card title="Nasıl bağlanılır?">
         <Copy label="API adresi" text={`${origin}/api/v1`} />
         <Copy label="Yapay zekâ bağlantı adresi (MCP)" text={`${origin}/api/mcp`} />
@@ -101,6 +117,21 @@ export function ApiSettings() {
       </Card>
     </Page>
   );
+}
+
+/** Yapay zekâ özelliği ilk kez açılırken yöneticinin okuyup kabul ettiği bilgilendirme. Kabul eden ve zamanı saklanır. */
+function AcceptForm({ what, onClose }: { what: 'kutu' | 'arac'; onClose: () => void }) {
+  const send = useSend('Açıldı');
+  return <FormPage title="Yapay zekâ özelliğini aç" sub="Açmadan önce okuyun" busy={send.isPending} onClose={onClose} submit="Kabul ediyorum, aç"
+    fields={[
+      { name: 'a', label: 'Kayıtların yurt dışındaki bir yapay zekâ hizmetine gönderileceğini biliyorum', type: 'check', required: true,
+        hint: what === 'kutu' ? 'Soru ve cevap için gereken kayıtlar Anthropic\'in Claude hizmetine (ABD) gönderilir. Telefon, e-posta, adres ve kimlik numarası gönderilmez.' : 'Kullanıcının bağladığı aracın istediği kayıtlar o aracın sağlayıcısına gönderilir ve orada işlenir.' },
+      { name: 'b', label: 'Firmamızın aydınlatma metnini ve yurt dışına aktarım yükümlülüklerini gözden geçireceğiz', type: 'check', required: true,
+        hint: 'Kayıtların veri sorumlusu firmanızdır. Müşterilerinize ve çalışanlarınıza bilgi vermek ve yurt dışına aktarımın hukuki yolunu tamamlamak firmanızın sorumluluğundadır; hukukçunuza danışın.' },
+    ]}
+    extra={<p className="muted">Ne gittiği, kime gittiği ve ne kadar saklandığı <a href="/yapay-zeka-bilgilendirme" target="_blank" rel="noreferrer"><u>bilgilendirme sayfasında</u></a> yazar. Kabulünüz adınız ve tarihle kaydedilir. Özelliği istediğiniz an kapatabilirsiniz.</p>}
+    onSubmit={(v) => { if (!v.a || !v.b) { toast('Açmak için iki kutuyu da işaretleyin', true); return; }
+      send.mutate({ path: '/assistant/config', method: 'PUT', body: what === 'kutu' ? { enabled: true, accept: true } : { oauthEnabled: true, accept: true } }, { onSuccess: onClose }); }} />;
 }
 
 function KeyForm({ status, onClose }: { status: Status; onClose: () => void }) {
@@ -172,7 +203,7 @@ export function AskBody() {
     <div className="ask">
       <div className="ask-talk">
         {!turns.length && <div className="ask-empty">
-          <p>Firmanızın kayıtları hakkında düz Türkçe soru sorun. Yalnızca görme yetkiniz olan veriye bakılır; hiçbir kayıt değişmez.</p>
+          <p>Bir yapay zekâ ile konuşuyorsunuz. Firmanızın kayıtları hakkında düz Türkçe soru sorun; yalnızca görme yetkiniz olan veriye bakılır, hiçbir kayıt değişmez.</p>
           {SAMPLES.map((s) => <button key={s} type="button" className="ask-sample" data-view onClick={() => ask(s)}>{s}</button>)}
         </div>}
         {turns.map((t, i) => (
@@ -189,7 +220,7 @@ export function AskBody() {
         <button className="btn primary" data-view disabled={busy || !text.trim()}>Sor</button>
       </form>
       {!!turns.length && <button type="button" className="ask-clear" data-view onClick={() => setTurns([])}>Konuşmayı temizle</button>}
-      <small className="ask-note">Cevabı yapay zekâ yazar; önemli bir karardan önce rakamı ilgili ekrandan doğrulayın.</small>
+      <small className="ask-note">Cevabı yapay zekâ yazar ve yanılabilir; önemli bir karardan önce rakamı ilgili ekrandan doğrulayın. Sağlık bilgisi gibi özel kişisel veri yazmayın. <a href="/yapay-zeka-bilgilendirme" target="_blank" rel="noreferrer"><u>Verilerim nasıl işleniyor?</u></a></small>
     </div>
   );
 }
@@ -247,6 +278,8 @@ function DocsPage() {
         <h2>Yapay zekâ araçları (MCP)</h2>
         <p>Claude, ChatGPT gibi araçlar Derlip'e MCP ile bağlanır. Bağlantı adresi <code>{origin}/api/mcp</code>, kimlik yine aynı anahtardır. Yapay zekâ, anahtarın rolünün gördüğü kayıtları okur; anahtar kayıt açabiliyorsa yalnızca müşteri, teklif taslağı, servis kaydı ve not açabilir. Fatura kesemez, tahsilat giremez, stok oynatamaz.</p>
         <pre className="apidoc-code">{`claude mcp add --transport http derlip ${origin}/api/mcp --header "Authorization: Bearer dk_..."`}</pre>
+        <p>Anahtar kopyalamadan bağlanmak için (claude.ai, ChatGPT gibi araçların “bağlantı ekle” ekranı) yalnızca adres yazılır: <code>{origin}/api/mcp</code>. Araç kullanıcıyı Derlip'in onay ekranına gönderir; kullanıcı kendi hesabıyla girip onaylar (OAuth 2.1, PKCE). Bunun için firmanın yöneticisi Ayarlar, API ve yapay zekâ'da “Kullanıcıların kendi yapay zekâ araçları”nı açmış olmalıdır.
+          Kişisel verilerin nasıl işlendiği <a href="/yapay-zeka-bilgilendirme"><u>bilgilendirme sayfasındadır</u></a>.</p>
         {(docs.data?.tools ?? []).map((t) => (
           <div key={t.name} className="apidoc-row"><p><code>{t.name}</code> <b>{t.title}</b>{t.write && <small> · kayıt açabilen anahtar ister</small>}</p><p className="muted">{t.desc}</p></div>
         ))}

@@ -33,6 +33,7 @@ import { HelpPage, HelpRequests, NewHelp, publicHelpPage } from './pages/Help';
 import { Finance } from './pages/Finance';
 import { PortalLinks, publicPortalPage } from './pages/Portal';
 import { AskBody, publicApiDocs, useAssistant } from './pages/ApiSettings';
+import { ConnectPage, publicAiNotice } from './pages/Connect';
 import { BankLines } from './pages/Bank';
 import { Reports } from './pages/Reports';
 import { ServicePlan } from './pages/Planning';
@@ -65,7 +66,7 @@ const boot = (window as unknown as { __derli?: { signup?: SignupInfo; guest?: bo
 export function App() {
   const me = useGet<Me>('/auth/me');
   // Herkese açık destek formu ve izleme sayfası oturum aramaz
-  const open = publicHelpPage() ?? publicPortalPage() ?? publicApiDocs() ?? publicAuthPage() ?? publicLegalPage();
+  const open = publicHelpPage() ?? publicPortalPage() ?? publicApiDocs() ?? publicAiNotice() ?? publicAuthPage() ?? publicLegalPage();
   if (open) return open;
   // Sunucu sayfayla birlikte ziyaretçinin oturumu olmadığını söylediyse cevabı beklemeden giriş ya da tanıtım çizilir; arada başka ekran görünüp kaybolmaz
   if (me.isPending) return boot?.guest ? <Login /> : <p className="hint">Yükleniyor…</p>;
@@ -155,6 +156,7 @@ function Shell({ user }: { user: Me }) {
       <Routes>
         <Route path="/" element={<Home me={user} />} />
         <Route path="/ara" element={<SearchPage me={user} />} />
+        <Route path="/baglan" element={<ConnectPage me={user} />} />
         <Route path="/bildirimler" element={<Notifications />} />
         {has('personel') && <Route path="/mesaim" element={<MyTime me={user} />} />}
         <Route path="/hesap" element={<Account me={user} />} />

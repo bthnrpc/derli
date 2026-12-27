@@ -137,7 +137,7 @@ class TenancyTests {
         assertThat(JsonPath.<Integer>read(me, "$.trial.daysLeft")).isEqualTo(10);
         assertThat(JsonPath.<Boolean>read(me, "$.trial.expired")).isFalse();
         // Deneme sürümündeki firma kurulumun yapay zekâ anahtarını kullanamaz: kutuyu açsa da hazır olmaz, soru sorulamaz
-        String ai = call("deneme.derli.test", firma, "PUT", "/api/assistant/config", "{\"enabled\":true}").getContentAsString();
+        String ai = call("deneme.derli.test", firma, "PUT", "/api/assistant/config", "{\"enabled\":true,\"accept\":true}").getContentAsString();
         assertThat(JsonPath.<Boolean>read(ai, "$.enabled")).isTrue();
         assertThat(JsonPath.<Boolean>read(ai, "$.ready")).isFalse();
         assertThat(call("deneme.derli.test", firma, "POST", "/api/assistant/ask", "{\"question\":\"Kim var?\"}").getStatus()).isEqualTo(422);

@@ -273,21 +273,33 @@ public class Tools {
 
     /** Aracı çalıştırır ve sonucu kısaltılmış JSON metni olarak döner. */
     public String call(String name, Map<String, Object> args, boolean withWrites) {
+        return call(name, args, withWrites, false);
+    }
+
+    /**
+     * Soruyu cevaplamak için gerekmeyen kişisel bilgiler: "soruyla sor" kutusunda yapay zekâ hizmetine hiç gönderilmez (veri azaltma).
+     * Kimlik ve vergi numarası, telefon, e-posta, adres, banka hesabı ve serbest notlar. Müşterinin kendi bağladığı araçta (API, MCP) kayıt tam gider.
+     */
+    private static final java.util.Set<String> PERSONAL = java.util.Set.of("taxNo", "taxOffice", "phone", "email", "address", "district", "note", "senderAccount", "accountingCode", "iban", "contacts", "contactName", "contactPhone");
+
+    /** minimal: kişisel iletişim ve kimlik alanları sonuçtan çıkarılır. */
+    public String call(String name, Map<String, Object> args, boolean withWrites, boolean minimal) {
         Tool tool = all.stream().filter(t -> t.name().equals(name)).findFirst().orElseThrow(() -> new Failed("Böyle bir araç yok: " + name));
         if (tool.write() && !withWrites) throw new Failed("Bu bağlantı yalnızca okur; kayıt açamaz");
         try {
-            return json.writeValueAsString(slim(tool.run().run(args == null ? Map.of() : args, this), 0));
+            return json.writeValueAsString(slim(tool.run().run(args == null ? Map.of() : args, this), minimal));
         } catch (ApiException e) {
             throw new Failed(e.getMessage());
         }
     }
 
     /** Boş alanları atar, çok uzun metni ve listeyi kısaltır: modele giden veri küçük kalsın. */
-    private static Object slim(Object v, int depth) {
+    private static Object slim(Object v, boolean minimal) {
         if (v instanceof Map<?, ?> m) {
             Map<String, Object> out = new LinkedHashMap<>();
             for (var e : m.entrySet()) {
-                Object s = slim(e.getValue(), depth + 1);
+                if (minimal && PERSONAL.contains(String.valueOf(e.getKey()))) continue;
+                Object s = slim(e.getValue(), minimal);
                 if (s == null || (s instanceof String x && x.isEmpty()) || (s instanceof List<?> l && l.isEmpty()) || (s instanceof Map<?, ?> mm && mm.isEmpty())) continue;
                 out.put(String.valueOf(e.getKey()), s);
             }
@@ -295,7 +307,7 @@ public class Tools {
         }
         if (v instanceof List<?> l) {
             List<Object> out = new ArrayList<>();
-            for (Object o : l.size() > 100 ? l.subList(0, 100) : l) out.add(slim(o, depth + 1));
+            for (Object o : l.size() > 100 ? l.subList(0, 100) : l) out.add(slim(o, minimal));
             if (l.size() > 100) out.add(Map.of("not", "Liste kısaltıldı: toplam " + l.size() + " satır"));
             return out;
         }
