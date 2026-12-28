@@ -72,6 +72,39 @@ class UyumsoftProvider implements EInvoiceProvider {
         };
     }
 
+    /**
+     * Gelen e-Faturalar (GetInboxInvoices): sayfa sayfa okunur, belge UBL olarak yanıtın içinde gelir. Servisin yayımladığı tanıma göre yazıldı;
+     * "alındı" işareti konmaz (SetTaken kapalı), entegratördeki durum değişmez.
+     */
+    @Override
+    public java.util.List<Incoming> inbox(java.time.LocalDate since) {
+        java.util.List<Incoming> out = new java.util.ArrayList<>();
+        for (int page = 0; page < 10; page++) {
+            Element r = call("GetInboxInvoices", "<t:query PageIndex=\"" + page + "\" PageSize=\"50\" SetTaken=\"false\" OnlyNewestInvoices=\"false\"><t:ExecutionStartDate>" + since
+                    + "T00:00:00</t:ExecutionStartDate><t:ExecutionEndDate>" + java.time.LocalDate.now().plusDays(1) + "T00:00:00</t:ExecutionEndDate></t:query>");
+            NodeList items = r.getElementsByTagNameNS(NS, "Items");
+            for (int i = 0; i < items.getLength(); i++) {
+                NodeList inv = ((Element) items.item(i)).getElementsByTagNameNS(NS, "Invoice");
+                if (inv.getLength() == 0) continue;
+                Element e = (Element) inv.item(0);
+                NodeList uuid = e.getElementsByTagNameNS(Ubl.CBC, "UUID");
+                try {
+                    java.io.StringWriter w = new java.io.StringWriter();
+                    javax.xml.transform.TransformerFactory f = javax.xml.transform.TransformerFactory.newInstance();
+                    f.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+                    javax.xml.transform.Transformer t = f.newTransformer();
+                    t.setOutputProperty(javax.xml.transform.OutputKeys.OMIT_XML_DECLARATION, "yes");
+                    t.transform(new javax.xml.transform.dom.DOMSource(e), new javax.xml.transform.stream.StreamResult(w));
+                    out.add(new Incoming(uuid.getLength() == 0 ? "" : uuid.item(0).getTextContent().trim(), w.toString()));
+                } catch (javax.xml.transform.TransformerException ex) {
+                    // okunamayan tek belge diğerlerini durdurmaz
+                }
+            }
+            if (items.getLength() < 50) break;
+        }
+        return out;
+    }
+
     private Element call(String operation, String body) {
         Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
         String envelope = "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" xmlns:t=\"" + NS + "\" xmlns:cac=\"" + Ubl.CAC + "\" xmlns:cbc=\"" + Ubl.CBC + "\"><s:Header>"

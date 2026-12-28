@@ -205,6 +205,47 @@ Aynı adres telefonda da açılır. Sol üstteki üç çizgi menüyü, sağ üst
 
 ---
 
+### 3.16 e-Fatura bağlantısı
+
+e-Fatura hizmetini aldığınız firmaya **entegratör** denir; kontörü oradan alırsınız. Derlip faturayı onların üzerinden gönderir.
+
+1. **Ayarlar > e-Fatura bağlantısı > Bağlan**.
+2. Entegratörünüzü seçin, entegratörün verdiği **bağlantı kullanıcısını ve şifresini** yazın. Bu, entegratörün sitesine girdiğiniz kullanıcıdan farklı olabilir; bilmiyorsanız entegratörünüzden "web servis kullanıcısı" isteyin. Şifre şifreli saklanır, bir daha gösterilmez.
+3. **Deneme ortamı** işaretliyken faturalar Gelir İdaresi'ne gitmez. İlk faturanızı böyle deneyin, sonra işareti kaldırın.
+4. **Bağlantıyı dene** ile bilgilerin doğru olduğunu görün.
+
+Entegratörünüz listede yoksa ("bağlantısı hazırlananlar") yine çalışırsınız: kestiğiniz faturanın dosyasını fatura sayfasından indirip entegratörünüzün ekranından gönderirsiniz, gelen faturaları da aşağıdaki gibi dosya olarak yüklersiniz.
+
+### 3.17 Gelen faturalar: tedarikçinin faturasını elle yazmadan alışa çevirme
+
+**Satınalma > Alışlar > Gelen faturalar.**
+
+- **Entegratörden al**: son 30 günde size kesilen e-Faturaları çeker. Daha önce aldığınız fatura ikinci kez gelmez.
+- **Dosya yükle**: entegratörünüzün ekranından indirdiğiniz faturayı (XML ya da ZIP) yüklersiniz. Bağlantısı olmayan entegratörde de bu yol çalışır.
+
+Gelen fatura kendiliğinden alışa dönmez, **Bekleyenler**'de durur. Faturayı açın:
+
+1. Tedarikçi kayıtlı değilse **Faturadaki bilgilerle tedarikçi kartı aç** deyin.
+2. **Alışa çevir**: alış formu tedarikçi, fatura numarası, tarih ve kalemlerle dolu açılır.
+3. Kalemin ne olduğunu bir kez seçin (**Değiştir** ile ürününüzü bulun; stoğa girmeyecekse "Birimin kullanımına" kalsın). Derlip bunu hatırlar: aynı tedarikçinin sonraki faturasında o kalem ürününüzle eşleşmiş gelir.
+4. **Kaydet**. Stok, tedarikçiye borcunuz ve gider o anda işlenir; fatura "Alışa çevrilenler"e geçer.
+
+Bilmeniz gerekenler:
+
+- O tedarikçide açık bir **siparişiniz** varsa fatura sayfasında yazar; alış kaydedilince gelen mal o siparişe sayılır.
+- Aynı numaralı alışı daha önce elle girdiyseniz uyarı çıkar; ikinci kez girmemek için **Yok say** deyin.
+- Alışı iptal ederseniz fatura kendiliğinden Bekleyenler'e döner, doğrusunu yeniden girersiniz.
+- Dövizli faturada tutarlar çevrilmez; alışı Türk lirası olarak siz yazarsınız.
+
+**Faturalar her sabah kendiliğinden gelsin isterseniz:** Ayarlar > Otomasyon > Yeni kural > hazır kurallardan **"Gelen e-Faturaları her sabah al"**. İsterseniz **"Yeni gelen faturayı haber ver"** kuralını da açın; sabah gelen her fatura için bildirim düşer. Elle almaya devam edebilirsiniz; elle aldığınız fatura sabah yeniden gelmez.
+
+### 3.18 Mali müşavirinizle çalışma
+
+Derlip resmî defteri tutmaz; onu mali müşaviriniz kendi programında tutar. Ay sonunda ona gereken her şeyi iki yoldan verirsiniz:
+
+- **Tek dosya:** Finans > Muhasebe'de dönemi seçip **Paketi indir** deyin. İnen dosyanın içinde satış ve alış faturaları, KDV özeti, kasa ve banka hareketleri, tahsilat ve ödemeler, müşteri ve tedarikçi bakiyeleri, çek ve senetler vardır; hepsi Excel ile açılır. Dosyayı müşavirinize gönderin.
+- **Kendisi baksın:** Ayarlar > Roller ve yetkiler'de "Mali müşavir" şablonundan bir rol açın, Ayarlar > Kullanıcılar'dan müşavirinize bu rolde kullanıcı verin. Her şeyi görür, paketi kendisi indirir, hiçbir kaydı değiştiremez.
+
 ## 4. Bilinmesi gerekenler
 
 Bu sürümde aşağıdakiler **gerçek ortamda henüz denenmedi**. Firmada ilk hafta bunları birlikte denemek gerekir:

@@ -173,6 +173,20 @@ class TenancyTests {
         assertThat(call("deneme.derli.test", firma, "POST", "/api/customers", customer).getStatus()).isEqualTo(200);
         assertThat(JsonPath.<Object>read(call("deneme.derli.test", firma, "GET", "/api/auth/me", null).getContentAsString(), "$.trial")).isNull();
 
+        // Paket sınırı: kullanıcı sayısı dolunca yeni kullanıcı açılamaz, sınır büyüyünce açılır; durum değişikliği sınırı silmez
+        assertThat(call("derli.test", ana, "PUT", "/api/firms/deneme", "{\"status\":\"PAID\",\"userLimit\":1,\"aiDaily\":5}").getStatus()).isEqualTo(200);
+        String firms = call("derli.test", ana, "GET", "/api/firms/deneme", null).getContentAsString(StandardCharsets.UTF_8);
+        assertThat(JsonPath.<Integer>read(firms, "$.firm.userLimit")).isEqualTo(1);
+        assertThat(JsonPath.<Integer>read(firms, "$.firm.aiDaily")).isEqualTo(5);
+        long anyRole = JsonPath.<Number>read(call("deneme.derli.test", firma, "POST", "/api/roles", "{\"name\":\"Sınır rolü\",\"permissions\":{\"musteri\":\"READ\"},\"perms\":[]}").getContentAsString(StandardCharsets.UTF_8), "$.id").longValue();
+        String extra = "{\"username\":\"ikinci\",\"fullName\":\"İkinci Kişi\",\"roleId\":" + anyRole + ",\"active\":true,\"password\":\"uzun-sifre-1\"}";
+        var full = call("deneme.derli.test", firma, "POST", "/api/users", extra);
+        assertThat(full.getStatus()).isEqualTo(422);
+        assertThat(full.getContentAsString(StandardCharsets.UTF_8)).contains("Paketinizde 1 kullanıcı");
+        assertThat(JsonPath.<Integer>read(call("deneme.derli.test", firma, "GET", "/api/users/seats", null).getContentAsString(), "$.limit")).isEqualTo(1);
+        assertThat(call("derli.test", ana, "PUT", "/api/firms/deneme", "{\"status\":\"PAID\",\"userLimit\":2}").getStatus()).isEqualTo(200);
+        assertThat(call("deneme.derli.test", firma, "POST", "/api/users", extra).getStatus()).isEqualTo(200);
+
         // Açık firma silinmez; kapatılınca adresi çalışmaz, adı yazılarak silinir
         assertThat(mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/firms/deneme?confirm=deneme").with(r -> { r.setServerName("derli.test"); return r; }).session(ana).with(csrf())).andReturn().getResponse().getStatus()).isEqualTo(422);
         assertThat(call("derli.test", ana, "PUT", "/api/firms/deneme", "{\"status\":\"CLOSED\"}").getStatus()).isEqualTo(200);

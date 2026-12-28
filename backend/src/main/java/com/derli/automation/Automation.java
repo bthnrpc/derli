@@ -39,6 +39,7 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class Automation {
     static final int CAP = 200;
+    static final String DAILY = "zaman.hersabah";
     private static final String OPEN_TICKET = "t.status in ('OPEN','IN_PROGRESS','WAITING_PART')";
 
     /**
@@ -97,7 +98,14 @@ public class Automation {
                     "select p.id, p.name || ', parti ' || u.code as doc, null::bigint as customer_id, null::varchar as customer, null::varchar as email, u.left_qty as amount, null::bigint as owner_id, u.expires_on as day "
                             + "from stock_unit u join product p on p.id = u.product_id where u.left_qty > 0 and u.expires_on <= current_date + :days",
                     "{belge}: son kullanma tarihi {tarih}, stokta {miktar}"),
+            // Kayda bağlı olmayan iş: her sabah bir kez çalışır (o günün tek "kaydı" günün kendisidir)
+            new Trigger(DAILY, Modules.SATINALMA, false, "Her sabah", "Her sabah bir kez çalışır; kayda bağlı olmayan işler içindir", null, null, "DAY", "/alislar/gelen?gun=",
+                    "select (current_date - date '2000-01-01')::bigint as id, 'Her sabah' as doc, null::bigint as customer_id, null::varchar as customer, null::varchar as email, null::numeric as amount, null::bigint as owner_id, current_date as day",
+                    "Gelen faturalar alındı"),
             // Olaya bağlı tetikleyiciler: olduğu anda çalışır
+            new Trigger("gelen.fatura", Modules.SATINALMA, true, "Yeni gelen fatura alındı", "Entegratörden kendiliğinden çekilen her yeni fatura için (elle alınan ya da yüklenen fatura için çalışmaz)", null, null, "INCOMING", "/alislar/gelen/",
+                    "select i.id, i.no as doc, null::bigint as customer_id, i.supplier_title as customer, null::varchar as email, i.total as amount, null::bigint as owner_id, i.doc_date as day from incoming_invoice i where i.id = :id",
+                    "{musteri} firmasından {belge} numaralı {tutar} tutarında fatura geldi."),
             new Trigger("servis.acildi", Modules.SERVIS, true, "Servis kaydı açıldı", "Yeni servis kaydı açıldığı anda", null, null, "TICKET", "/servis/",
                     cols("t.id", "t.no", "c", "c.email", "null::numeric", "t.technician_id", "t.opened_at::date") + "from ticket t join customer c on c.id = t.customer_id where t.id = :id",
                     "Sayın {musteri},\n\n{belge} numaralı servis kaydınız açıldı. Gelişmeleri size bildireceğiz.\n\n{firma}"),
@@ -131,6 +139,7 @@ public class Automation {
             new Action("EMAIL_CUSTOMER", "Müşteriye e-posta gönder", "Müşteri kartındaki adrese gider; aynı müşterinin kayıtları tek iletide toplanır"),
             new Action("EMAIL", "Belirli bir adrese e-posta gönder", "Örn. muhasebeciye ya da yöneticiye"),
             new Action("WEBHOOK", "Bir adrese haber ver", "Başka bir programa (internet siteniz, kendi yazılımınız) kaydın bilgisi gönderilir"),
+            new Action("FETCH_INCOMING", "Gelen e-Faturaları entegratörden al", "Yeni faturalar Satınalma > Gelen faturalar'a düşer; alışa siz çevirirsiniz. Elle alınmış fatura yeniden gelmez"),
             new Action("ORDER", "Sipariş taslağına ekle", "Azalan ürün tedarikçisinin sipariş taslağına eklenir; siparişi siz gözden geçirip verirsiniz"));
 
     /** Hazır kural önerisi: formu doldurur, kendiliğinden kural açmaz. Yalnızca tetikleyicisinin uygulaması açıkken önerilir. */
@@ -145,6 +154,8 @@ public class Automation {
             new Sample("Servis tamamlanınca müşteriye bilgi ver", "servis.tamamlandi", 0, null, "EMAIL_CUSTOMER", null, 0, "Servis kaydınız tamamlandı", null),
             new Sample("Tahsilat girilince müşteriye teşekkür et", "tahsilat.girildi", 0, null, "EMAIL_CUSTOMER", null, 0, "Ödemeniz alındı", null),
             new Sample("5 gündür bekleyen teklifi hatırlat", "teklif.bekliyor", 5, null, "NOTIFY", "OWNER", 5, null, null),
+            new Sample("Gelen e-Faturaları her sabah al", DAILY, 0, null, "FETCH_INCOMING", null, 0, null, "Gelen faturalar alındı"),
+            new Sample("Yeni gelen faturayı haber ver", "gelen.fatura", 0, null, "NOTIFY", "ADMINS", 0, null, null),
             new Sample("Yeni destek talebini haber ver", "destek.acildi", 0, null, "NOTIFY", "ADMINS", 0, null, null),
             new Sample("Dönmeyen kiralık ürünü haber ver", "kiralama.gecikti", 1, null, "NOTIFY", "ADMINS", 7, null, null));
 
@@ -156,6 +167,7 @@ public class Automation {
     private final Background background;
     private final com.derli.purchase.OrderController orders;
     private final com.derli.api.Outbound outbound;
+    private final com.derli.purchase.IncomingController incoming;
     private final tools.jackson.databind.ObjectMapper json;
 
     public record Rule(Long id, String name, String triggerKey, int days, BigDecimal minAmount, String action, String target, Long targetId, String email, String subject, String message, int repeatDays,
@@ -182,7 +194,7 @@ public class Automation {
     @GetMapping("/options")
     @Transactional(readOnly = true)
     Options options() {
-        List<Action> actions = ACTIONS.stream().filter(a -> !a.key().equals("ORDER") || modules.has(Modules.SATINALMA)).toList();
+        List<Action> actions = ACTIONS.stream().filter(a -> !(a.key().equals("ORDER") || a.key().equals("FETCH_INCOMING")) || modules.has(Modules.SATINALMA)).toList();
         List<Trigger> triggers = TRIGGERS.stream().filter(this::open).map(t -> new Trigger(t.key(), t.module(), t.event(), t.name(), t.desc(), t.daysLabel(), t.amountLabel(), t.entity(), t.link(), null, t.sample())).toList();
         Set<String> keys = new HashSet<>(triggers.stream().map(Trigger::key).toList());
         return new Options(triggers, actions, SAMPLES.stream().filter(s -> keys.contains(s.trigger()) && actions.stream().anyMatch(a -> a.key().equals(s.action()))).toList(),
@@ -245,6 +257,8 @@ public class Automation {
         Trigger t = trigger(in.triggerKey());
         if (!open(t)) throw ApiException.rule("Bu tetikleyicinin uygulaması açık değil");
         if (ACTIONS.stream().noneMatch(a -> a.key().equals(in.action()))) throw ApiException.notFound("Eylem");
+        // "Her sabah" kayda bağlı değildir: yalnızca kayıt istemeyen işle kullanılır; o iş de başka tetikleyiciyle kullanılmaz
+        if (t.key().equals(DAILY) != in.action().equals("FETCH_INCOMING")) throw ApiException.rule(t.key().equals(DAILY) ? "\"Her sabah\" ile yalnızca gelen e-Faturaları alma işi kullanılır" : "Gelen e-Faturaları alma işi \"Her sabah\" ile kullanılır");
         switch (in.action()) {
             case "NOTIFY" -> {
                 if (in.target() == null) throw ApiException.rule("Bildirimin kime gideceğini seçin");
@@ -258,7 +272,7 @@ public class Automation {
                 outbound.check(in.url());
             }
             case "EMAIL_CUSTOMER" -> {
-                if (t.key().equals("stok.azaldi") || t.key().equals("parti.sonkullanma")) throw ApiException.rule("Bu tetikleyicide müşteri yoktur; bildirim ya da belirli adrese e-posta seçin");
+                if (t.key().equals("stok.azaldi") || t.key().equals("parti.sonkullanma") || t.key().equals("gelen.fatura")) throw ApiException.rule("Bu tetikleyicide müşteri yoktur; bildirim ya da belirli adrese e-posta seçin");
             }
             case "ORDER" -> {
                 if (!t.key().equals("stok.azaldi")) throw ApiException.rule("Sipariş taslağı yalnızca stok azaldığında açılır");
@@ -396,7 +410,15 @@ public class Automation {
             String text = fill(r.message(), r, List.of(h));
             boolean ok;
             String result;
-            if (r.action().equals("ORDER")) {
+            if (r.action().equals("FETCH_INCOMING")) {
+                try {
+                    result = incoming.pull(true).message();
+                    ok = true;
+                } catch (ApiException e) {
+                    result = e.getMessage();
+                    ok = false;
+                }
+            } else if (r.action().equals("ORDER")) {
                 result = orders.draftFor(h.id());
                 ok = true;
                 if (result.startsWith("Sipariş taslağına"))

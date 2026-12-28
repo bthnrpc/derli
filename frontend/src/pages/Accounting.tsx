@@ -38,7 +38,12 @@ export function Accounting() {
       <div className="card form"><div className="cell half field"><label htmlFor="f">İlk gün</label><input id="f" type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></div><div className="cell half field"><label htmlFor="t">Son gün</label><input id="t" type="date" value={to} onChange={(e) => setTo(e.target.value)} /></div></div>
       {ok ? <Loaded q={q}>{(d) => <>
         <Card title="Bu aralıkta"><Facts items={[['Satış faturası', `${d.sales} adet, ${money(d.salesTotal)}`], ['Alış faturası', `${d.purchases} adet, ${money(d.purchasesTotal)}`], ['Tahsilat ve ödeme', `${d.payments} adet`]]} /></Card>
-        <Card title="Excel dosyaları" sub="Her program ve mali müşavir için"><p>Satış, alış ve tahsilatlar üç ayrı dosya olarak iner.</p><div className="actions"><a className="btn primary" href={`/api/accounting/export?format=excel&from=${from}&to=${to}`} download>İndir</a></div></Card>
+        <Card title="Mali müşavir paketi" sub="Ay sonunda müşavirinize tek dosya">
+          <p>Satış ve alış faturaları (kalemleriyle), KDV özeti, kasa ve banka hareketleri ile bakiyeleri, banka ekstresi satırları, tahsilat ve ödemeler, müşteri ve tedarikçi cari bakiyeleri, çek ve senetler. Hepsi Excel ile açılır; müşaviriniz kendi programına (Zirve, Luca ve benzeri) buradan işler.</p>
+          <div className="actions"><a className="btn primary" href={`/api/accounting/export?format=musavir&from=${from}&to=${to}`} download>Paketi indir</a></div>
+          <p className="muted">Müşavirinizin kayıtları kendisi görmesini isterseniz ona "Mali müşavir" rolünde bir kullanıcı açın: her şeyi görür, bu paketi kendisi indirir, hiçbir kaydı değiştiremez. <Link to="/ayarlar/rol"><u>Roller ve yetkiler</u></Link></p>
+        </Card>
+        <Card title="Excel dosyaları" sub="Her program için"><p>Satış, alış ve tahsilatlar üç ayrı dosya olarak iner.</p><div className="actions"><a className="btn" href={`/api/accounting/export?format=excel&from=${from}&to=${to}`} download>İndir</a></div></Card>
         <Card title="Logo dosyası" sub="Logo'nun XML ile veri alma özelliği için">
           <p>Dosyayı Logo'ya ilk kez alırken deneme firmasında kontrol edin; alan adları sürüme göre değişebilir.</p>
           {d.missing.length ? <><p className="form-error">{d.missing.length} kaydın muhasebe kodu eksik:</p>{d.missing.slice(0, 15).map((m) => <Row key={m.kind + m.id} to={LINK[m.kind](m.id)} title={m.name} sub={KIND[m.kind]} right="Kod gir ›" />)}</> : <div className="actions"><a className="btn" href={`/api/accounting/export?format=logo&from=${from}&to=${to}`} download>İndir</a></div>}

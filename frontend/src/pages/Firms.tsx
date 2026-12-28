@@ -6,7 +6,7 @@ import { Card, Chips, ConfirmButton, Facts, FormPage, Loaded, Page, Stat, Table,
 
 /** Ortak buluttaki bir firma. status: TRIAL deneme, PAID ücretli, CLOSED kapalı. expired: denemesi bitmiş, yalnız okunur. */
 interface Firm { slug: string; name: string; active: boolean; pack: string | null; status: 'TRIAL' | 'PAID' | 'CLOSED'; trialUntil: string | null; expired: boolean;
-  contactName: string | null; email: string | null; phone: string | null; createdAt: string | null; lastSeenAt: string | null; note: string | null }
+  contactName: string | null; email: string | null; phone: string | null; createdAt: string | null; lastSeenAt: string | null; note: string | null; aiDaily: number | null; userLimit: number | null }
 interface Listing { firms: Firm[]; summary: { trial: number; expired: number; paid: number; closed: number; waiting: number }; trialDays: number }
 interface Detail { firm: Firm; usage: { users: number; customers: number; documents: number } }
 
@@ -57,13 +57,17 @@ export function FirmPage() {
   const d = q.data;
   if (!d) return <Page title="Firma" back="/firmalar"><Loaded q={q}>{() => null}</Loaded></Page>;
   const f = d.firm;
-  const put = (body: { status: Firm['status']; trialUntil?: string | null; note?: string | null }) => send.mutate({ path: `/firms/${f.slug}`, method: 'PUT', body: { note: f.note, ...body } }, { onSuccess: () => open(null) });
+  const put = (body: { status: Firm['status']; trialUntil?: string | null; note?: string | null; aiDaily?: number | null; userLimit?: number | null }) => send.mutate({ path: `/firms/${f.slug}`, method: 'PUT', body: { note: f.note, aiDaily: f.aiDaily, userLimit: f.userLimit, trialUntil: f.trialUntil, ...body } }, { onSuccess: () => open(null) });
   if (sub === 'uzat') return <FormPage title="Deneme süresi" sub={f.name} busy={send.isPending} onClose={() => open(null)} initial={{ trialUntil: f.trialUntil && !f.expired ? f.trialUntil : null }}
     fields={[{ name: 'trialUntil', label: 'Deneme bitişi', type: 'date', required: true, hint: 'Bu günün sonuna kadar firma her şeyi kullanır; ertesi gün yalnız okunur olur.' }]}
     onSubmit={(v) => put({ status: 'TRIAL', trialUntil: v.trialUntil })} />;
   if (sub === 'not') return <FormPage title="Not" sub={f.name} busy={send.isPending} onClose={() => open(null)} initial={{ note: f.note }}
     fields={[{ name: 'note', label: 'Not', type: 'area', hint: 'Yalnızca siz görürsünüz: kiminle görüşüldü, ne konuşuldu, ne zaman aranacak.' }]}
     onSubmit={(v) => put({ status: f.status, trialUntil: f.trialUntil, note: v.note })} />;
+  if (sub === 'paket') return <FormPage title="Paket sınırları" sub={f.name} busy={send.isPending} onClose={() => open(null)} initial={{ userLimit: f.userLimit, aiDaily: f.aiDaily }}
+    fields={[{ name: 'userLimit', label: 'Kullanıcı sayısı', type: 'int', hint: 'Firmanın paketindeki etkin kullanıcı sayısı. Dolunca yeni kullanıcı açılamaz; var olanlar çalışmaya devam eder. Boş bırakılırsa sınır yoktur.' },
+      { name: 'aiDaily', label: 'Günlük yapay zekâ soru hakkı', type: 'int', hint: 'Kurulumun anahtarıyla bir günde sorulabilecek soru sayısı. Boş bırakılırsa kurulumun varsayılanı geçerlidir. Ek hak satın alan firmaya buradan verilir. Kendi anahtarını giren firmada sınır uygulanmaz.' }]}
+    onSubmit={(v) => put({ status: f.status, userLimit: v.userLimit === '' || v.userLimit == null ? null : Number(v.userLimit), aiDaily: v.aiDaily === '' || v.aiDaily == null ? null : Number(v.aiDaily) })} />;
   if (sub === 'sil') return <FormPage title="Firmayı kalıcı olarak sil" sub={f.name} submit="Kalıcı olarak sil" busy={send.isPending} onClose={() => open(null)}
     fields={[{ name: 'confirm', label: `Onaylamak için firmanın adresini yazın: ${f.slug}`, required: true }]}
     extra={<p className="notice">Firmanın veritabanı ve yüklediği dosyalar silinir. Bu işlem geri alınamaz. Gerekiyorsa önce yedek alın.</p>}
@@ -80,6 +84,9 @@ export function FirmPage() {
         <Card title="Bilgiler">
           <Facts items={[['İlgili kişi', f.contactName], ['E-posta', f.email && <a className="link-plain" href={`mailto:${f.email}`}>{f.email}</a>], ['Telefon', f.phone && <a className="link-plain" href={`tel:${f.phone.replace(/[^\d+]/g, '')}`}>{f.phone}</a>],
             ['Kayıt', f.createdAt && moment(f.createdAt)], ['Son giriş', f.lastSeenAt ? moment(f.lastSeenAt) : 'Hiç girmedi'], ['Deneme bitişi', f.status === 'TRIAL' ? day(f.trialUntil) : null], ['Sektör paketi', f.pack]]} />
+        </Card>
+        <Card title="Paket sınırları" action={<button className="btn small" onClick={() => open('paket')}>Değiştir</button>}>
+          <Facts items={[['Kullanıcı sayısı', f.userLimit != null ? `${num(d.usage.users)} / ${num(f.userLimit)}` : 'Sınır yok'], ['Günlük yapay zekâ soru hakkı', f.aiDaily != null ? num(f.aiDaily) : 'Kurulumun varsayılanı']]} />
         </Card>
         <Card title="Not" action={<button className="btn small" onClick={() => open('not')}>{f.note ? 'Düzenle' : 'Not yaz'}</button>}>
           {f.note ? <p className="pad pre">{f.note}</p> : <p className="muted">Not yok.</p>}

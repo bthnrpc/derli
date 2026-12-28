@@ -37,7 +37,8 @@ public class FirmController {
     /** Firmanın içinden sayılar: kaç kullanıcı, kaç müşteri, kaç belge (satış, fatura, servis kaydı). */
     public record Usage(long users, long customers, long documents) {}
     public record Detail(Tenants.Firm firm, Usage usage) {}
-    public record Input(@NotNull @Pattern(regexp = "TRIAL|PAID|CLOSED") String status, LocalDate trialUntil, @Size(max = 500) String note) {}
+    public record Input(@NotNull @Pattern(regexp = "TRIAL|PAID|CLOSED") String status, LocalDate trialUntil, @Size(max = 500) String note,
+                        @jakarta.validation.constraints.Min(0) @jakarta.validation.constraints.Max(100000) Integer aiDaily, @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(100000) Integer userLimit) {}
     public record Summary(long trial, long expired, long paid, long closed, long waiting) {}
     public record Listing(List<Tenants.Firm> firms, Summary summary, int trialDays) {}
 
@@ -70,11 +71,11 @@ public class FirmController {
         return new Detail(f, usage);
     }
 
-    /** Durumu, deneme bitişini ve notu değiştirir. Deneme seçilip gün verilmezse bugünden deneme süresi kadar verilir. */
+    /** Durumu, deneme bitişini, notu, günlük yapay zekâ soru hakkını ve kullanıcı sayısı sınırını değiştirir (son ikisi boşsa varsayılan ve sınırsız). Deneme seçilip gün verilmezse bugünden deneme süresi kadar verilir. */
     @PutMapping("/{slug}")
     Detail update(@PathVariable String slug, @Valid @RequestBody Input in) {
         host();
-        tenants.manage(slug, in.status(), in.status().equals("TRIAL") ? (in.trialUntil() != null ? in.trialUntil() : LocalDate.now().plusDays(Math.max(0, tenants.trialDays() - 1))) : null, in.note());
+        tenants.manage(slug, in.status(), in.status().equals("TRIAL") ? (in.trialUntil() != null ? in.trialUntil() : LocalDate.now().plusDays(Math.max(0, tenants.trialDays() - 1))) : null, in.note(), in.aiDaily(), in.userLimit());
         return get(slug);
     }
 

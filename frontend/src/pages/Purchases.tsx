@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { FilterBox } from '../filter';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { type Me, type ProductOption, useDebounced, useDefs, useGet, usePage, useSend, useVatRates, useMay } from '../api';
+import { api, type Me, type ProductOption, useDebounced, useDefs, useGet, usePage, useSend, useVatRates, useMay } from '../api';
 import { Dropdown } from '../select';
 import { Chart, monthLabel, seriesColor } from '../charts';
 import { day, fold, money, num, parseNumber, today } from '../format';
@@ -10,6 +10,7 @@ import { RecordSide } from './Collab';
 import { PartnerCard, PurchaseReturnsCard } from './Partials';
 import { type PurchaseOptions, USE, USE_HINT } from './Budgets';
 import type { OrderDetail } from './Orders';
+import type { IncomingDetail } from './Incoming';
 
 interface Supplier { id: number; title: string; taxNo: string | null; taxOffice: string | null; phone: string | null; email: string | null; city: string | null; address: string | null; note: string | null; paymentDays: number; accountingCode: string | null; active: boolean; balance: number; overdue: number }
 interface Purchase { id: number; no: string; supplierId: number; supplierTitle: string; status: 'POSTED' | 'CANCELLED'; docDate: string; dueDate: string; net: number; vat: number; total: number; openAmount: number; note: string | null; createdBy: string }
@@ -35,8 +36,9 @@ export function Purchases() {
   const page = usePage<Purchase, { stats: { total: number; count: number; open: number; overdue: number; openCount: number; overdueCount: number }; months: { month: string; net: number }[] }>('/purchases/page', { q: useDebounced(q), f, ...range, ...sorting.params });
   const st = page.facets?.stats;
   const months = page.facets?.months ?? [];
+  const waiting = useGet<number>('/incoming/count');
   return (
-    <Page title="Alış faturaları" sub="Mal alımları ve giderler" action={<><Link className="btn small" to="/tedarikciler">Tedarikçiler</Link><Link className="btn small primary" to="/alislar/yeni">Alış gir</Link></>}>
+    <Page title="Alış faturaları" sub="Mal alımları ve giderler" action={<><Link className="btn small primary" to="/alislar/yeni">Alış gir</Link><Link className="btn small" to="/alislar/gelen">Gelen faturalar{waiting.data ? ` (${waiting.data})` : ''}</Link><Link className="btn small" to="/tedarikciler">Tedarikçiler</Link></>}>
       <div className="stats"><Stat label="Alış toplamı" value={money(st?.total ?? 0)} hint={`${st?.count ?? 0} fatura`} /><Stat label="Ödenecek" value={money(st?.open ?? 0)} /><Stat label="Geciken" value={money(st?.overdue ?? 0)} alert={(st?.overdueCount ?? 0) > 0} /></div>
       <FilterBox q={q} onQ={setQ} placeholder="Fatura no, tedarikçi ara" groups={[{ label: 'Durum', value: f, onChange: setF, options: [['hepsi', 'Hepsi'], ['odenecek', 'Ödenecek', st?.openCount], ['geciken', 'Geciken', st?.overdueCount], ['iptal', 'İptal']] }, period]}>{periodExtra}</FilterBox>
       <Loaded q={page.q}>{() => <PurchaseTable rows={page.rows} csv="alis-faturalari" paged={{ ...page, sort: sorting.sort, onSort: sorting.setSort }} />}</Loaded>
@@ -46,7 +48,7 @@ export function Purchases() {
 }
 
 /** free: ürün listesinde olmayan şey (demirbaş ya da bir iş için alınan). use: nereye gidiyor; boşsa ürün stoğa, gider birimin kullanımına. */
-interface Line { key: number; productId: number | null; expenseTypeId: number | null; free: boolean; text: string; qty: string; price: string; vat: string; use: string; departmentId: number | null; projectId: number | null; budgetId: number | null }
+interface Line { source?: string; key: number; productId: number | null; expenseTypeId: number | null; free: boolean; text: string; qty: string; price: string; vat: string; use: string; departmentId: number | null; projectId: number | null; budgetId: number | null }
 let seq = 0;
 const line = (): Line => ({ key: ++seq, productId: null, expenseTypeId: null, free: false, text: '', qty: '1', price: '', vat: '20', use: '', departmentId: null, projectId: null, budgetId: null });
 /** stok: stok takibi açık mı; kapalıyken hiçbir şey stoğa girmez, ürün de birimin kullanımına yazılır. */
@@ -64,6 +66,8 @@ export function NewPurchase() {
   const requestId = Number(params.get('talep')) || null;
   const request = useGet<{ request: { title: string; amount: number | null; useKind: string | null; budgetId: number | null; no: string }; departmentId: number | null; projectId: number | null }>(`/requests/${requestId}`, !!requestId).data;
   // Siparişten açıldıysa tedarikçi ve gelmeyen kalemler siparişten dolar; alış kaydedilince gelen miktar siparişe sayılır
+  const incomingId = Number(params.get('gelen')) || null;
+  const incoming = useGet<IncomingDetail>(`/incoming/${incomingId}`, !!incomingId).data;
   const orderId = Number(params.get('siparis')) || null;
   const order = useGet<OrderDetail>(`/purchase-orders/${orderId}`, !!orderId).data;
   const [supplierId, setSupplier] = useState<number | null>(Number(params.get('tedarikci')) || null);
@@ -81,8 +85,19 @@ export function NewPurchase() {
     if (!order) return;
     setSupplier(order.order.supplierId);
     const left = order.lines.filter((l) => l.qty > l.receivedQty);
-    if (left.length) setLines(left.map((l) => ({ ...line(), productId: l.productId, free: !l.productId, text: l.productId ? '' : l.description, qty: String(l.qty - l.receivedQty).replace('.', ','), price: String(l.unitPrice).replace('.', ','), vat: String(l.vatRate) })));
+    // Gelen faturadan açıldıysa kalemler faturadan gelir; sipariş yalnızca bağlanır (gelen miktar siparişe sayılır)
+    if (left.length && !incomingId) setLines(left.map((l) => ({ ...line(), productId: l.productId, free: !l.productId, text: l.productId ? '' : l.description, qty: String(l.qty - l.receivedQty).replace('.', ','), price: String(l.unitPrice).replace('.', ','), vat: String(l.vatRate) })));
   }, [order]);
+  // Gelen e-Faturadan açıldıysa tedarikçi, numara, tarih ve kalemler faturadan dolar; kaydedilince fatura alışa bağlanır
+  useEffect(() => {
+    if (!incoming) return;
+    setSupplier(incoming.invoice.supplierId);
+    setNo(incoming.invoice.no);
+    setDate(incoming.invoice.docDate);
+    setDue(incoming.dueDate ?? '');
+    const tr = (n: number) => String(n).replace('.', ',');
+    if (incoming.lines.length) setLines(incoming.lines.map((l) => ({ ...line(), productId: l.productId, free: !l.productId, text: l.description, source: l.description, qty: tr(l.qty), price: tr(l.unitPrice), vat: String(l.vatRate), use: l.productId ? 'STOCK' : 'CONSUME' })));
+  }, [incoming]);
   const rates = useVatRates();
   const patch = (key: number, p: Partial<Line>) => setLines((x) => x.map((l) => (l.key === key ? { ...l, ...p } : l)));
   const parsed = lines.map((l) => ({ productId: l.productId, expenseTypeId: l.expenseTypeId, description: l.text.trim() || null, qty: parseNumber(l.qty), unitPrice: parseNumber(l.price), vatRate: parseNumber(l.vat),
@@ -92,7 +107,7 @@ export function NewPurchase() {
   const total = parsed.reduce((s, l) => s + (l.qty ?? 0) * (l.unitPrice ?? 0) * (1 + (l.vatRate ?? 0) / 100), 0);
   const days = suppliers.data?.find((s) => s.id === supplierId)?.paymentDays;
   return (
-    <Page title="Alış gir" sub={request ? `${request.request.no} talebi için` : order ? `${order.order.no} siparişinden gelen mal` : undefined} back="/alislar" narrow>
+    <Page title="Alış gir" sub={incoming ? `${incoming.invoice.no} numaralı gelen faturadan${order ? `, ${order.order.no} siparişine sayılır` : ''}` : request ? `${request.request.no} talebi için` : order ? `${order.order.no} siparişinden gelen mal` : undefined} back="/alislar" narrow>
       <div className="card form">
         <div className="cell"><Picker label="Tedarikçi" required options={(suppliers.data ?? []).filter((s) => s.active).map((s) => ({ id: s.id, label: s.title }))} value={supplierId} onChange={setSupplier} /><p className="muted">Listede yoksa önce <Link to="/tedarikciler/yeni"><u>tedarikçi ekleyin</u></Link>.</p></div>
         <div className="cell field"><label htmlFor="no">Fatura no *</label><input id="no" value={no} maxLength={60} onChange={(e) => setNo(e.target.value)} /></div>
@@ -130,7 +145,10 @@ export function NewPurchase() {
         <div className="actions"><button className="btn" onClick={() => setLines((x) => [...x, line()])}>Kalem ekle</button></div>
       </Card>
       <Card><Facts items={[['Ara toplam', money(net)], ['Genel toplam (KDV dahil)', <b key="t">{money(total)}</b>]]} /><div className="pad field"><label htmlFor="note">Not</label><input id="note" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} /></div></Card>
-      <div className="dock"><button className="btn primary" disabled={!valid || send.isPending} onClick={() => send.mutate({ path: '/purchases', body: { supplierId, no, docDate: date, dueDate: due || null, note: note || null, lines: parsed, requestId, orderId } }, { onSuccess: (r) => navigate(`/alislar/${r.purchase.id}`, { replace: true }) })}>{send.isPending ? 'Kaydediliyor…' : 'Kaydet'}</button></div>
+      <div className="dock"><button className="btn primary" disabled={!valid || send.isPending} onClick={() => send.mutate({ path: '/purchases', body: { supplierId, no, docDate: date, dueDate: due || null, note: note || null, lines: parsed, requestId, orderId } }, { onSuccess: async (r) => {
+        // Faturadaki kalem adı hangi ürünümüzle eşlendiyse hatırlanır: aynı tedarikçinin sonraki faturasında kendiliğinden gelir
+        if (incomingId) await api(`/incoming/${incomingId}/done`, 'POST', { purchaseId: r.purchase.id, lines: lines.map((l) => ({ name: l.source ?? null, productId: l.productId })).filter((l) => l.name && l.productId) }).catch(() => undefined);
+        navigate(`/alislar/${r.purchase.id}`, { replace: true }); } })}>{send.isPending ? 'Kaydediliyor…' : 'Kaydet'}</button></div>
     </Page>
   );
 }

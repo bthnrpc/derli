@@ -137,9 +137,9 @@ public class Tenants {
 
     /** status: TRIAL, PAID, CLOSED. Denemenin günü geçtiyse firma yalnız okunur olur (expired). */
     public record Firm(String slug, String name, boolean active, String pack, List<String> paidModules, String status, java.time.LocalDate trialUntil, boolean expired,
-                       String contactName, String email, String phone, java.time.Instant createdAt, java.time.Instant lastSeenAt, String note) {}
+                       String contactName, String email, String phone, java.time.Instant createdAt, java.time.Instant lastSeenAt, String note, Integer aiDaily, Integer userLimit) {}
     /** İstekteki firmanın durumu. daysLeft: denemede kalan gün (bugün dahil); deneme değilse null. */
-    public record State(String status, java.time.LocalDate trialUntil, long fetchedAt) {
+    public record State(String status, java.time.LocalDate trialUntil, long fetchedAt, Integer aiDaily, Integer userLimit) {
         public boolean expired() {
             return "TRIAL".equals(status) && trialUntil != null && trialUntil.isBefore(java.time.LocalDate.now());
         }
@@ -184,10 +184,10 @@ public class Tenants {
     private State state(String slug) {
         State known = states.get(slug);
         if (known != null && System.currentTimeMillis() - known.fetchedAt() < 30_000) return known;
-        try (Connection c = base.getConnection(); PreparedStatement q = c.prepareStatement("select status, trial_until from tenant where slug = ?")) {
+        try (Connection c = base.getConnection(); PreparedStatement q = c.prepareStatement("select status, trial_until, ai_daily, user_limit from tenant where slug = ?")) {
             q.setString(1, slug);
             try (ResultSet rs = q.executeQuery()) {
-                State st = rs.next() ? new State(rs.getString(1), rs.getObject(2, java.time.LocalDate.class), System.currentTimeMillis()) : new State("CLOSED", null, System.currentTimeMillis());
+                State st = rs.next() ? new State(rs.getString(1), rs.getObject(2, java.time.LocalDate.class), System.currentTimeMillis(), rs.getObject(3, Integer.class), rs.getObject(4, Integer.class)) : new State("CLOSED", null, System.currentTimeMillis(), null, null);
                 states.put(slug, st);
                 return st;
             }
@@ -209,13 +209,15 @@ public class Tenants {
     }
 
     /** Yönetim: durum, deneme bitişi ve not. CLOSED firmanın adresi çalışmaz; verisi durur, yeniden açılabilir. */
-    public void manage(String slug, String status, java.time.LocalDate trialUntil, String note) {
-        try (Connection c = base.getConnection(); PreparedStatement q = c.prepareStatement("update tenant set status = ?, active = ?, trial_until = ?, note = ? where slug = ?")) {
+    public void manage(String slug, String status, java.time.LocalDate trialUntil, String note, Integer aiDaily, Integer userLimit) {
+        try (Connection c = base.getConnection(); PreparedStatement q = c.prepareStatement("update tenant set status = ?, active = ?, trial_until = ?, note = ?, ai_daily = ?, user_limit = ? where slug = ?")) {
             q.setString(1, status);
             q.setBoolean(2, !status.equals("CLOSED"));
             q.setObject(3, status.equals("TRIAL") ? trialUntil : null);
             q.setString(4, note == null || note.isBlank() ? null : note.trim());
-            q.setString(5, slug);
+            q.setObject(5, aiDaily, java.sql.Types.INTEGER);
+            q.setObject(6, userLimit, java.sql.Types.INTEGER);
+            q.setString(7, slug);
             if (q.executeUpdate() == 0) throw ApiException.notFound("Firma");
         } catch (SQLException e) {
             throw new IllegalStateException("Firma güncellenemedi", e);
@@ -301,12 +303,12 @@ public class Tenants {
 
     public List<Firm> firms() {
         List<Firm> out = new ArrayList<>();
-        try (Connection c = base.getConnection(); Statement q = c.createStatement(); ResultSet rs = q.executeQuery("select slug, name, active, pack, paid_modules, status, trial_until, contact_name, email, phone, created_at, last_seen_at, note from tenant order by created_at desc")) {
+        try (Connection c = base.getConnection(); Statement q = c.createStatement(); ResultSet rs = q.executeQuery("select slug, name, active, pack, paid_modules, status, trial_until, contact_name, email, phone, created_at, last_seen_at, note, ai_daily, user_limit from tenant order by created_at desc")) {
             while (rs.next()) {
                 java.time.LocalDate until = rs.getObject(7, java.time.LocalDate.class);
                 out.add(new Firm(rs.getString(1), rs.getString(2), rs.getBoolean(3), rs.getString(4), split(rs.getString(5)), rs.getString(6), until,
                         "TRIAL".equals(rs.getString(6)) && until != null && until.isBefore(java.time.LocalDate.now()), rs.getString(8), rs.getString(9), rs.getString(10),
-                        rs.getTimestamp(11) == null ? null : rs.getTimestamp(11).toInstant(), rs.getTimestamp(12) == null ? null : rs.getTimestamp(12).toInstant(), rs.getString(13)));
+                        rs.getTimestamp(11) == null ? null : rs.getTimestamp(11).toInstant(), rs.getTimestamp(12) == null ? null : rs.getTimestamp(12).toInstant(), rs.getString(13), rs.getObject(14, Integer.class), rs.getObject(15, Integer.class)));
             }
         } catch (SQLException e) {
             throw new IllegalStateException("Firma listesi okunamadı", e);

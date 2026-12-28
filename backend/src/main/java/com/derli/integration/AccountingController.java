@@ -51,6 +51,15 @@ public class AccountingController {
             from purchase p join supplier s on s.id = p.supplier_id where p.status = 'POSTED' and p.doc_date between :from and :to order by p.doc_date, p.id
             """;
 
+    /** Sorgunun satırlarını sütun sırasıyla verir (dışa aktarım dosyaları için). */
+    private List<List<Object>> rows(String sql, LocalDate from, LocalDate to) {
+        return jdbc.sql(sql).param("from", from).param("to", to).query((rs, n) -> {
+            List<Object> row = new ArrayList<>();
+            for (int i = 1; i <= rs.getMetaData().getColumnCount(); i++) row.add(rs.getObject(i));
+            return row;
+        }).list();
+    }
+
     private <T> List<T> list(String sql, LocalDate from, LocalDate to, Class<T> type) {
         return jdbc.sql(sql).param("from", from).param("to", to).query(type).list();
     }
@@ -110,6 +119,60 @@ public class AccountingController {
             files.put("alis-faturalari.csv", docs(buys, buyLines));
             files.put("tahsilat-ve-odemeler.csv", csv(List.of("Tarih", "İşlem", "Cari kodu", "Cari", "Yöntem", "Tutar", "Belge", "Not"),
                     payments(from, to).stream().map(p -> Arrays.<Object>asList(p.date(), p.kind(), p.code(), p.title(), p.method(), p.amount(), p.reference(), p.note())).toList()));
+        } else if (format.equals("musavir")) {
+            // Mali müşavir paketi: müşavirin ay sonunda istediği her şey tek dosyada. Kendi programına (Zirve, Luca ve benzeri) Excel'den alır ya da bakarak işler.
+            List<String> docHead = List.of("Fatura no", "Tarih", "Vade", "Cari kodu", "Unvan", "Vergi/TC no", "Matrah", "KDV", "Tevkifat", "Toplam");
+            files.put("1-satis-faturalari.csv", csv(docHead, sales.stream().map(d -> Arrays.<Object>asList(d.no(), d.date(), d.due(), d.code(), d.title(), d.taxNo(), d.net(), d.vat(), d.withheld(), d.total())).toList()));
+            files.put("2-satis-fatura-kalemleri.csv", docs(sales, saleLines));
+            files.put("3-alis-faturalari.csv", csv(docHead, buys.stream().map(d -> Arrays.<Object>asList(d.no(), d.date(), d.due(), d.code(), d.title(), d.taxNo(), d.net(), d.vat(), d.withheld(), d.total())).toList()));
+            files.put("4-alis-fatura-kalemleri.csv", docs(buys, buyLines));
+            files.put("5-kdv-ozeti.csv", csv(List.of("Tür", "KDV oranı", "Matrah", "KDV"), rows("""
+                    select 'Satış' as kind, l.vat_rate, sum(l.net) as net, round(sum(l.net * l.vat_rate / 100.0), 2) as vat from invoice_line l join invoice i on i.id = l.invoice_id
+                      where i.status = 'ISSUED' and i.issue_date between :from and :to group by l.vat_rate
+                    union all select 'Alış', l.vat_rate, sum(l.net), round(sum(l.net * l.vat_rate / 100.0), 2) from purchase_line l join purchase p on p.id = l.purchase_id
+                      where p.status = 'POSTED' and p.doc_date between :from and :to group by l.vat_rate order by 1 desc, 2
+                    """, from, to)));
+            files.put("6-kasa-ve-banka-hareketleri.csv", csv(List.of("Tarih", "Hesap", "Tür", "Giriş", "Çıkış", "Açıklama"), rows("""
+                    select e.entry_date, a.name, case a.kind when 'CASH' then 'Kasa' else 'Banka' end, case when e.amount > 0 then e.amount end, case when e.amount < 0 then -e.amount end, e.title
+                    from money_entry e join money_account a on a.id = e.account_id where e.entry_date between :from and :to order by a.kind desc, a.name, e.entry_date, e.id
+                    """, from, to)));
+            files.put("7-kasa-ve-banka-bakiyeleri.csv", csv(List.of("Hesap", "Tür", "IBAN", "Dönem başı", "Giriş", "Çıkış", "Dönem sonu"), rows("""
+                    select a.name, case a.kind when 'CASH' then 'Kasa' else 'Banka' end, a.iban,
+                      coalesce(sum(e.amount) filter (where e.entry_date < :from), 0),
+                      coalesce(sum(e.amount) filter (where e.entry_date between :from and :to and e.amount > 0), 0),
+                      coalesce(-sum(e.amount) filter (where e.entry_date between :from and :to and e.amount < 0), 0),
+                      coalesce(sum(e.amount) filter (where e.entry_date <= :to), 0)
+                    from money_account a left join money_entry e on e.account_id = a.id group by a.id, a.name, a.kind, a.iban order by a.kind desc, a.name
+                    """, from, to)));
+            files.put("8-banka-ekstresi-satirlari.csv", csv(List.of("Tarih", "Hesap", "Tutar", "Açıklama", "Durum", "Neye işlendi"), rows("""
+                    select b.day, a.name, b.amount, b.description, case b.status when 'MATCHED' then 'İşlendi' when 'IGNORED' then 'Yok sayıldı' else 'Bekliyor' end, b.match_label
+                    from bank_line b join money_account a on a.id = b.account_id where b.day between :from and :to order by a.name, b.day, b.id
+                    """, from, to)));
+            files.put("9-tahsilat-ve-odemeler.csv", csv(List.of("Tarih", "İşlem", "Cari kodu", "Cari", "Yöntem", "Tutar", "Belge", "Not"),
+                    payments(from, to).stream().map(p -> Arrays.<Object>asList(p.date(), p.kind(), p.code(), p.title(), p.method(), p.amount(), p.reference(), p.note())).toList()));
+            files.put("10-musteri-cari-bakiyeleri.csv", csv(List.of("Cari kodu", "Unvan", "Vergi/TC no", "Dönem başı", "Borç", "Alacak", "Dönem sonu"), rows("""
+                    select c.accounting_code, c.title, c.tax_no, coalesce(sum(e.debit - e.credit) filter (where e.entry_date < :from), 0),
+                      coalesce(sum(e.debit) filter (where e.entry_date between :from and :to), 0), coalesce(sum(e.credit) filter (where e.entry_date between :from and :to), 0),
+                      coalesce(sum(e.debit - e.credit) filter (where e.entry_date <= :to), 0)
+                    from customer c join ledger_entry e on e.customer_id = c.id where e.entry_date <= :to group by c.id, c.accounting_code, c.title, c.tax_no
+                    having coalesce(sum(e.debit - e.credit) filter (where e.entry_date <= :to), 0) <> 0 or count(*) filter (where e.entry_date between :from and :to) > 0 order by c.title
+                    """, from, to)));
+            files.put("11-tedarikci-cari-bakiyeleri.csv", csv(List.of("Cari kodu", "Unvan", "Vergi/TC no", "Dönem başı", "Alış", "Ödeme", "Dönem sonu"), rows("""
+                    select s.accounting_code, s.title, s.tax_no, coalesce(sum(e.credit - e.debit) filter (where e.entry_date < :from), 0),
+                      coalesce(sum(e.credit) filter (where e.entry_date between :from and :to), 0), coalesce(sum(e.debit) filter (where e.entry_date between :from and :to), 0),
+                      coalesce(sum(e.credit - e.debit) filter (where e.entry_date <= :to), 0)
+                    from supplier s join supplier_entry e on e.supplier_id = s.id where e.entry_date <= :to group by s.id, s.accounting_code, s.title, s.tax_no
+                    having coalesce(sum(e.credit - e.debit) filter (where e.entry_date <= :to), 0) <> 0 or count(*) filter (where e.entry_date between :from and :to) > 0 order by s.title
+                    """, from, to)));
+            files.put("12-cekler-ve-senetler.csv", csv(List.of("Tür", "Seri no", "Banka", "Keşideci", "Alındığı gün", "Vade", "Tutar", "Durum", "Müşteri"), rows("""
+                    select case q.kind when 'CHEQUE' then 'Çek' else 'Senet' end, q.serial_no, q.bank, q.drawer, q.received_on, q.due_on, q.amount,
+                      case q.status when 'PORTFOLIO' then 'Portföyde' when 'DEPOSITED' then 'Bankaya verildi' when 'ENDORSED' then 'Ciro edildi' when 'COLLECTED' then 'Tahsil edildi'
+                        when 'BOUNCED' then 'Karşılıksız' else 'İade edildi' end, c.title
+                    from cheque q join customer c on c.id = q.customer_id where q.due_on between :from and :to or q.received_on between :from and :to order by q.due_on, q.id
+                    """, from, to)));
+            files.put("OKU.txt", ("Derlip mali müşavir paketi\r\nDönem: %s - %s\r\nFirma: %s (vergi no %s)\r\n\r\nDosyalar Excel ile açılır (noktalı virgülle ayrılmış, Türkçe harfler korunur).\r\n"
+                    + "Satış faturaları kesinleşmiş faturalardır; iptal edilenler ve taslaklar yer almaz. Alış faturaları işlenmiş alışlardır.\r\n"
+                    + "Cari bakiyelerde dönem başı, dönemden önceki bütün hareketlerin sonucudur.\r\n").formatted(from, to, settings.get().companyName(), settings.get().taxNo()).getBytes(StandardCharsets.UTF_8));
         } else if (format.equals("logo")) {
             List<Missing> missing = preview(from, to).missing();
             if (!missing.isEmpty()) throw ApiException.rule("Logo aktarımı için %d kaydın muhasebe kodu eksik".formatted(missing.size()));

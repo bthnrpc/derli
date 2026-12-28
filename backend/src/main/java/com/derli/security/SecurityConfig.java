@@ -52,7 +52,7 @@ public class SecurityConfig implements WebMvcConfigurer {
                         .requestMatchers("/api/auth/login", "/api/auth/csrf", "/api/auth/forgot", "/api/auth/reset", "/api/signup", "/api/signup/**", "/api/public/**").permitAll()
                         // Onay zincirini yalnız yönetici değiştirir
                         .requestMatchers(HttpMethod.PUT, "/api/requests/rules/**").hasRole("ADMIN")
-                        .requestMatchers("/api/automation/**", "/api/keys/**", "/api/keys", "/api/assistant/config", "/api/assistant/log").hasRole("ADMIN")
+                        .requestMatchers("/api/automation/**", "/api/keys/**", "/api/keys", "/api/assistant/config", "/api/assistant/log", "/api/einvoice/config", "/api/einvoice/config/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/org").authenticated()
                         .requestMatchers("/api/users/**", "/api/roles/**", "/api/org/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/settings").hasRole("ADMIN")

@@ -14,6 +14,7 @@ import { HelpSettings } from './Help';
 import { SubscriptionSettings } from './Subscriptions';
 import { AutomationSettings } from './Automation';
 import { ApiSettings } from './ApiSettings';
+import { EInvoiceSettings } from './Incoming';
 
 const SECTIONS: { key: string; name: string; desc: string; needs?: string; admin?: boolean; lists: DefinitionKind[]; fields: (keyof Settings)[] }[] = [
   { key: 'genel', name: 'Genel', desc: 'Firma bilgileri ve adres', lists: [], fields: ['companyName', 'taxNo', 'taxOffice', 'address', 'district', 'city', 'phone', 'email'] },
@@ -30,6 +31,7 @@ const SECTIONS: { key: string; name: string; desc: string; needs?: string; admin
   { key: 'destek', name: 'Yardım masası', desc: 'Konu türleri, cevap süresi hedefi, herkese açık form', needs: 'destek', lists: ['HELP_TYPE'], fields: [] },
   { key: 'kullanici', name: 'Kullanıcılar', desc: 'Kim girebilir, hangi rolde', admin: true, lists: [], fields: [] },
   { key: 'otomasyon', name: 'Otomasyon', desc: 'Şu olunca şunu yap: hatırlatma, bildirim, müşteriye e-posta', admin: true, lists: [], fields: [] },
+  { key: 'efatura', name: 'e-Fatura bağlantısı', desc: 'Entegratör hesabınız: fatura gönderme ve gelen faturaları alma', admin: true, lists: [], fields: [] },
   { key: 'api', name: 'API ve yapay zekâ', desc: 'Soruyla sor kutusu; başka programlar ve yapay zekâ araçları için bağlantı anahtarları', admin: true, lists: [], fields: [] },
   { key: 'eposta', name: 'E-posta', desc: 'Fatura ve teklifin müşteriye gideceği hesap', admin: true, lists: [], fields: [] },
   { key: 'aktar', name: "Excel'den aktarım", desc: 'Müşteri, ürün ve cihaz listesini toplu ekleyin', admin: true, lists: [], fields: [] },
@@ -82,6 +84,7 @@ export function SettingsPage({ me }: { me: Me }) {
   if (s.key === 'eposta') return <MailSettings />;
   if (s.key === 'otomasyon') return <AutomationSettings />;
   if (s.key === 'api') return <ApiSettings />;
+  if (s.key === 'efatura') return <EInvoiceSettings />;
   if (s.key === 'aktar') return <ImportPage />;
   if (s.key === 'sirket') return <OrgSettings />;
   return <Section key={s.key} s={s} admin={admin} />;
@@ -170,6 +173,7 @@ function WithholdingForm({ code, onClose }: { code: string; onClose: () => void 
 
 function Users() {
   const list = useGet<User[]>('/users');
+  const seats = useGet<{ used: number; limit: number | null }>('/users/seats').data;
   const roles = useGet<RoleDef[]>('/roles');
   const org = useGet<Org>('/org');
   const branches = (org.data?.companies ?? []).flatMap((c) => c.branches.filter((b) => b.active).map((b) => ({ id: b.id, label: (org.data!.companies.length > 1 ? `${c.name}, ` : '') + b.name })));
@@ -179,5 +183,5 @@ function Users() {
   if (sub && list.data && roles.data) return <FormPage title={user ? user.fullName : 'Yeni kullanıcı'} busy={send.isPending} onClose={() => open(null)} initial={user ?? { active: true }}
     fields={[{ name: 'fullName', label: 'Ad soyad', required: true }, { name: 'username', label: 'Kullanıcı adı', required: true, half: true }, { name: 'email', label: 'E-posta', type: 'email', half: true, hint: 'Şifresini unutursa yenileme bağlantısı bu adrese gider.' }, { name: 'roleId', label: 'Rol', type: 'select', half: true, required: true, options: [{ value: '', label: 'Rol seçin' }, ...roles.data.map((r) => ({ value: String(r.id), label: r.name }))], hint: 'Rol seçilmeden kullanıcı açılmaz; hazır yetki yoktur. Rolün neyi görüp neyi değiştirebildiği Ayarlar, Roller ve yetkiler bölümünde tanımlanır.' }, ...(branches.length > 1 ? [{ name: 'branchIds', label: 'Görebildiği şubeler', type: 'multi' as const, pick: branches, hint: 'Boş bırakırsanız bütün şubeleri görür.' }] : []), { name: 'password', label: 'Şifre', type: 'password', required: !user, hint: user ? 'Değiştirmeyecekseniz boş bırakın.' : 'En az 8 karakter.' }, { name: 'active', label: 'Aktif', type: 'check' }]}
     onSubmit={(v) => send.mutate({ path: user ? `/users/${user.id}` : '/users', method: user ? 'PUT' : 'POST', body: { ...v, roleId: v.roleId ? Number(v.roleId) : null } }, { onSuccess: () => open(null) })} />;
-  return <Page title="Kullanıcılar" back="/ayarlar" narrow action={<button className="btn primary small" onClick={() => open('yeni')}>Yeni</button>}><Loaded q={list}>{(r) => <Card>{r.map((u) => <Row key={u.id} onClick={() => open(String(u.id))} faded={!u.active} title={u.fullName} sub={u.username} right={<small>{u.roleName}</small>} />)}</Card>}</Loaded></Page>;
+  return <Page title="Kullanıcılar" sub={seats?.limit != null ? `Paketinizde ${seats.limit} kullanıcı var, ${seats.used} tanesi dolu` : undefined} back="/ayarlar" narrow action={<button className="btn primary small" onClick={() => open('yeni')}>Yeni</button>}><Loaded q={list}>{(r) => <Card>{r.map((u) => <Row key={u.id} onClick={() => open(String(u.id))} faded={!u.active} title={u.fullName} sub={u.username} right={<small>{u.roleName}</small>} />)}</Card>}</Loaded></Page>;
 }

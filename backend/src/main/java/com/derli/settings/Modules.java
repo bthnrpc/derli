@@ -82,7 +82,7 @@ public class Modules implements HandlerInterceptor {
             Map.entry("/api/tickets", List.of(SERVIS)), Map.entry("/api/devices", List.of(SERVIS)),
             Map.entry("/api/contracts", List.of(SERVIS, SATIS)),
             Map.entry("/api/invoices", List.of(SATIS)), Map.entry("/api/sales", List.of(SATIS)), Map.entry("/api/einvoice", List.of(SATIS)),
-            Map.entry("/api/suppliers", List.of(SATINALMA)), Map.entry("/api/purchases", List.of(SATINALMA)), Map.entry("/api/budgets", List.of(SATINALMA)), Map.entry("/api/assets", List.of(SATINALMA)), Map.entry("/api/partners", List.of(SATINALMA)), Map.entry("/api/purchase-orders", List.of(SATINALMA)),
+            Map.entry("/api/suppliers", List.of(SATINALMA)), Map.entry("/api/purchases", List.of(SATINALMA)), Map.entry("/api/incoming", List.of(SATINALMA)), Map.entry("/api/budgets", List.of(SATINALMA)), Map.entry("/api/assets", List.of(SATINALMA)), Map.entry("/api/partners", List.of(SATINALMA)), Map.entry("/api/purchase-orders", List.of(SATINALMA)),
             Map.entry("/api/price-lists", List.of(SATIS)), Map.entry("/api/depots", List.of(STOK)), Map.entry("/api/stock-units", List.of(STOK)), Map.entry("/api/unit-uses", List.of(STOK)),
             Map.entry("/api/requests", List.of(TALEP)),
             Map.entry("/api/leads", List.of(FIRSAT)), Map.entry("/api/subscriptions", List.of(ABONELIK)), Map.entry("/api/rentals", List.of(KIRALAMA)), Map.entry("/api/pos", List.of(POS)),

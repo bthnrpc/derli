@@ -147,6 +147,8 @@ public class PurchaseController {
     Detail cancel(@PathVariable Long id) {
         Detail d = get(id);
         if (jdbc.sql("update purchase set status = 'CANCELLED' where id = :id and status = 'POSTED'").param("id", id).update() == 0) throw ApiException.rule("Alış faturası zaten iptal edilmiş");
+        // Gelen e-Faturadan açıldıysa fatura yeniden bekleyenlere döner: doğrusu yeniden girilebilsin
+        jdbc.sql("update incoming_invoice set status = 'NEW', purchase_id = null where purchase_id = :id").param("id", id).update();
         if (jdbc.sql("select count(*) from asset where purchase_id = :id and person_id is not null").param("id", id).query(Long.class).single() > 0)
             throw ApiException.rule("Bu alıştan gelen demirbaş birine zimmetli. Önce zimmeti geri alın");
         for (Line l : d.lines()) if ("STOCK".equals(l.useKind())) stock.undoReceive(l.productId(), l.qty(), l.unitPrice(), d.purchase().no());

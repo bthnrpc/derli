@@ -409,7 +409,40 @@ Müşteriye gizli, uzun bir bağlantı verilir; müşteri giriş yapmadan fatura
 - **Sağlayıcı seçimi (V71; kullanıcı isteği 27 Aralık 2026: "adam kendi anahtarını, kendi yerel modelini de kullanabilsin"):** soruyla sor kutusu firma başına iki yoldan biriyle çalışır (`assistant_config.provider`): `claude` (Anthropic kitaplığı, `Assistant`) ya da `openai` (OpenAI'nin sohbet biçimini konuşan her adres, `OtherAi`: OpenAI, aynı biçimi konuşan başka sağlayıcılar, firmanın kendi sunucusundaki yerel model). İkisinde de araçlar, yetki ve veri azaltma aynıdır. `openai` yolunda kurulumun anahtarı ve günlük sınır kullanılmaz; anahtar isteğe bağlıdır (yerel model anahtar istemeyebilir). **Adres kuralı:** ortak bulutta yalnızca dış ağdaki https adresi kabul edilir (`Outbound.check`; sunucunun kendi ağına istek attırılamaz, bu yüzden buluttaki firma şirket içindeki bilgisayarında çalışan modeli kullanamaz); tek firmalı kurulumda (kendi sunucusu) yerel ve şifresiz adres de yazılabilir, o zaman kayıtlar şirketin dışına çıkmaz. Sağlayıcı ya da adres değişince bilgilendirme yeniden kabul edilir ve eski anahtar silinir.
 - **Olmayanlar:** OAuth'ta aracın kimliğini adresinden okuma (CIMD; şimdilik araç kendini kaydeder); anahtar başına adres (IP) kısıtı; API'de silme ve iptal; dosya ve PDF indirme; soruyla sor kutusunda kayıt açma, grafik ve konuşmayı saklama.
 
-## 15. Henüz olmayanlar
+## 15. Mali müşavirle çalışma: e-Fatura bağlantısı, gelen faturalar, müşavir paketi, paket sınırları (28 Aralık 2026, V74)
+
+Hedef müşteri muhasebesini dışarıdaki mali müşavire yaptıran firmadır. Derlip resmî muhasebe yazmaz ve entegratör olmaz; ikisine de bağlanır. Firma üç yere para verir: Derlip (günlük iş), entegratör (kontör), müşavir (resmî defter).
+
+### e-Fatura bağlantısı firma başınadır (`integration/EInvoiceController`, Ayarlar > e-Fatura bağlantısı, yalnız yönetici)
+
+- Bağlantı `einvoice_config` tablosundadır (firmanın kendi veritabanında, tek satır): entegratör, kullanıcı, şifre (`Vault` ile şifreli, hiçbir cevapta dönmez), gönderici etiketi, deneme ortamı, isteğe bağlı adres. Firma girmediyse kurulumun bağlantısı (`DERLI_EINVOICE_*`) kullanılır; o da yoksa fatura dosyası indirilip entegratörün ekranından gönderilir.
+- Sağlayıcı her istekte `EInvoiceController.current()` ile kurulur; başka sınıf sağlayıcıyı kendisi kurmaz. Firmanın yazdığı adres kaydederken ve her kullanımda `Outbound.check` ile denetlenir (ortak bulutta iç ağ ve şifresiz adres reddedilir).
+- **Entegratör kataloğu `EInvoiceController.KINDS`:** anahtar, ad, kullanıcı adı ve gönderici etiketi istenir mi, gelen faturaları çekebilir mi, deneme ve gerçek adres. Yeni entegratör: `EInvoiceProvider` uygulanır, `KINDS`'e ve `current()` içindeki seçime yazılır; ekran kendiliğinden gösterir. Şu an üçü de gönderir ve gelen faturayı çeker: Uyumsoft ve EDM servislerinin yayımladığı tanıma göre yazıldı, Nilvera herkese açık belgesine göre. **Hiçbiri gerçek hesapla denenmedi.**
+- **Bağlantısı yazılamayanlar `PLANNED` listesindedir** (QNB eSolutions, Mikro, Türkfatura, Ödeal): bağlantı belgeleri herkese açık değil (QNB'nin tanımında kimlik doğrulama yöntemi ve e-Arşiv servisi okunamadı). Uydurma bağlantı yazılmaz; bu entegratörlerle dosya indirip yükleyerek çalışılır. Ucuz entegratör uyarısı ayar ekranındadır.
+
+### Gelen faturalar (`purchase/IncomingController`, `/alislar/gelen`, bölüm `satinalma`)
+
+- Tedarikçinin kestiği e-Fatura iki yoldan gelir: "Entegratörden al" (`EInvoiceProvider.inbox`, son 30 gün) ya da entegratörün ekranından indirilen dosyanın (XML ya da içinde XML'ler olan ZIP) yüklenmesi. Bağlantısı olmayan entegratörle de ikinci yol çalışır.
+- **Gelen fatura kendiliğinden alışa dönmez.** `incoming_invoice` tablosunda bekler (NEW, DONE, IGNORED); kullanıcı açar, "Alışa çevir" der, alış formu dolu gelir (`/alislar/yeni?gelen=`), kaydeder. Stok, tedarikçi carisi ve gider yine alışın kendi ucundan (`PurchaseController`) işler; bu modül stok ve cari yazmaz.
+- Eşleme: tedarikçi vergi numarasından bulunur (yoksa faturadaki bilgilerle kartı tek düğmeyle açılır); kalem, tedarikçinin faturasındaki adın daha önce hangi ürünle eşlendiğine bakılarak gelir (`supplier_item`: tedarikçi + onların kalem adı → bizim ürün; alış kaydedilince hatırlanır). Eşleşmeyen kalem serbest metin ve "kullanım" olarak gelir, kullanıcı ürünü seçer.
+- Çift kayıt: belge kimliği (UUID) tekildir, aynı fatura ikinci kez alınmaz; aynı tedarikçiden aynı numaralı alış elle girilmişse uyarı çıkar. İskontolu satırda birim fiyat satırın net tutarından hesaplanır. Dövizli faturada tutarlar çevrilmez, kullanıcı uyarılır.
+- **Açık sipariş:** fatura sayfası tedarikçinin açık siparişini bulur (önce faturadaki eşleşmiş ürünlerden birini bekleyen sipariş, yoksa tek açık sipariş; birden çok aday varsa seçmez) ve "Alışa çevir" alışı o siparişe bağlar (`?gelen=&siparis=`; kalemler faturadan gelir, sipariş yalnızca karşılanan miktarı sayar).
+- **Alış iptal edilince** ona bağlı gelen fatura kendiliğinden bekleyenlere döner (`PurchaseController.cancel`).
+- **Kendiliğinden çekme ayrı bir zamanlayıcı değil, otomasyon kuralıdır (kullanıcı kararı, 29 Aralık 2026):** tetikleyici "Her sabah" (`zaman.hersabah`, kayda bağlı olmayan işler için; günün kendisi tek kayıttır, günde bir kez çalışır) ve eylem "Gelen e-Faturaları entegratörden al" (`FETCH_INCOMING`). İkisi yalnızca birbiriyle kullanılır. Elle çekme ("Entegratörden al") ile aynı yoldur (`IncomingController.pull`); belge kimliği tekil olduğu için birinin aldığını öbürü yeniden açmaz, yok sayılan da geri gelmez. Kendiliğinden gelen her yeni fatura `gelen.fatura` olayını yayınlar (bildirim kuralı yazılabilir; elle alınan ve yüklenen için yayınlanmaz). **Kayda bağlı olmayan yeni bir zamanlanmış iş gerekirse ayrı zamanlayıcı yazılmaz, "Her sabah" tetikleyicisine yeni eylem eklenir.**
+- Henüz yok: faturaya kabul ya da ret yanıtı gönderme, gelen e-İrsaliye.
+
+### Mali müşavir paketi (`integration/AccountingController`, Finans > Muhasebe, izin `finans.muhasebe`)
+
+- `GET /api/accounting/export?format=musavir`: dönemin tek ZIP dosyası; içinde Excel'in açtığı CSV'ler: satış ve alış faturaları (başlık ve kalem), KDV özeti, kasa ve banka hareketleri ile bakiyeleri, banka ekstresi satırları, tahsilat ve ödemeler, müşteri ve tedarikçi cari bakiyeleri, çek ve senetler, açıklama dosyası. Zirve ve Luca'nın doğrudan içe aldığı biçim değildir (örnek dosya bekleniyor; ikisinin de herkese açık bağlantı belgesi yok); müşavir bakarak ya da Excel'den alarak işler.
+- **"Mali müşavir" rol şablonu** (`Access.TEMPLATES`): finans, müşteri, satış, satınalma ve stokta yalnız görür; raporları ve cariyi görür, paketi kendisi indirir, hiçbir kaydı değiştiremez. Müşavir sıradan bir kullanıcıdır, paketin kullanıcı sayısına girer.
+
+### Paket sınırları (ortak bulut, `tenant.ai_daily`, `tenant.user_limit`; Firmalar > firma > "Paket sınırları")
+
+- **Fiyat kullanıcı sayısına göredir, bütün uygulamalar her pakette açıktır** (kullanıcı kararı, 28 Aralık 2026). Fiyatlar tanıtım sayfasına yazılmaz; çıktısı alınan liste `docs/brosur/derlip-fiyat-listesi.pdf` (`fiyat-listesi.py` üretir).
+- Kullanıcı sayısı sınırı: `UserController.seat`; etkin kullanıcı eklenirken ve pasif kullanıcı açılırken sorulur, servis kullanıcıları (API anahtarları) sayılmaz. Sınır dolunca var olanlar çalışmaya devam eder. Boşsa sınır yoktur; tek firmalı kurulumda hiç uygulanmaz.
+- Yapay zekâ soru hakkı: kurulumun anahtarıyla günlük soru sayısı firma başına verilebilir (`Assistant.platformLimit`); boşsa kurulumun varsayılanı (`DERLI_AI_DAILY`). Ek hak satan platform yöneticisi sayıyı elle büyütür; ödeme sistemi yoktur. Deneme firması yine kurulumun anahtarını kullanamaz; kendi anahtarını giren firmada sınır uygulanmaz.
+
+## 16. Henüz olmayanlar
 
 - Üretimde iş istasyonu, rota, fire; çok seviyeli reçetenin tek emirde açılması. Depoda çıkışın depo seçilerek yapılması (kullanıcının deposu kuralı var). Seri numarasının satışta zorunlu tutulması. Portalda çevrim içi ödeme. Otomasyonda bir kurala birden çok eylem ve koşul birleştirme. Banka hesabına doğrudan bağlanma (ekstre yapıştırılır). Kayıtlı raporu ana ekrana kutu olarak koyma.
 

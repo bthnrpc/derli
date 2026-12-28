@@ -119,7 +119,9 @@ public class Assistant {
     private int platformLimit() {
         if (platformKey.isBlank()) return 0;
         com.derli.tenant.Tenants.State st = tenants.state();
-        return st != null && "TRIAL".equals(st.status()) ? trialDaily : daily;
+        if (st != null && "TRIAL".equals(st.status())) return trialDaily;
+        // Firmaya özel hak (Firmalar ekranından verilir: ek soru hakkı satın alan firma); yoksa kurulumun varsayılanı
+        return st != null && st.aiDaily() != null ? st.aiDaily() : daily;
     }
 
     @GetMapping

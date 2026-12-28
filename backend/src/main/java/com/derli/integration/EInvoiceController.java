@@ -26,10 +26,14 @@ public class EInvoiceController {
     private final InvoiceService invoices;
     private final SettingsController settings;
     private final TransactionTemplate tx;
-    private final EInvoiceProvider provider;
+    /** Kurulum genelindeki bağlantı (DERLI_EINVOICE_*): firma kendi bağlantısını girmediyse bu kullanılır. */
+    private final EInvoiceProvider fallback;
     private final boolean test;
+    private final com.derli.common.Vault vault;
+    private final com.derli.api.Outbound outbound;
+    private final com.derli.tenant.Tenants tenants;
 
-    EInvoiceController(JdbcClient jdbc, InvoiceService invoices, SettingsController settings, TransactionTemplate tx, @Value("${derli.einvoice.provider}") String provider,
+    EInvoiceController(com.derli.api.Outbound outbound, com.derli.tenant.Tenants tenants, com.derli.common.Vault vault, JdbcClient jdbc, InvoiceService invoices, SettingsController settings, TransactionTemplate tx, @Value("${derli.einvoice.provider}") String provider,
                        @Value("${derli.einvoice.api-key}") String key, @Value("${derli.einvoice.test}") boolean test, @Value("${derli.einvoice.url}") String url,
                        @Value("${derli.einvoice.user}") String user) {
         this.jdbc = jdbc;
@@ -37,7 +41,10 @@ public class EInvoiceController {
         this.settings = settings;
         this.tx = tx;
         this.test = test;
-        this.provider = switch (provider.trim().toLowerCase(Locale.ROOT)) {
+        this.vault = vault;
+        this.outbound = outbound;
+        this.tenants = tenants;
+        this.fallback = switch (provider.trim().toLowerCase(Locale.ROOT)) {
             case "" -> null;
             case "nilvera" -> {
                 if (key.isBlank()) throw new IllegalStateException("DERLI_EINVOICE_KEY boş, e-Fatura bağlantısı açılamaz");
@@ -51,11 +58,92 @@ public class EInvoiceController {
         };
     }
 
+    // ---- Firma başına bağlantı
+
+    /** user: kullanıcı adı istenir. alias: gönderici etiketi istenir. inbox: gelen faturalar çekilebilir. note: kullanıcıya gösterilen uyarı. */
+    public record Kind(String key, String name, boolean user, boolean alias, boolean inbox, String testUrl, String liveUrl, String note) {}
+    public static final List<Kind> KINDS = List.of(
+            new Kind("uyumsoft", "Uyumsoft", true, false, true, "https://efatura-test.uyumsoft.com.tr/Services/Integration", "https://efatura.uyumsoft.com.tr/Services/Integration", null),
+            new Kind("edm", "EDM Bilişim", true, true, true, "https://test.edmbilisim.com.tr/EFaturaEDM21ea/EFaturaEDM.svc", "https://portal2.edmbilisim.com.tr/EFaturaEDM/EFaturaEDM.svc", null),
+            new Kind("nilvera", "Nilvera", false, false, true, "https://apitest.nilvera.com", "https://api.nilvera.com", null));
+    /** Bağlantısı henüz yazılamayanlar: bağlantı belgeleri herkese açık değil. Bunlarla faturayı entegratörün ekranından kesip, gelen faturayı dosya olarak yükleyerek çalışılır. */
+    public static final List<String> PLANNED = List.of("QNB eSolutions", "Mikro", "Türkfatura", "Ödeal");
+
+    public record Config(String provider, String username, boolean hasSecret, String senderAlias, boolean test, String url, List<Kind> kinds, List<String> planned, String installProvider) {}
+    public record ConfigInput(@jakarta.validation.constraints.Size(max = 30) String provider, @jakarta.validation.constraints.Size(max = 120) String username, @jakarta.validation.constraints.Size(max = 300) String secret,
+                              @jakarta.validation.constraints.Size(max = 160) String senderAlias, Boolean test, @jakarta.validation.constraints.Size(max = 300) String url) {}
+    public record Tested(boolean ok, String message) {}
+    private record Saved(String provider, String username, byte[] secret, String senderAlias, boolean test, String url) {}
+
+    private Saved saved() {
+        return jdbc.sql("select provider, username, secret, sender_alias, test, url from einvoice_config where id = 1")
+                .query((rs, n) -> new Saved(rs.getString(1), rs.getString(2), rs.getBytes(3), rs.getString(4), rs.getBoolean(5), rs.getString(6))).single();
+    }
+
+    /** Firmanın kendi bağlantısı; girmediyse kurulumun bağlantısı; o da yoksa boş. */
+    public EInvoiceProvider current() {
+        Saved c = saved();
+        if (c.provider() == null || c.provider().isBlank()) return fallback;
+        Kind k = KINDS.stream().filter(x -> x.key().equals(c.provider())).findFirst().orElse(null);
+        if (k == null || c.secret() == null) return null;
+        // Firmanın yazdığı adres her kullanımda denetlenir: ortak bulutta iç ağa ya da şifresiz adrese gidilmez
+        String url = c.url() != null && !c.url().isBlank() ? outbound.check(c.url(), !tenants.enabled()).toString() : c.test() ? k.testUrl() : k.liveUrl(), key = vault.decrypt(c.secret());
+        return switch (k.key()) {
+            case "nilvera" -> new NilveraProvider(url, key);
+            case "uyumsoft" -> new UyumsoftProvider(url, c.username() == null ? "" : c.username(), key);
+            case "edm" -> new EdmProvider(url, c.username() == null ? "" : c.username(), key, c.senderAlias(), settings.get().taxNo());
+            default -> null;
+        };
+    }
+
+    @GetMapping("/config")
+    Config config() {
+        Saved c = saved();
+        return new Config(c.provider(), c.username(), c.secret() != null, c.senderAlias(), c.test(), c.url(), KINDS, PLANNED, fallback == null ? null : fallback.name());
+    }
+
+    /** secret boş gelirse kayıtlı şifreye dokunulmaz; provider boş gelirse bağlantı kaldırılır. Şifre Vault ile saklanır ve hiçbir cevapta dönmez. */
+    @PutMapping("/config")
+    Config save(@jakarta.validation.Valid @RequestBody ConfigInput in) {
+        String provider = in.provider() == null || in.provider().isBlank() ? null : in.provider();
+        if (provider != null && KINDS.stream().noneMatch(k -> k.key().equals(provider))) throw ApiException.rule("Bu entegratör tanınmıyor");
+        if (in.url() != null && !in.url().isBlank()) outbound.check(in.url(), !tenants.enabled());
+        boolean changed = !Objects.equals(provider, saved().provider());
+        jdbc.sql("update einvoice_config set provider = :p, username = :u, sender_alias = :a, test = :t, url = :url where id = 1").param("p", provider, java.sql.Types.VARCHAR)
+                .param("u", blankToNull(in.username()), java.sql.Types.VARCHAR).param("a", blankToNull(in.senderAlias()), java.sql.Types.VARCHAR).param("t", !Boolean.FALSE.equals(in.test()))
+                .param("url", blankToNull(in.url()), java.sql.Types.VARCHAR).update();
+        if (provider == null || (changed && (in.secret() == null || in.secret().isBlank()))) jdbc.sql("update einvoice_config set secret = null where id = 1").update();
+        if (in.secret() != null && !in.secret().isBlank()) jdbc.sql("update einvoice_config set secret = :s where id = 1").param("s", vault.encrypt(in.secret().trim())).update();
+        return config();
+    }
+
+    private static String blankToNull(String s) {
+        return s == null || s.isBlank() ? null : s.trim();
+    }
+
+    /** Bağlantıyı dener: firmanın kendi vergi numarasını entegratöre sorar (belge göndermez). */
+    @PostMapping("/config/test")
+    Tested testConnection() {
+        EInvoiceProvider p = current();
+        if (p == null) return new Tested(false, "Bağlantı bilgisi eksik: entegratörü, kullanıcıyı ve şifreyi girin");
+        String taxNo = settings.get().taxNo();
+        if (!TaxNumber.isValid(taxNo)) return new Tested(false, "Önce Ayarlar, Genel'den firmanızın vergi numarasını girin");
+        try {
+            p.alias(taxNo);
+            return new Tested(true, p.name() + " bağlantısı çalışıyor");
+        } catch (EInvoiceProvider.Rejected e) {
+            return new Tested(false, e.getMessage());
+        } catch (EInvoiceProvider.Unreachable e) {
+            return new Tested(false, "Entegratöre ulaşılamadı ya da cevabı anlaşılamadı; adresi ve bilgileri kontrol edin");
+        }
+    }
+
     public record State(String provider, boolean test, String officialNo, String profile, String status, String message, Instant sentAt, List<String> missing) {}
     record Stored(UUID uuid, String officialNo, String profile, String alias, String status, String message, java.sql.Timestamp sentAt, String remoteId) {}
 
     @GetMapping("/{id}")
     State state(@PathVariable Long id) {
+        EInvoiceProvider provider = current();
         return tx.execute(s -> {
             Invoice i = invoices.find(id);
             Optional<Stored> e = stored(id);
@@ -77,7 +165,8 @@ public class EInvoiceController {
     /** Ağ isteği veritabanı işleminin dışında yapılır; sonuç ne olursa olsun durum kaydedilir. */
     @PostMapping("/{id}/send")
     State send(@PathVariable Long id) {
-        if (provider == null) throw ApiException.rule("e-Fatura entegratörü tanımlı değil. Dosyayı indirip entegratörünüzün ekranından yükleyebilirsiniz.");
+        EInvoiceProvider provider = current();
+        if (provider == null) throw ApiException.rule("e-Fatura bağlantısı girilmemiş (Ayarlar, e-Fatura bağlantısı). Dosyayı indirip entegratörünüzün ekranından da yükleyebilirsiniz.");
         String taxNo = tx.execute(s -> {
             Invoice i = invoices.find(id);
             List<String> missing = missing(i);
@@ -110,6 +199,7 @@ public class EInvoiceController {
     @PostMapping("/{id}/refresh")
     State refresh(@PathVariable Long id) {
         Stored e = stored(id).filter(x -> Set.of("SENT", "ACCEPTED").contains(x.status())).orElseThrow(() -> ApiException.rule("Gönderilmiş bir e-Fatura yok"));
+        EInvoiceProvider provider = current();
         if (provider == null) throw ApiException.rule("e-Fatura entegratörü tanımlı değil");
         try {
             EInvoiceProvider.Status s = provider.status(e.profile(), e.remoteId() != null ? e.remoteId() : e.uuid().toString());

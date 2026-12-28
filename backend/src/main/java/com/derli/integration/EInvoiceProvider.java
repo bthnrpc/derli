@@ -18,6 +18,13 @@ public interface EInvoiceProvider {
     /** Gönderilmiş belgenin son durumu. */
     Status status(String profile, String remoteId);
 
+    /** Firmaya gelen e-Faturalar (UBL). Entegratör desteklemiyorsa {@link Rejected} atar. */
+    default java.util.List<Incoming> inbox(java.time.LocalDate since) {
+        throw new Rejected(name() + " bağlantısında gelen faturaları çekme henüz yok. Faturayı entegratörünüzün ekranından indirip buraya yükleyebilirsiniz.");
+    }
+
+    record Incoming(String uuid, String xml) {}
+
     record Package(String profile, String alias, String officialNo, String uuid, String buyerTaxNo, String buyerTitle, String xml) {}
     /** state: SENT (işleniyor veya gitti), ACCEPTED, FAILED */
     record Status(String state, String message) {}

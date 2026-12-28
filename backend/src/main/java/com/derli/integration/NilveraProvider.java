@@ -65,6 +65,26 @@ class NilveraProvider implements EInvoiceProvider {
         return new Status("succeed".equals(code) ? "ACCEPTED" : "SENT", null);
     }
 
+    /** Gelen e-Faturalar: liste sayfa sayfa okunur, her belgenin UBL'i ayrıca alınır. */
+    @Override
+    @SuppressWarnings("unchecked")
+    public List<Incoming> inbox(java.time.LocalDate since) {
+        List<Incoming> out = new java.util.ArrayList<>();
+        for (int page = 1; page <= 10; page++) {
+            int at = page;
+            Map<String, Object> r = call(() -> http.get().uri(b -> b.path("/einvoice/Purchase").queryParam("StartDate", since.toString()).queryParam("Page", at).queryParam("PageSize", 50).build())
+                    .retrieve().body(new ParameterizedTypeReference<>() {}));
+            List<Map<String, Object>> rows = r == null || !(r.get("Content") instanceof List<?>) ? List.of() : (List<Map<String, Object>>) r.get("Content");
+            for (Map<String, Object> row : rows) {
+                String uuid = String.valueOf(row.get("UUID"));
+                String xml = call(() -> http.get().uri("/einvoice/Purchase/{id}/xml", uuid).accept(MediaType.APPLICATION_XML, MediaType.TEXT_PLAIN, MediaType.APPLICATION_JSON).retrieve().body(String.class));
+                if (xml != null && xml.contains("<")) out.add(new Incoming(uuid, xml.startsWith("\"") ? xml.substring(1, xml.length() - 1).replace("\\\"", "\"").replace("\\n", "\n") : xml));
+            }
+            if (rows.size() < 50) break;
+        }
+        return out;
+    }
+
     private static Object part(Map<String, Object> r, String outer, String inner) {
         return r.get(outer) instanceof Map<?, ?> m ? m.get(inner) : null;
     }

@@ -17,6 +17,7 @@ public class UserController {
     private final CurrentUser currentUser;
     private final PasswordEncoder encoder;
     private final org.springframework.jdbc.core.simple.JdbcClient jdbc;
+    private final com.derli.tenant.Tenants tenants;
 
     public record UserDto(Long id, String username, String fullName, AppUser.Role role, boolean active, Long roleId, String roleName, List<Long> branchIds, String email) {}
 
@@ -69,6 +70,8 @@ public class UserController {
         RoleRow r = pick(in);
         u.setRole(r.role());
         u.setAccessRoleId(r.id());
+        // Ortak bulutta firmanın paketindeki kullanıcı sayısı: etkin kullanıcı eklenirken ya da pasif kullanıcı açılırken sorulur
+        if (in.active() && !u.isActive() || in.active() && u.getId() == null) seat(u.getId());
         u.setActive(in.active());
         u.setEmail(in.email() == null || in.email().isBlank() ? null : in.email().trim().toLowerCase(java.util.Locale.ROOT));
         AppUser saved = users.save(u);
@@ -77,6 +80,22 @@ public class UserController {
             for (Long b : new java.util.LinkedHashSet<>(in.branchIds())) jdbc.sql("insert into app_user_branch (user_id, branch_id) values (:u, :b)").param("u", saved.getId()).param("b", b).update();
         }
         return dto(saved, roles());
+    }
+
+    private void seat(Long self) {
+        com.derli.tenant.Tenants.State st = tenants.state();
+        if (st == null || st.userLimit() == null) return;
+        long active = jdbc.sql("select count(*) from app_user where active and not service and id <> :me").param("me", self == null ? -1L : self).query(Long.class).single();
+        if (active >= st.userLimit())
+            throw ApiException.rule("Paketinizde %d kullanıcı var ve hepsi dolu. Yeni kullanıcı için bir kullanıcıyı pasife alın ya da paketinizi büyütün.".formatted(st.userLimit()));
+    }
+
+    public record Seats(long used, Integer limit) {}
+
+    @GetMapping("/seats")
+    Seats seats() {
+        com.derli.tenant.Tenants.State st = tenants.state();
+        return new Seats(jdbc.sql("select count(*) from app_user where active and not service").query(Long.class).single(), st == null ? null : st.userLimit());
     }
 
     private RoleRow pick(UserInput in) {

@@ -1,0 +1,49 @@
+<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>Derlip fiyat listesi</title><style>
+@page { size: A4; margin: 0; }
+* { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { margin: 0; font: 10.2pt/1.45 'Segoe UI', 'Helvetica Neue', Arial, sans-serif; color: #10222c; }
+.page { position: relative; width: 210mm; height: 297mm; padding: 16mm 16mm 18mm; overflow: hidden; }
+.brand { font-weight: 800; letter-spacing: -0.03em; font-size: 20pt; color: #0a3d50; } .brand::after { content: ''; display: inline-block; width: 0.5em; height: 0.16em; margin-left: 0.1em; background: #ffc845; }
+.top { display: flex; justify-content: space-between; align-items: baseline; } .top span { color: #7a8a95; font-size: 9pt; }
+h1 { margin: 6mm 0 2mm; font-size: 26pt; line-height: 1.1; letter-spacing: -0.02em; color: #0a3d50; } h2 { margin: 5.5mm 0 2.5mm; font-size: 13pt; color: #0a3d50; }
+p { margin: 0; } .lead { color: #51636f; font-size: 11pt; max-width: 160mm; }
+.plans { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3.5mm; margin-top: 6mm; }
+.plan { padding: 4mm 4.5mm; border: 0.3mm solid #d5e2e9; border-top: 1.4mm solid #0f6a88; } .plan.best { border-top-color: #ffc845; background: #f3f7fa; }
+.plan h3 { margin: 0 0 1mm; font-size: 12.5pt; color: #0a3d50; } .who { min-height: 11mm; font-size: 8.4pt; line-height: 1.35; color: #51636f; }
+.users { margin: 2.5mm 0 3mm; font-size: 9.4pt; font-weight: 700; color: #0f6a88; }
+.price b { font-size: 19pt; letter-spacing: -0.02em; } .price span { margin-left: 1mm; color: #51636f; font-size: 9pt; }
+.year, .month { margin-top: 1.2mm; font-size: 7.9pt; color: #51636f; white-space: nowrap; }
+.more { margin-top: 3.5mm; padding: 3mm 4.5mm; background: #f3f7fa; font-size: 9.4pt; }
+.inc { display: grid; grid-template-columns: 1fr 1fr; gap: 1.6mm 8mm; font-size: 9.6pt; } .inc div { padding-left: 5.5mm; position: relative; }
+.inc div::before { content: ''; position: absolute; left: 0; top: 1.5mm; width: 2.6mm; height: 1.3mm; border-left: 0.6mm solid #1c7a45; border-bottom: 0.6mm solid #1c7a45; transform: rotate(-45deg); }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 7mm; margin-top: 5.5mm; } .box { padding: 4mm 5mm; border: 0.3mm solid #d5e2e9; border-left: 1.2mm solid #ffc845; }
+.box h3 { margin: 0 0 1.5mm; font-size: 10.6pt; color: #0a3d50; } .box p, .box li { font-size: 8.9pt; line-height: 1.42; color: #51636f; } .box ul { margin: 0; padding-left: 4.5mm; }
+.try { margin-top: 5mm; padding: 3.5mm 6mm; background: #0a3d50; color: #fff; display: flex; justify-content: space-between; align-items: center; } .try b { font-size: 12pt; } .try span { color: #ffc845; font-weight: 700; font-size: 12pt; }
+footer { position: absolute; left: 16mm; right: 16mm; bottom: 9mm; padding-top: 3mm; border-top: 0.3mm solid #e1e9ee; color: #7a8a95; font-size: 7.8pt; line-height: 1.4; }
+</style></head><body><section class="page">
+<div class="top"><div class="brand">derlip</div><span>Fiyat listesi · Aralık 2026</span></div>
+<h1>Kaç kişi kullanacaksanız,<br>o kadar ödersiniz</h1>
+<p class="lead">Bütün uygulamalar her pakette açıktır. Uygulama başına ayrı ücret yoktur; işiniz büyüdükçe yalnızca kullanıcı sayınız değişir.</p>
+<div class="plans"><div class="plan"><h3>Tek kişi</h3><p class="who">Tek başına çalışan usta, serbest çalışan</p><div class="users">1 kullanıcı</div>
+<div class="price"><b>690 ₺</b><span>/ ay</span></div><p class="year">Yıllık ödemede: 8.280 ₺</p><p class="month">Aylık ödemede: 828 ₺ / ay</p></div><div class="plan"><h3>Küçük ekip</h3><p class="who">Ofiste bir kişi, sahada bir iki kişi</p><div class="users">3 kullanıcıya kadar</div>
+<div class="price"><b>1.490 ₺</b><span>/ ay</span></div><p class="year">Yıllık ödemede: 17.880 ₺</p><p class="month">Aylık ödemede: 1.788 ₺ / ay</p></div><div class="plan best"><h3>İşletme</h3><p class="who">Ofisi, sahası ve deposu olan firma</p><div class="users">10 kullanıcıya kadar</div>
+<div class="price"><b>2.990 ₺</b><span>/ ay</span></div><p class="year">Yıllık ödemede: 35.880 ₺</p><p class="month">Aylık ödemede: 3.588 ₺ / ay</p></div><div class="plan"><h3>Büyük ekip</h3><p class="who">Birkaç birimi ya da şubesi olan firma</p><div class="users">25 kullanıcıya kadar</div>
+<div class="price"><b>5.990 ₺</b><span>/ ay</span></div><p class="year">Yıllık ödemede: 71.880 ₺</p><p class="month">Aylık ödemede: 7.188 ₺ / ay</p></div></div>
+<p class="more">25 kullanıcıdan sonra her kullanıcı için ayda <b>150 ₺</b> eklenir. Fiyatlar aylık tutardır, yıllık ödemede geçerlidir ve KDV hariçtir.</p>
+<h2>Her pakette</h2>
+<div class="inc"><div>Teknik servis, satış, satınalma, stok, finans</div><div>Müşteriler, fırsat takibi, abonelik, kiralama</div><div>Projeler, insan kaynakları, talep ve onay</div><div>Üretim, satış noktası, yardım masası, müşteri portalı</div><div>Raporlar ve otomasyon kuralları</div><div>Telefondan kullanım, sınırsız müşteri ve belge</div><div>e-Fatura bağlantısı ve gelen faturalar</div><div>Mali müşavir paketi ve mali müşavir kullanıcısı</div><div>Yapay zekâ ile soruyla sorma: günde 40 soru</div><div>Gecelik yedek, güncellemeler ve destek</div></div>
+<div class="two">
+<div class="box"><h3>Ayrıca ücretlenenler</h3><ul>
+<li>e-Fatura kontörü: entegratörünüzden kendiniz alırsınız, Derlip araya girmez.</li>
+<li>Günde 40 sorudan fazlası için ek yapay zekâ soru hakkı. Kendi yapay zekâ anahtarınızı girerseniz sınır uygulanmaz.</li>
+<li>Eski programınızdan veri aktarımı ve yerinde eğitim: işin büyüklüğüne göre teklif verilir.</li>
+<li>Kendi sunucunuza kurulum: ayrıca teklif verilir.</li></ul></div>
+<div class="box"><h3>Bilmeniz gerekenler</h3><ul>
+<li>Kullanıcı, programa kendi adıyla giren kişidir. Müşterileriniz portalı ücretsiz kullanır, kullanıcı sayılmaz. Mali müşaviriniz için açtığınız kullanıcı paketinizdeki kullanıcılardan biridir.</li>
+<li>Paketinizi istediğiniz zaman büyütürsünüz; fark kalan süreye göre hesaplanır.</li>
+<li>Ayrılırsanız kayıtlarınızı Excel olarak alırsınız.</li>
+<li>İlk on müşterimize ilk yıl yarı fiyat uygulanır.</li></ul></div>
+</div>
+<div class="try"><b>10 gün ücretsiz deneyin. Kart bilgisi istenmez.</b><span>derlip.com</span></div>
+<footer>Bu liste Aralık 2026 tarihlidir; fiyatlar önceden haber verilerek değiştirilebilir. Yıllık ödemede tutar peşin alınır. Resmî muhasebe ve bordro Derlip'in kapsamında değildir; mali müşavirinizin programıyla birlikte kullanılır.</footer>
+</section></body></html>

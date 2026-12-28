@@ -63,7 +63,7 @@ export const MODULES: (Module & { needs?: string; office?: boolean; /** Yalnızc
   },
   {
     key: 'satinalma', area: 'satinalma', needs: 'satinalma', name: 'Satınalma', path: '/alislar', color: '#8a4a1f', desc: 'Sipariş, alış, tedarikçi, bütçe ve demirbaş',
-    icon: 'M3 4h3l2.500 11h10l2-8H7M9.500 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2zM17.500 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2z', links: [['/alislar', 'Alışlar', [['/alislar', 'Alış listesi'], ['/alislar/yeni', 'Yeni alış']]], ['/siparisler', 'Siparişler', [['/siparisler', 'Sipariş listesi'], ['/siparisler/yeni', 'Yeni sipariş'], ['/siparisler/oneri', 'Sipariş önerisi']]], ['/tedarikciler', 'Tedarikçiler', [['/tedarikciler', 'Tedarikçi listesi'], ['/tedarikciler/yeni', 'Yeni tedarikçi']]],
+    icon: 'M3 4h3l2.500 11h10l2-8H7M9.500 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2zM17.500 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2z', links: [['/alislar', 'Alışlar', [['/alislar', 'Alış listesi'], ['/alislar/yeni', 'Yeni alış'], ['/alislar/gelen', 'Gelen faturalar']]], ['/siparisler', 'Siparişler', [['/siparisler', 'Sipariş listesi'], ['/siparisler/yeni', 'Yeni sipariş'], ['/siparisler/oneri', 'Sipariş önerisi']]], ['/tedarikciler', 'Tedarikçiler', [['/tedarikciler', 'Tedarikçi listesi'], ['/tedarikciler/yeni', 'Yeni tedarikçi']]],
       ['/butceler', 'Bütçeler', [['/butceler', 'Bütçe listesi'], ['/butceler/yeni', 'Yeni bütçe']]], ['/demirbaslar', 'Demirbaşlar', [['/demirbaslar', 'Demirbaş listesi'], ['/demirbaslar/yeni', 'Yeni demirbaş']]]],
     status: () => null,
   },

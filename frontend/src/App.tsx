@@ -20,6 +20,7 @@ import { DetailPage } from './pages/plan/DetailPage';
 import { PlanPage } from './pages/plan/PlanPage';
 import { Plans } from './pages/plan/Plans';
 import { NewProduct, ProductPage, Products } from './pages/Products';
+import { Incoming, IncomingPage } from './pages/Incoming';
 import { NewPurchase, NewSupplier, PurchasePage, Purchases, SupplierPage, Suppliers } from './pages/Purchases';
 import { AssetPage, Assets, BudgetPage, Budgets, NewAsset, NewBudget } from './pages/Budgets';
 import { NewRequest, RequestPage, Requests } from './pages/Requests';
@@ -251,6 +252,8 @@ function Shell({ user }: { user: Me }) {
             <Route path="/siparisler/:id/duzenle" element={<OrderForm />} />
             <Route path="/alislar" element={<Purchases />} />
             <Route path="/alislar/yeni" element={<NewPurchase />} />
+            <Route path="/alislar/gelen" element={<Incoming />} />
+            <Route path="/alislar/gelen/:id" element={<IncomingPage />} />
             <Route path="/alislar/:id" element={<PurchasePage />} />
             <Route path="/alislar/:id/iade" element={<PurchaseReturnPage />} />
             <Route path="/tedarikciler" element={<Suppliers />} />
