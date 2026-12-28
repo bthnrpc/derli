@@ -4,16 +4,16 @@ import html, os
 here = os.path.dirname(os.path.abspath(__file__))
 e = html.escape
 GROUPS = [
-    ('e-Fatura ve e-Arşiv', 'Faturanız kendi entegratörünüz üzerinden gider; size kesilen faturalar programa gelir ve alışa döner. Kontörü entegratörünüzden siz alırsınız.', [
+    ('e-Fatura ve e-Arşiv', 'Kendi entegratörünüzle; kontörü ondan siz alırsınız.', [
         ('Uyumsoft', 'D', 'Fatura ve e-İrsaliye gönderme, durum sorgulama, gelen faturaları alma'),
         ('EDM Bilişim', 'D', 'Fatura gönderme, durum sorgulama, gelen fatura; e-İrsaliye dosyayla'),
         ('Nilvera', 'D', 'Fatura ve e-İrsaliye gönderme, durum sorgulama, gelen faturaları alma'),
-        ('QNB eSolutions, Mikro, Türkfatura, Ödeal', 'H', 'Şimdilik dosyayla: fatura dosyası indirilip entegratörün ekranından gönderilir'),
+        ('QNB eSolutions, Mikro, Türkfatura, Ödeal', 'H', 'Şimdilik dosyayla: fatura dosyası entegratörün ekranından gönderilir'),
         ('Diğer bütün entegratörler', 'F', 'Fatura ve e-İrsaliye dosya olarak iner; gelen fatura dosyası yüklenir')]),
-    ('Pazaryeri ve e-ticaret', 'Siparişler gelir, ürünü eşleşen kendiliğinden satışa döner ve stoktan düşer.', [
-        ('Trendyol, Hepsiburada, N11', 'D', 'İşlenmeyi bekleyen siparişleri alma'),
+    ('Pazaryeri ve e-ticaret', 'Sipariş gelir, satışa döner, stoktan düşer.', [
+        ('Trendyol, Hepsiburada, N11, Amazon, idefix', 'D', 'İşlenmeyi bekleyen siparişleri alma'),
         ('WooCommerce, ikas, Shopify', 'D', 'Ödemesi alınmış siparişleri alma, alıcının müşteri kartını açma'),
-        ('Ticimax, IdeaSoft', 'H', 'Sipariş alma'),
+        ('Pazarama, Ticimax, IdeaSoft', 'H', 'Sipariş alma'),
         ('Stok ve fiyatı kanala gönderme', 'H', 'Derlip\'teki stok ve fiyatın pazaryerine yazılması')]),
     ('Muhasebe ve mali müşavir', 'Derlip günlük işi yürütür; resmî defter mali müşavirinizin programında kalır.', [
         ('Mali müşavir paketi', 'F', 'Ay sonu tek dosya: faturalar, KDV özeti, kasa, banka, cari bakiyeler (Excel)'),
@@ -24,6 +24,10 @@ GROUPS = [
     ('Banka ve tahsilat', 'Hesap hareketleri elle tek tek girilmez.', [
         ('Banka ekstresi', 'F', 'Ekstre yapıştırılır; hareketler müşteriyle, tedarikçiyle ve belgeyle eşleşir'),
         ('Bankaya doğrudan bağlanma', 'H', 'İzinli bir açık bankacılık kuruluşu üzerinden hesap hareketleri')]),
+    ('Google İşletme Profili', 'Yorumlarınız ve görünürlüğünüz, işinizi yürüttüğünüz ekranda.', [
+        ('Müşteriden yorum isteme', 'D', 'İşi biten müşteriye yorum bağlantınız kendiliğinden gider'),
+        ('Yorumlar, gönderiler, istatistik', 'D', 'Yorumları cevaplama, duyuru paylaşma, aranma ve tıklanma sayıları'),
+        ('Fotoğraf, etkinlik ve kampanya gönderisi', 'H', 'Profil fotoğrafları ve tarihli gönderiler')]),
     ('Yapay zekâ', 'Kayıtlarınız sizde kalarak; neyin gideceğine siz karar verirsiniz.', [
         ('Claude', 'D', 'Program içindeki "Sor" kutusu: yazın, ilgili ekran hazır açılsın'),
         ('Başka hizmet ya da kendi modeliniz', 'D', 'OpenAI biçimini konuşan her hizmet ve şirket içinde çalışan modeller'),
@@ -42,7 +46,7 @@ def row(r):
     return f'<tr><td class="n">{e(name)}</td><td><span class="st {st}">{NAME[st]}</span></td><td class="t">{e(text)}</td></tr>'
 def group(g):
     title, lead, rows = g
-    return f'<div class="g"><h2>{e(title)}</h2><p class="gl">{e(lead)}</p><table>{"".join(row(r) for r in rows)}</table></div>'
+    return f'<div class="g"><h2>{e(title)} <span class="gl">{e(lead)}</span></h2><table>{"".join(row(r) for r in rows)}</table></div>'
 out = f'''<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>Derlip entegrasyonlar</title><style>
 @page {{ size: A4; margin: 0; }}
 * {{ box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }}
@@ -55,9 +59,9 @@ h1 {{ margin: 2.5mm 0 1mm; font-size: 18pt; line-height: 1.1; letter-spacing: -0
 .legend {{ display: flex; gap: 6mm; margin: 3mm 0 0; font-size: 8.4pt; color: #51636f; }}
 .st {{ display: inline-block; min-width: 19mm; padding: 0.4mm 2mm; border-radius: 0.8mm; font-size: 7.6pt; font-weight: 700; text-align: center; }}
 .st.D {{ background: #e3f3ea; color: #1c7a45; }} .st.F {{ background: #e6f0f6; color: #0f6a88; }} .st.H {{ background: #fff3d1; color: #8a6400; }}
-.g {{ margin-top: 2.5mm; }} h2 {{ margin: 0; font-size: 10.6pt; color: #0a3d50; }} .gl {{ margin: 0.2mm 0 1mm; font-size: 8pt; color: #51636f; }}
+.g {{ margin-top: 2.5mm; }} h2 {{ margin: 0; font-size: 10.6pt; color: #0a3d50; }} .gl {{ margin-left: 2mm; font-size: 7.6pt; font-weight: 400; color: #7a8a95; }} h2 {{ margin-bottom: 0.8mm !important; white-space: nowrap; overflow: hidden; }}
 table {{ width: 100%; border-collapse: collapse; }} td {{ padding: 0.62mm 2mm 0.62mm 0; border-top: 0.25mm solid #e1e9ee; vertical-align: top; }}
-td.n {{ width: 60mm; font-weight: 600; }} td:nth-child(2) {{ width: 23mm; }} td.t {{ color: #3d4f5a; font-size: 8pt; }}
+td.n {{ width: 61mm; font-weight: 600; font-size: 8.3pt; white-space: nowrap; }} td:nth-child(2) {{ width: 22mm; }} td.t {{ color: #3d4f5a; font-size: 7.7pt; }}
 footer {{ position: absolute; left: 15mm; right: 15mm; bottom: 8mm; padding-top: 2.5mm; border-top: 0.3mm solid #e1e9ee; color: #7a8a95; font-size: 7.6pt; line-height: 1.4; }}
 </style></head><body><section class="page">
 <div class="top"><div class="brand">derlip</div><span>Entegrasyonlar · Aralık 2026</span></div>

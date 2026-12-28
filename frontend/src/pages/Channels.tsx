@@ -60,7 +60,7 @@ export function EDespatchPage() {
 
 // ---- Ayarlar > Satış kanalları
 
-interface Kind { key: string; name: string; site: boolean; seller: boolean; keyed: boolean; keyLabel: string; secretLabel: string; hint: string }
+interface Kind { key: string; name: string; site: boolean; sellerLabel: string | null; keyed: boolean; keyLabel: string; secretLabel: string; tokenLabel: string | null; hint: string }
 interface Channel { id: number; kind: string; kindName: string; name: string; sellerId: string | null; apiKey: string | null; hasSecret: boolean; url: string | null; customerMode: 'ONE' | 'EACH'; moveStock: boolean; active: boolean; lastSync: string | null; lastMessage: string | null }
 interface Listing { channels: Channel[]; kinds: Kind[]; planned: string[] }
 
@@ -77,9 +77,10 @@ export function ChannelSettings() {
       ...(editing ? [] : [{ name: 'kind', label: 'Kanal', type: 'select' as const, required: true, options: d.kinds.map((k) => ({ value: k.key, label: k.name })) }]),
       { name: 'name', label: 'Kanalın adı', required: true, hint: 'Satışın notunda ve listelerde bu adla görünür: "Trendyol mağazamız", "İnternet sitesi" gibi.' },
       { name: 'url', label: 'Sitenizin ya da mağazanızın adresi', show: (v) => !!kind(v)?.site, hint: 'https:// ile başlayan adres, örneğin https://www.siteniz.com' },
-      { name: 'sellerId', label: 'Satıcı numarası', show: (v) => !!kind(v)?.seller },
+      { name: 'sellerId', label: 'Satıcı numarası ya da pazar yeri kodu', show: (v) => !!kind(v)?.sellerLabel, hint: 'Kanalın "Bağlanabildiğimiz kanallar" listesindeki açıklamasına bakın.' },
       { name: 'apiKey', label: 'Anahtar ya da kullanıcı adı', show: (v) => kind(v)?.keyed !== false, hint: editing ? 'Değiştirmeyecekseniz olduğu gibi bırakın.' : 'Kanalın size verdiği bağlantı anahtarı.' },
       { name: 'secret', label: 'Gizli anahtar', type: 'password', hint: editing ? 'Kayıtlı. Değiştirmeyecekseniz boş bırakın.' : 'Şifreli saklanır ve bir daha gösterilmez.' },
+      { name: 'token', label: 'Yenileme anahtarı', type: 'password', show: (v) => !!kind(v)?.tokenLabel, hint: editing ? 'Kayıtlı. Değiştirmeyecekseniz boş bırakın.' : 'Amazon\'da "Uygulamayı yetkilendir" ile üretilen yenileme anahtarı (refresh token). Şifreli saklanır.' },
       { name: 'customerMode', label: 'Satış hangi müşteriye yazılsın?', type: 'select', required: true, options: [{ value: 'ONE', label: 'Kanalın tek müşteri kartına (pazaryeri için önerilir)' }, { value: 'EACH', label: 'Her alıcı için ayrı müşteri kartına' }],
         hint: 'Pazaryerinde parayı size pazaryeri öder; satışları tek kartta toplamak alacağınızı doğru gösterir. Kendi sitenizde alıcı başına kart daha uygundur.' },
       { name: 'moveStock', label: 'Satış stoktan düşsün', type: 'check' },

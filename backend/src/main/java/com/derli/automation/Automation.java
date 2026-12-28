@@ -41,7 +41,7 @@ public class Automation {
     static final int CAP = 200;
     static final String DAILY = "zaman.hersabah";
     /** Kayda bağlı olmayan işler: yalnızca "Her sabah" tetikleyicisiyle kullanılır. Yenisi buraya ve ACTIONS'a yazılır. */
-    static final java.util.Set<String> DAILY_ACTIONS = java.util.Set.of("FETCH_INCOMING", "FETCH_ORDERS");
+    static final java.util.Set<String> DAILY_ACTIONS = java.util.Set.of("FETCH_INCOMING", "FETCH_ORDERS", "FETCH_REVIEWS");
     private static final String OPEN_TICKET = "t.status in ('OPEN','IN_PROGRESS','WAITING_PART')";
 
     /**
@@ -105,6 +105,9 @@ public class Automation {
                     "select (current_date - date '2000-01-01')::bigint as id, 'Her sabah' as doc, null::bigint as customer_id, null::varchar as customer, null::varchar as email, null::numeric as amount, null::bigint as owner_id, current_date as day",
                     "Gelen faturalar alındı"),
             // Olaya bağlı tetikleyiciler: olduğu anda çalışır
+            new Trigger("yorum.geldi", null, true, "Google'da yeni yorum geldi", "Kendiliğinden alınan her yeni Google yorumu için (\"Google yorumlarını al\" kuralı açık olmalı)", null, null, "REVIEW", "/ayarlar/google?yorum=",
+                    "select r.id, (r.stars || ' yıldız') as doc, null::bigint as customer_id, r.reviewer as customer, null::varchar as email, r.stars::numeric as amount, null::bigint as owner_id, r.created_at::date as day from google_review r where r.id = :id",
+                    "Google'da yeni yorum: {musteri}, {belge}."),
             new Trigger("gelen.fatura", Modules.SATINALMA, true, "Yeni gelen fatura alındı", "Entegratörden kendiliğinden çekilen her yeni fatura için (elle alınan ya da yüklenen fatura için çalışmaz)", null, null, "INCOMING", "/alislar/gelen/",
                     "select i.id, i.no as doc, null::bigint as customer_id, i.supplier_title as customer, null::varchar as email, i.total as amount, null::bigint as owner_id, i.doc_date as day from incoming_invoice i where i.id = :id",
                     "{musteri} firmasından {belge} numaralı {tutar} tutarında fatura geldi."),
@@ -143,6 +146,7 @@ public class Automation {
             new Action("WEBHOOK", "Bir adrese haber ver", "Başka bir programa (internet siteniz, kendi yazılımınız) kaydın bilgisi gönderilir"),
             new Action("FETCH_INCOMING", "Gelen e-Faturaları entegratörden al", "Yeni faturalar Satınalma > Gelen faturalar'a düşer; alışa siz çevirirsiniz. Elle alınmış fatura yeniden gelmez"),
             new Action("FETCH_ORDERS", "Pazaryeri ve e-ticaret siparişlerini al", "Açık satış kanallarındaki yeni siparişler alınır; ürünleri eşleşen sipariş kendiliğinden satışa döner"),
+            new Action("FETCH_REVIEWS", "Google yorumlarını al", "Google İşletme Profili'ndeki yeni yorumlar alınır (Ayarlar, Google İşletme Profili'nde hesap bağlı olmalı)"),
             new Action("ORDER", "Sipariş taslağına ekle", "Azalan ürün tedarikçisinin sipariş taslağına eklenir; siparişi siz gözden geçirip verirsiniz"));
 
     /** Hazır kural önerisi: formu doldurur, kendiliğinden kural açmaz. Yalnızca tetikleyicisinin uygulaması açıkken önerilir. */
@@ -158,6 +162,12 @@ public class Automation {
             new Sample("Tahsilat girilince müşteriye teşekkür et", "tahsilat.girildi", 0, null, "EMAIL_CUSTOMER", null, 0, "Ödemeniz alındı", null),
             new Sample("5 gündür bekleyen teklifi hatırlat", "teklif.bekliyor", 5, null, "NOTIFY", "OWNER", 5, null, null),
             new Sample("Gelen e-Faturaları her sabah al", DAILY, 0, null, "FETCH_INCOMING", null, 0, null, "Gelen faturalar alındı"),
+            new Sample("Servis tamamlanınca Google yorumu iste", "servis.tamamlandi", 0, null, "EMAIL_CUSTOMER", null, 0, "Bizi değerlendirir misiniz?",
+                    "Sayın {musteri},\n\n{belge} numaralı servis kaydınız tamamlandı. Hizmetimizden memnun kaldıysanız Google'da bir yorum bırakmanız bizim için çok değerli:\n{yorum}\n\nTeşekkür ederiz.\n{firma}"),
+            new Sample("Fatura kesilince Google yorumu iste", "fatura.kesildi", 0, null, "EMAIL_CUSTOMER", null, 0, "Bizi değerlendirir misiniz?",
+                    "Sayın {musteri},\n\nBizi tercih ettiğiniz için teşekkür ederiz. Deneyiminizi Google'da paylaşırsanız çok seviniriz:\n{yorum}\n\n{firma}"),
+            new Sample("Google yorumlarını her sabah al", DAILY, 0, null, "FETCH_REVIEWS", null, 0, null, "Yorumlar alındı"),
+            new Sample("Yeni Google yorumunu haber ver", "yorum.geldi", 0, null, "NOTIFY", "ADMINS", 0, null, null),
             new Sample("Pazaryeri siparişlerini her sabah al", DAILY, 0, null, "FETCH_ORDERS", null, 0, null, "Siparişler alındı"),
             new Sample("Yeni gelen faturayı haber ver", "gelen.fatura", 0, null, "NOTIFY", "ADMINS", 0, null, null),
             new Sample("Yeni destek talebini haber ver", "destek.acildi", 0, null, "NOTIFY", "ADMINS", 0, null, null),
@@ -173,6 +183,7 @@ public class Automation {
     private final com.derli.api.Outbound outbound;
     private final com.derli.purchase.IncomingController incoming;
     private final com.derli.channel.ChannelController channels;
+    private final com.derli.google.GoogleProfile google;
     private final tools.jackson.databind.ObjectMapper json;
 
     public record Rule(Long id, String name, String triggerKey, int days, BigDecimal minAmount, String action, String target, Long targetId, String email, String subject, String message, int repeatDays,
@@ -264,6 +275,7 @@ public class Automation {
         if (ACTIONS.stream().noneMatch(a -> a.key().equals(in.action()))) throw ApiException.notFound("Eylem");
         // "Her sabah" kayda bağlı değildir: yalnızca kayıt istemeyen işle kullanılır; o iş de başka tetikleyiciyle kullanılmaz
         if (t.key().equals(DAILY) != DAILY_ACTIONS.contains(in.action())) throw ApiException.rule(t.key().equals(DAILY) ? "\"Her sabah\" ile yalnızca kayda bağlı olmayan işler (gelen faturaları ya da siparişleri alma) kullanılır" : "Bu iş \"Her sabah\" ile kullanılır");
+        if (in.message().contains("{yorum}") && google.reviewUrl().isBlank()) throw ApiException.rule("Yazıda {yorum} var ama yorum bağlantısı girilmemiş (Ayarlar, Google İşletme Profili)");
         switch (in.action()) {
             case "NOTIFY" -> {
                 if (in.target() == null) throw ApiException.rule("Bildirimin kime gideceğini seçin");
@@ -277,7 +289,7 @@ public class Automation {
                 outbound.check(in.url());
             }
             case "EMAIL_CUSTOMER" -> {
-                if (t.key().equals("stok.azaldi") || t.key().equals("parti.sonkullanma") || t.key().equals("gelen.fatura")) throw ApiException.rule("Bu tetikleyicide müşteri yoktur; bildirim ya da belirli adrese e-posta seçin");
+                if (t.key().equals("stok.azaldi") || t.key().equals("parti.sonkullanma") || t.key().equals("gelen.fatura") || t.key().equals("yorum.geldi")) throw ApiException.rule("Bu tetikleyicide müşteri yoktur; bildirim ya da belirli adrese e-posta seçin");
             }
             case "ORDER" -> {
                 if (!t.key().equals("stok.azaldi")) throw ApiException.rule("Sipariş taslağı yalnızca stok azaldığında açılır");
@@ -423,6 +435,14 @@ public class Automation {
                     result = e.getMessage();
                     ok = false;
                 }
+            } else if (r.action().equals("FETCH_REVIEWS")) {
+                try {
+                    result = google.pull(true).message();
+                    ok = true;
+                } catch (ApiException e) {
+                    result = e.getMessage();
+                    ok = false;
+                }
             } else if (r.action().equals("FETCH_ORDERS")) {
                 try {
                     result = channels.fetch().message();
@@ -492,6 +512,7 @@ public class Automation {
         boolean priced = hits.stream().anyMatch(x -> x.amount() != null);
         String docs = hits.size() == 1 ? nvl(h.doc()) : String.join(", ", hits.stream().map(x -> nvl(x.doc()) + (x.amount() != null ? " (" + money.format(x.amount()) + " ₺)" : "")).toList());
         String firm = text.contains("{firma}") ? jdbc.sql("select company_name from app_settings limit 1").query(String.class).optional().orElse("") : "";
+        if (text.contains("{yorum}")) text = text.replace("{yorum}", google.reviewUrl());
         return text.replace("{musteri}", nvl(h.customer())).replace("{belge}", docs).replace("{tutar}", priced ? money.format(sum) + " ₺" : "")
                 .replace("{miktar}", priced ? sum.stripTrailingZeros().toPlainString() : "").replace("{tarih}", h.day() == null ? "" : DAY.format(h.day())).replace("{gun}", String.valueOf(r.days())).replace("{firma}", nvl(firm));
     }

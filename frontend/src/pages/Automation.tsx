@@ -15,13 +15,13 @@ interface Preview { total: number; fresh: number; rows: Hit[] }
 interface LogRow { id: number; entityId: number; title: string | null; result: string; ok: boolean; createdAt: string }
 
 const TARGETS: [string, string][] = [['OWNER', 'Kaydın sorumlusu (yoksa yöneticiler)'], ['ADMINS', 'Yöneticiler'], ['ROLE', 'Bir roldeki herkes'], ['USER', 'Belirli bir kişi']];
-const HINT = 'Yazının içinde şunlar kendiliğinden dolar: {musteri}, {belge}, {tutar}, {miktar}, {tarih}, {gun}, {firma}';
+const HINT = 'Yazının içinde şunlar kendiliğinden dolar: {musteri}, {belge}, {tutar}, {miktar}, {tarih}, {gun}, {firma}, {yorum} (Google yorum bağlantınız)';
 
 /** Kuralın tek cümlelik özeti: ne olunca, ne yapılır. */
 function summary(r: Rule, o: Options) {
   const t = o.triggers.find((x) => x.key === r.triggerKey);
   const who = r.action === 'NOTIFY' ? (r.target === 'ROLE' ? o.roles.find((x) => x.id === r.targetId)?.name : r.target === 'USER' ? o.users.find((x) => x.id === r.targetId)?.name : TARGETS.find(([k]) => k === r.target)?.[1].replace(/ \(.*/, '')) : r.action === 'EMAIL' ? r.email : 'müşteri';
-  return `${t?.name ?? 'Uygulaması kapalı'}${t?.daysLabel ? `, ${r.days} gün` : ''}${r.minAmount ? `, en az ${money(r.minAmount)}` : ''} → ${r.action === 'FETCH_INCOMING' ? 'gelen faturaları al' : r.action === 'FETCH_ORDERS' ? 'siparişleri al' : r.action === 'ORDER' ? 'sipariş taslağı' : r.action === 'WEBHOOK' ? 'adrese haber' : `${r.action === 'NOTIFY' ? 'bildirim' : 'e-posta'}: ${who ?? ''}`}`;
+  return `${t?.name ?? 'Uygulaması kapalı'}${t?.daysLabel ? `, ${r.days} gün` : ''}${r.minAmount ? `, en az ${money(r.minAmount)}` : ''} → ${r.action === 'FETCH_INCOMING' ? 'gelen faturaları al' : r.action === 'FETCH_ORDERS' ? 'siparişleri al' : r.action === 'FETCH_REVIEWS' ? 'Google yorumlarını al' : r.action === 'ORDER' ? 'sipariş taslağı' : r.action === 'WEBHOOK' ? 'adrese haber' : `${r.action === 'NOTIFY' ? 'bildirim' : 'e-posta'}: ${who ?? ''}`}`;
 }
 
 /** Ayarlar > Otomasyon: "şu olunca şunu yap" kuralları. Yalnız yönetici görür. */
@@ -69,7 +69,7 @@ function Pick({ o, onPick, onClose }: { o: Options; onPick: (sub: string) => voi
 }
 
 function RuleForm({ o, t, rule, sample, busy, onClose, onSubmit }: { o: Options; t: Trigger; rule?: Rule; sample?: Sample; busy: boolean; onClose: () => void; onSubmit: (body: unknown) => void }) {
-  const noCustomer = t.key === 'stok.azaldi' || t.key === 'parti.sonkullanma' || t.key === 'gelen.fatura';
+  const noCustomer = t.key === 'stok.azaldi' || t.key === 'parti.sonkullanma' || t.key === 'gelen.fatura' || t.key === 'yorum.geldi';
   const daily = t.key === 'zaman.hersabah';
   // Soruyla sor kutusu formu adresteki değerlerle dolu açar (gün, tutar, eylem); kuralı kullanıcı gözden geçirip kaydeder
   const url = new URLSearchParams(window.location.search);
@@ -77,20 +77,20 @@ function RuleForm({ o, t, rule, sample, busy, onClose, onSubmit }: { o: Options;
     { name: 'name', label: 'Kuralın adı', required: true },
     ...(t.daysLabel ? [{ name: 'days', label: t.daysLabel, type: 'int' as const, required: true, half: true }] : []),
     ...(t.amountLabel ? [{ name: 'minAmount', label: t.amountLabel, type: 'number' as const, half: true }] : []),
-    { name: 'action', label: 'Ne yapılsın?', type: 'select', required: true, options: o.actions.filter((a) => (a.key === 'FETCH_INCOMING' || a.key === 'FETCH_ORDERS') === daily && (!noCustomer || a.key !== 'EMAIL_CUSTOMER') && (t.key === 'stok.azaldi' || a.key !== 'ORDER')).map((a) => ({ value: a.key, label: a.name })) },
+    { name: 'action', label: 'Ne yapılsın?', type: 'select', required: true, options: o.actions.filter((a) => (a.key === 'FETCH_INCOMING' || a.key === 'FETCH_ORDERS' || a.key === 'FETCH_REVIEWS') === daily && (!noCustomer || a.key !== 'EMAIL_CUSTOMER') && (t.key === 'stok.azaldi' || a.key !== 'ORDER')).map((a) => ({ value: a.key, label: a.name })) },
     { name: 'target', label: 'Kime bildirilsin?', type: 'select', half: true, options: TARGETS.map(([value, label]) => ({ value, label })), show: (v) => v.action === 'NOTIFY' },
     { name: 'roleId', label: 'Rol', type: 'select', half: true, options: o.roles.map((r) => ({ value: String(r.id), label: r.name })), show: (v) => v.action === 'NOTIFY' && v.target === 'ROLE' },
     { name: 'userId', label: 'Kişi', type: 'select', half: true, options: o.users.map((u) => ({ value: String(u.id), label: u.name })), show: (v) => v.action === 'NOTIFY' && v.target === 'USER' },
     { name: 'email', label: 'E-posta adresi', type: 'email', show: (v) => v.action === 'EMAIL' },
     { name: 'url', label: 'Haber verilecek adres', show: (v) => v.action === 'WEBHOOK', hint: 'https:// ile başlamalı. Kaydın bilgisi bu adrese gönderilir; gönderimi doğrulamak için gizli anahtar kuralın sayfasında yazar.' },
     { name: 'subject', label: 'E-postanın konusu', show: (v) => v.action === 'EMAIL' || v.action === 'EMAIL_CUSTOMER', hint: 'Boş bırakırsanız kuralın adı yazılır.' },
-    { name: 'message', label: 'Yazı', type: 'area', required: true, hint: HINT, show: (v) => v.action !== 'ORDER' && v.action !== 'FETCH_INCOMING' && v.action !== 'FETCH_ORDERS' },
+    { name: 'message', label: 'Yazı', type: 'area', required: true, hint: HINT, show: (v) => v.action !== 'ORDER' && v.action !== 'FETCH_INCOMING' && v.action !== 'FETCH_ORDERS' && v.action !== 'FETCH_REVIEWS' },
     ...(t.event || daily ? [] : [{ name: 'repeatDays', label: 'Aynı kayıt için kaç günde bir yinelensin?', type: 'int' as const, hint: '0 yazarsanız her kayıt için yalnızca bir kez çalışır.' }]),
     { name: 'active', label: 'Kural açık', type: 'check', hint: 'Kapalı kural çalışmaz, silinmez.' },
   ];
   const initial = rule ? { ...rule, roleId: rule.target === 'ROLE' ? String(rule.targetId) : '', userId: rule.target === 'USER' ? String(rule.targetId) : '', target: rule.target ?? 'ADMINS' }
     : { name: sample?.name ?? t.name, days: sample?.days ?? (url.get('gun') ? Number(url.get('gun')) : t.daysLabel ? 7 : 0), minAmount: sample?.minAmount ?? (url.get('tutar') ? Number(url.get('tutar')) : undefined),
-      action: sample?.action ?? (o.actions.some((a) => a.key === url.get('eylem')) ? url.get('eylem')! : 'NOTIFY'), target: sample?.target ?? 'ADMINS', subject: sample?.subject, message: sample?.message ?? t.sample,
+      action: sample?.action ?? (o.actions.some((a) => a.key === url.get('eylem')) ? url.get('eylem')! : daily ? (o.actions.find((x) => x.key.startsWith('FETCH_'))?.key ?? 'NOTIFY') : 'NOTIFY'), target: sample?.target ?? 'ADMINS', subject: sample?.subject, message: sample?.message ?? t.sample,
       repeatDays: sample?.repeatDays ?? 0, active: true };
   return <FormPage title={rule ? rule.name : 'Yeni kural'} sub={`${t.event ? 'Olduğu anda' : 'Her sabah'}: ${t.name}`} busy={busy} onClose={onClose} fields={fields} initial={initial}
     extra={!o.mailReady && <p className="muted">E-posta hesabı girilmemiş; e-posta gönderen kural çalışmaz. <Link to="/ayarlar/eposta"><u>E-posta ayarı</u></Link></p>}
@@ -111,10 +111,10 @@ function RulePage({ rule: r, o, onOpen }: { rule: Rule; o: Options; onOpen: (sub
       <span className={`badge ${r.active ? 'green' : 'gray'}`}>{r.active ? 'Açık' : 'Kapalı'}</span>
       {t && <button className="btn small" onClick={() => onOpen(`duzenle:${r.id}`)}>Düzenle</button>}
       {timed && <ConfirmButton className="btn small primary" label="Şimdi çalıştır" confirm="Çalıştır" disabled={send.isPending || !preview.data?.fresh}
-        question={`${preview.data?.fresh ?? 0} kayıt için ${r.action === 'FETCH_INCOMING' ? 'gelen faturalar entegratörden alınacak' : r.action === 'FETCH_ORDERS' ? 'satış kanallarındaki siparişler alınacak' : r.action === 'ORDER' ? 'sipariş taslağı hazırlanacak' : r.action === 'NOTIFY' ? 'bildirim gönderilecek' : r.action === 'WEBHOOK' ? 'adrese haber verilecek' : 'e-posta gönderilecek'}. Bir çalışmada en çok 200 kayıt işlenir.`} onConfirm={run} />}</>}>
+        question={`${preview.data?.fresh ?? 0} kayıt için ${r.action === 'FETCH_INCOMING' ? 'gelen faturalar entegratörden alınacak' : r.action === 'FETCH_ORDERS' ? 'satış kanallarındaki siparişler alınacak' : r.action === 'FETCH_REVIEWS' ? 'Google yorumları alınacak' : r.action === 'ORDER' ? 'sipariş taslağı hazırlanacak' : r.action === 'NOTIFY' ? 'bildirim gönderilecek' : r.action === 'WEBHOOK' ? 'adrese haber verilecek' : 'e-posta gönderilecek'}. Bir çalışmada en çok 200 kayıt işlenir.`} onConfirm={run} />}</>}>
       <Card title="Kural">
         <Facts items={[['Ne olunca', t?.name], ['Koşul', [t?.daysLabel && `${r.days} gün`, r.minAmount != null && `en az ${money(r.minAmount)}`].filter(Boolean).join(', ') || null], ['Ne yapılır', o.actions.find((a) => a.key === r.action)?.name],
-          ['Kime', r.action !== 'ORDER' && r.action !== 'WEBHOOK' && r.action !== 'FETCH_INCOMING' && r.action !== 'FETCH_ORDERS' && summary(r, o).split(': ').pop()], ['Adres', r.action === 'WEBHOOK' && r.url], ['İmza anahtarı', r.action === 'WEBHOOK' && r.secret && <code>{r.secret}</code>], ['Konu', r.subject], ['Yazı', r.action !== 'ORDER' && <span className="pre">{r.message}</span>], ['Yineleme', timed ? (r.repeatDays ? `${r.repeatDays} günde bir` : 'Her kayıt için bir kez') : null],
+          ['Kime', r.action !== 'ORDER' && r.action !== 'WEBHOOK' && r.action !== 'FETCH_INCOMING' && r.action !== 'FETCH_ORDERS' && r.action !== 'FETCH_REVIEWS' && summary(r, o).split(': ').pop()], ['Adres', r.action === 'WEBHOOK' && r.url], ['İmza anahtarı', r.action === 'WEBHOOK' && r.secret && <code>{r.secret}</code>], ['Konu', r.subject], ['Yazı', r.action !== 'ORDER' && <span className="pre">{r.message}</span>], ['Yineleme', timed ? (r.repeatDays ? `${r.repeatDays} günde bir` : 'Her kayıt için bir kez') : null],
           ['Son çalışma', r.lastRun && `${moment(r.lastRun)}, ${num(r.lastCount ?? 0)} kayıt`]]} />
       </Card>
       {timed && <Card title="Şu an bekleyen kayıtlar" sub="Kural çalıştığında işleyeceği kayıtlar; daha önce işledikleri sayılmaz">

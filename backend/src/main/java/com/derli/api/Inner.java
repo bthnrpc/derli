@@ -76,7 +76,7 @@ public class Inner {
      * bu yüzden yönetici olmayan adına buralara iç çağrı hiç yapılmaz. Güvenlik süzgecine yönetici kuralı eklenince buraya da yazılır.
      */
     private static final List<String> ADMIN_ONLY = List.of("/api/users", "/api/roles", "/api/org", "/api/settings", "/api/definitions", "/api/sales/history", "/api/modules", "/api/features",
-            "/api/firms", "/api/automation", "/api/keys", "/api/assistant", "/api/oauth", "/api/einvoice/config", "/api/channels/connections", "/api/requests/rules", "/api/v1", "/api/mcp", "/api/public", "/api/auth", "/api/signup");
+            "/api/firms", "/api/automation", "/api/keys", "/api/assistant", "/api/oauth", "/api/einvoice/config", "/api/channels/connections", "/api/google", "/api/requests/rules", "/api/v1", "/api/mcp", "/api/public", "/api/auth", "/api/signup");
 
     public Result call(String method, String path, Map<String, String> query, String body) {
         boolean admin = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication() != null

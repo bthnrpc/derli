@@ -14,7 +14,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.context.TestPropertySource;
 
 /** Satış kanalları (pazaryeri ve e-ticaret siparişi) ve e-İrsaliye; kanallar ve entegratör taklit sunucudur. */
-@TestPropertySource(properties = {"derli.trendyol-url=http://localhost:18736/trendyol", "derli.n11-url=http://localhost:18739/n11", "derli.hepsiburada-url=http://localhost:18739/hb", "derli.ikas-url=http://localhost:18739/ikasapi"})
+@TestPropertySource(properties = {"derli.trendyol-url=http://localhost:18736/trendyol", "derli.n11-url=http://localhost:18739/n11", "derli.hepsiburada-url=http://localhost:18739/hb", "derli.ikas-url=http://localhost:18739/ikasapi",
+        "derli.amazon-auth-url=http://localhost:18739/amzauth", "derli.amazon-url=http://localhost:18739/amz", "derli.idefix-url=http://localhost:18739/idefix"})
 class ChannelTests extends Api {
     private static void answer(com.sun.net.httpserver.HttpExchange x, String type, String body) throws java.io.IOException {
         byte[] out = body.getBytes(StandardCharsets.UTF_8);
@@ -149,6 +150,28 @@ class ChannelTests extends Api {
                       "line_items":[{"sku":"%2$s","name":"Shopify ürünü","quantity":2,"price":"100.00","total_discount":"10.00","tax_lines":[{"rate":0.2,"price":"38.00"}]}]}]}
                     """.formatted(n, sku, today));
         });
+        fake.createContext("/amzauth/auth/o2/token", x -> {
+            seen.add("amz-token " + new String(x.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            answer(x, "application/json", "{\"access_token\":\"Atza-1\",\"token_type\":\"bearer\",\"expires_in\":3600}");
+        });
+        fake.createContext("/amz/orders/2026-01-01/orders", x -> {
+            seen.add("amz " + x.getRequestHeaders().getFirst("x-amz-access-token") + " " + x.getRequestURI().getQuery());
+            answer(x, "application/json", """
+                    {"orders":[{"orderId":"171-%1$07d-1234567","createdTime":"%3$sT08:00:00Z","lastUpdatedTime":"%3$sT08:00:00Z","salesChannel":{"marketplaceId":"A33AVAJ2PDY3EV"},
+                      "proceeds":{"grandTotal":{"amount":"216.00","currencyCode":"TRY"}},"fulfillment":{"fulfillmentStatus":"UNSHIPPED","fulfilledBy":"MERCHANT"},
+                      "orderItems":[{"orderItemId":"1","quantityOrdered":2,"product":{"asin":"B0TEST","title":"Amazon ürünü","sellerSku":"%2$s","price":{"unitPrice":{"amount":"100.00","currencyCode":"TRY"}}},
+                        "proceeds":{"proceedsTotal":{"amount":"216.00","currencyCode":"TRY"},"breakdowns":[{"type":"ITEM","subtotal":{"amount":"200.00","currencyCode":"TRY"}},{"type":"DISCOUNT","subtotal":{"amount":"-20.00","currencyCode":"TRY"}},{"type":"TAX","subtotal":{"amount":"36.00","currencyCode":"TRY"}}]}}]}]}
+                    """.formatted(n, sku, today));
+        });
+        fake.createContext("/idefix/oms/77/list", x -> {
+            seen.add("idefix " + x.getRequestHeaders().getFirst("X-API-KEY") + " " + x.getRequestURI().getQuery());
+            answer(x, "application/json", """
+                    {"totalCount":1,"itemCount":1,"pageCount":1,"currentPage":1,"limit":50,"items":[{"id":6000%1$d,"orderNumber":"IDE-%1$d","status":"created","orderDate":"%3$sT11:24:25+03:00","totalPrice":240,"discountedTotalPrice":240,
+                      "customerContactName":"Cem Öz","customerContactMail":"cem@ornek.test","invoiceAddress":{"fullName":"Cem Öz","address1":"Sok 7","city":"Bursa","county":"Nilüfer","taxNumber":"","identificationNumber":"11111111110","isCommercial":false},
+                      "items":[{"id":1,"productName":"idefix ürünü","barcode":"869","merchantSku":"%2$s","price":120,"discountedTotalPrice":120,"vatRate":20},
+                               {"id":2,"productName":"idefix ürünü","barcode":"869","merchantSku":"%2$s","price":120,"discountedTotalPrice":120,"vatRate":20}]}]}
+                    """.formatted(n, sku, today));
+        });
         fake.start();
         try {
             String tail = ",\"customerMode\":\"ONE\",\"moveStock\":false}";
@@ -158,9 +181,15 @@ class ChannelTests extends Api {
             // Shopify'da ayrı anahtar yoktur, yalnızca erişim anahtarı
             ok(post("/api/channels/connections"), "{\"kind\":\"shopify\",\"name\":\"Shopify " + n + "\",\"url\":\"http://localhost:18739/shop\",\"secret\":\"shpat_deneme\"" + tail);
 
+            // Amazon: üçüncü gizli değer (yenileme anahtarı) zorunlu; pazar yeri kodu satıcı numarası alanında
+            String amazon = "{\"kind\":\"amazon\",\"name\":\"Amazon " + n + "\",\"sellerId\":\"A33AVAJ2PDY3EV\",\"apiKey\":\"amzn1.cid\",\"secret\":\"amz-sec\"";
+            assertThat(send(post("/api/channels/connections"), amazon + tail).getStatus()).isEqualTo(422);
+            assertThat(ok(post("/api/channels/connections"), amazon + ",\"token\":\"Atzr-yenile\"" + tail)).doesNotContain("Atzr-yenile");
+            ok(post("/api/channels/connections"), "{\"kind\":\"idefix\",\"name\":\"idefix " + n + "\",\"sellerId\":\"77\",\"apiKey\":\"idf-key\",\"secret\":\"idf-sec\"" + tail);
+
             String got = ok(post("/api/channels/fetch"), null);
-            assertThat(num(got, "$.added")).as(got).isEqualTo(4);
-            assertThat(num(got, "$.sold")).isEqualTo(4);
+            assertThat(num(got, "$.added")).as(got).isEqualTo(6);
+            assertThat(num(got, "$.sold")).isEqualTo(6);
             String done = ok(get("/api/channels/orders?status=DONE"), null);
             java.util.function.Function<String, String> saleOf = no -> {
                 try {
@@ -187,6 +216,18 @@ class ChannelTests extends Api {
             assertThat(dbl(sh, "$.sale.net")).isEqualTo(190);
             assertThat(dbl(sh, "$.sale.total")).isEqualTo(228);
 
+            // Amazon: ürün 200 - indirim 20 = net 180, vergi 36 (%20), KDV dahil 216
+            String amz = saleOf.apply("171-%07d-1234567".formatted(n));
+            assertThat(dbl(amz, "$.sale.net")).isEqualTo(180);
+            assertThat(dbl(amz, "$.sale.total")).isEqualTo(216);
+            assertThat(JsonPath.<String>read(amz, "$.sale.note")).contains("Amazon müşterisi");
+            // idefix: adet alanı yok, aynı ürünün iki satırı iki adet sayılır; 120 × 2 KDV dahil = net 200
+            String idf = saleOf.apply("IDE-" + n);
+            assertThat(dbl(idf, "$.sale.net")).isEqualTo(200);
+            assertThat(dbl(idf, "$.lines[0].qty")).isEqualTo(2);
+            assertThat(seen).anyMatch(x -> x.startsWith("amz-token") && x.contains("grant_type=refresh_token") && x.contains("refresh_token=Atzr-yenile"));
+            assertThat(seen).anyMatch(x -> x.startsWith("amz Atza-1") && x.contains("marketplaceIds=A33AVAJ2PDY3EV") && x.contains("fulfilledBy=MERCHANT"));
+            assertThat(seen).anyMatch(x -> x.startsWith("idefix " + java.util.Base64.getEncoder().encodeToString("idf-key:idf-sec".getBytes())) && x.contains("state=created"));
             assertThat(seen).anyMatch(x -> x.startsWith("n11 ") && x.contains("status=Created") && x.endsWith("app-key/app-secret"));
             assertThat(seen).anyMatch(x -> x.startsWith("hb Basic " + java.util.Base64.getEncoder().encodeToString("hbkullanici:hbsifre".getBytes())));
             assertThat(seen).anyMatch(x -> x.startsWith("ikas-token") && x.contains("grant_type=client_credentials") && x.contains("client_id=cid"));

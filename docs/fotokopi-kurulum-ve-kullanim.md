@@ -259,7 +259,7 @@ Entegratörünüzde doğrudan gönderim yoksa **Dosyayı indir** ile belgeyi al�
 
 ### 3.20 Pazaryeri ve e-ticaret siparişleri
 
-Trendyol, Hepsiburada ve N11 mağazanızdaki ya da kendi sitenizdeki (WooCommerce, ikas, Shopify) siparişler Derlip'e gelir, satışa döner.
+Trendyol, Hepsiburada, N11, Amazon ve idefix mağazanızdaki ya da kendi sitenizdeki (WooCommerce, ikas, Shopify) siparişler Derlip'e gelir, satışa döner.
 
 **Bir kez:** Ayarlar > Satış kanalları > **Kanal ekle**. Kanalı seçin, kanalın verdiği anahtarı ve gizli anahtarı yazın (nereden alınacağı her kanalın altında yazar; örneğin Trendyol'da satıcı panelinde Hesap Bilgilerim > Entegrasyon Bilgileri). **Dene** ile bağlantıyı kontrol edin.
 
@@ -271,6 +271,21 @@ Trendyol, Hepsiburada ve N11 mağazanızdaki ya da kendi sitenizdeki (WooCommerc
 - Kod tutmuyorsa sipariş **Bekleyenler**'de durur: açın, kalemin ürününü seçin, **Satışa çevir** deyin. Seçiminiz hatırlanır; aynı ürünün sonraki siparişi kendiliğinden döner.
 - Aynı sipariş ikinci kez gelmez. Kanalda sonradan iptal edilen sipariş Derlip'e yansımaz; satışı siz iptal edersiniz.
 - Stok ve fiyat şimdilik kanala gönderilmez; kanaldaki stoğu kanalın ekranından güncellersiniz.
+
+### 3.21 Google yorumları ve işletme profili
+
+**Müşteriden yorum isteme (hemen kullanılır):**
+
+1. Google'daki işletme profilinizde "Yorumları oku" > "Daha fazla yorum al" > paylaş simgesinden **yorum bağlantınızı** kopyalayın.
+2. Ayarlar > Google İşletme Profili > **Bağlantıyı gir**, yapıştırın.
+3. Ayarlar > Otomasyon > Yeni kural: **"Servis tamamlanınca Google yorumu iste"** ya da **"Fatura kesilince Google yorumu iste"**. İşi biten müşteriye yorum bağlantınız e-postayla kendiliğinden gider. (E-posta hesabı girilmiş ve müşterinin e-postası kayıtlı olmalı.)
+
+**Profili Derlip'ten yönetme** (kurulumda açıldıysa "Google ile bağlan" düğmesi görünür): profilin sahibi olan Google hesabıyla bağlanın, profili seçin. Sonra aynı sayfada:
+
+- **Yorumlar:** "Yorumları al", cevaplayın; cevabınız Google'da herkese açık görünür. Her sabah kendiliğinden gelsin ve yeni yorum bildirim düşsün isterseniz Otomasyon'da "Google yorumlarını her sabah al" ve "Yeni Google yorumunu haber ver" kurallarını açın.
+- **Gönderiler:** kampanya ve duyurularınızı profilinizde yayınlayın.
+- **İstatistik:** son 30 günde kaç kez görüldünüz, kaç kişi aradı, yol tarifi istedi, sitenize tıkladı; sizi hangi sözlerle buldular.
+- **İşletme bilgileri:** Google'da görünen bilgileriniz; site adresi ve açıklama buradan güncellenir.
 
 ## 4. Bilinmesi gerekenler
 

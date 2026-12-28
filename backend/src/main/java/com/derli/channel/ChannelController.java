@@ -34,7 +34,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Satış kanalları: pazaryeri ve e-ticaret sitesinden sipariş alma (Trendyol, Hepsiburada, N11, WooCommerce, ikas, Shopify). Kanal para, stok ve cari tutmaz: sipariş satışa çevrilir, gerisini SaleService yapar.
+ * Satış kanalları: pazaryeri ve e-ticaret sitesinden sipariş alma (Trendyol, Hepsiburada, N11, Amazon, idefix, WooCommerce, ikas, Shopify). Kanal para, stok ve cari tutmaz: sipariş satışa çevrilir, gerisini SaleService yapar.
  * Yeni siparişin bütün kalemleri bizim ürünlerimizle eşleşiyorsa satış kendiliğinden açılır; eşleşmeyen sipariş bekler, kullanıcı ürünü bir kez seçer, sonrası hatırlanır.
  * Aynı sipariş ikinci kez alınmaz (kanal + sipariş kimliği tekildir). Kanaldaki sonradan iptal buraya yansımaz; satış elle iptal edilir.
  */
@@ -42,23 +42,26 @@ import tools.jackson.databind.ObjectMapper;
 @RestController
 @RequestMapping("/api/channels")
 public class ChannelController {
-    /** site: adres istenir. seller: satıcı numarası istenir. keyed: gizli anahtarın yanında ayrı bir anahtar (kullanıcı adı) istenir. */
-    public record Kind(String key, String name, boolean site, boolean seller, boolean keyed, String keyLabel, String secretLabel, String hint) {}
+    /** site: adres istenir. sellerLabel: satıcı numarası (ya da pazar yeri kodu) istenir. keyed: gizli anahtarın yanında ayrı bir anahtar istenir. tokenLabel: üçüncü bir gizli değer istenir. */
+    public record Kind(String key, String name, boolean site, String sellerLabel, boolean keyed, String keyLabel, String secretLabel, String tokenLabel, String hint) {}
     public static final List<Kind> KINDS = List.of(
-            new Kind("trendyol", "Trendyol", false, true, true, "API anahtarı", "API gizli anahtarı", "Trendyol satıcı panelinde Hesap Bilgilerim > Entegrasyon Bilgileri'nde yazar."),
-            new Kind("hepsiburada", "Hepsiburada", false, true, true, "Entegrasyon kullanıcı adı", "Şifre", "Satıcı numarası (Merchant ID), kullanıcı adı ve şifreyi Hepsiburada satıcı panelindeki entegrasyon bilgilerinden ya da satıcı destekten alırsınız."),
-            new Kind("n11", "N11", false, false, true, "Uygulama anahtarı (appKey)", "Uygulama şifresi (appSecret)", "N11 mağaza panelinde Hesabım > API Hesapları'ndan alınır."),
-            new Kind("woocommerce", "WooCommerce (kendi siteniz)", true, false, true, "Tüketici anahtarı (ck_...)", "Tüketici gizli anahtarı (cs_...)", "Sitenizin yönetim panelinde WooCommerce > Ayarlar > Gelişmiş > REST API'den \"Okuma\" yetkili anahtar üretin."),
-            new Kind("ikas", "ikas", true, false, true, "Uygulama kimliği (client id)", "Uygulama şifresi (client secret)", "Adres olarak mağazanızın ikas adresini yazın (https://magazaniz.myikas.com). Anahtarı ikas panelinde Uygulamalar > Özel uygulama oluşturarak alırsınız; sipariş okuma yetkisi verin."),
-            new Kind("shopify", "Shopify", true, false, false, "", "Erişim anahtarı (shpat_...)", "Adres olarak mağazanızın Shopify adresini yazın (https://magazaniz.myshopify.com). Anahtarı Shopify yönetiminde Ayarlar > Uygulamalar > Uygulama geliştir'den, sipariş okuma (read_orders) yetkisiyle alırsınız."));
-    /** Bağlantısı henüz yazılamayanlar. Ticimax: belgesinde alan adları var, servis sözleşmesi (ad alanları) yok; bir mağazanın servis adresiyle yazılır. IdeaSoft: belgesi okunamadı. */
-    public static final List<String> PLANNED = List.of("Ticimax", "IdeaSoft");
+            new Kind("trendyol", "Trendyol", false, "Satıcı numarası", true, "API anahtarı", "API gizli anahtarı", null, "Trendyol satıcı panelinde Hesap Bilgilerim > Entegrasyon Bilgileri'nde yazar."),
+            new Kind("hepsiburada", "Hepsiburada", false, "Satıcı numarası (Merchant ID)", true, "Entegrasyon kullanıcı adı", "Şifre", null, "Satıcı numarası, kullanıcı adı ve şifreyi Hepsiburada satıcı panelindeki entegrasyon bilgilerinden ya da satıcı destekten alırsınız."),
+            new Kind("n11", "N11", false, null, true, "Uygulama anahtarı (appKey)", "Uygulama şifresi (appSecret)", null, "N11 mağaza panelinde Hesabım > API Hesapları'ndan alınır."),
+            new Kind("amazon", "Amazon", false, "Pazar yeri kodu (Türkiye: A33AVAJ2PDY3EV)", true, "Uygulama kimliği (LWA client id)", "Uygulama şifresi (LWA client secret)", "Yenileme anahtarı (refresh token)",
+                    "Seller Central'da Uygulamalar ve Hizmetler > Uygulama Geliştir'den kendi hesabınız için özel bir uygulama açın, \"Uygulamayı yetkilendir\" ile yenileme anahtarını üretin. Sipariş okuma rolü gerekir."),
+            new Kind("idefix", "idefix", false, "Satıcı numarası (Vendor ID)", true, "API anahtarı", "API gizli anahtarı", null, "idefix satıcı panelinde Hesap Bilgilerim > Entegrasyon Bilgileri > Yeni API Oluştur; anahtarlar e-postayla gelir."),
+            new Kind("woocommerce", "WooCommerce (kendi siteniz)", true, null, true, "Tüketici anahtarı (ck_...)", "Tüketici gizli anahtarı (cs_...)", null, "Sitenizin yönetim panelinde WooCommerce > Ayarlar > Gelişmiş > REST API'den \"Okuma\" yetkili anahtar üretin."),
+            new Kind("ikas", "ikas", true, null, true, "Uygulama kimliği (client id)", "Uygulama şifresi (client secret)", null, "Adres olarak mağazanızın ikas adresini yazın (https://magazaniz.myikas.com). Anahtarı ikas panelinde Uygulamalar > Özel uygulama oluşturarak alırsınız; sipariş okuma yetkisi verin."),
+            new Kind("shopify", "Shopify", true, null, false, "", "Erişim anahtarı (shpat_...)", null, "Adres olarak mağazanızın Shopify adresini yazın (https://magazaniz.myshopify.com). Anahtarı Shopify yönetiminde Ayarlar > Uygulamalar > Uygulama geliştir'den, sipariş okuma (read_orders) yetkisiyle alırsınız."));
+    /** Bağlantısı henüz yazılamayanlar. Ticimax: belgesinde alan adları var, servis sözleşmesi (ad alanları) yok; bir mağazanın servis adresiyle yazılır. IdeaSoft: belgesi okunamadı. Pazarama: belgesi satıcı girişinin arkasında, açık değil. */
+    public static final List<String> PLANNED = List.of("Pazarama", "Ticimax", "IdeaSoft");
 
     public record Channel(Long id, String kind, String kindName, String name, String sellerId, String apiKey, boolean hasSecret, String url, String customerMode, Long customerId, boolean moveStock, boolean active,
                           Instant lastSync, String lastMessage) {}
     public record Listing(List<Channel> channels, List<Kind> kinds, List<String> planned) {}
     public record Input(@NotBlank String kind, @NotBlank @Size(max = 120) String name, @Size(max = 60) String sellerId, @Size(max = 200) String apiKey, @Size(max = 300) String secret, @Size(max = 300) String url,
-                        @Pattern(regexp = "ONE|EACH") String customerMode, Boolean moveStock, Boolean active) {}
+                        @Size(max = 2000) String token, @Pattern(regexp = "ONE|EACH") String customerMode, Boolean moveStock, Boolean active) {}
     public record Row(Long id, Long channelId, String channelName, String orderNo, LocalDate orderDate, String buyer, BigDecimal total, String status, Long saleId, String saleNo) {}
     public record Line(String code, String name, BigDecimal qty, BigDecimal price, int vatRate, Long productId, String productName) {}
     public record Detail(Row order, String email, String phone, String taxNo, String address, List<Line> lines) {}
@@ -66,7 +69,7 @@ public class ChannelController {
     public record SaleInput(@Size(max = 300) List<@Valid Mapping> lines) {}
     public record Fetched(int added, int known, int sold, String message) {}
     public record Tested(boolean ok, String message) {}
-    private record Saved(Long id, String kind, String name, String sellerId, String apiKey, byte[] secret, String url, String customerMode, Long customerId, boolean moveStock, boolean active) {}
+    private record Saved(Long id, String kind, String name, String sellerId, String apiKey, byte[] secret, String url, String customerMode, Long customerId, boolean moveStock, boolean active, byte[] token) {}
     /** Kanaldan okunan sipariş, kanaldan bağımsız ortak biçimde. price: KDV dahil birim fiyat. vatRate boşsa ürünün oranı kullanılır. */
     record Order(String remoteId, String no, LocalDate date, String buyer, String email, String phone, String taxNo, String address, String city, BigDecimal total, List<Item> lines) {}
     record Item(String code, String barcode, String name, BigDecimal qty, BigDecimal price, Integer vatRate) {}
@@ -95,7 +98,7 @@ public class ChannelController {
 
     // ---- Bağlantılar (yalnız yönetici değiştirir; gizli anahtar şifreli saklanır ve hiçbir cevapta dönmez)
 
-    private static final String CHANNEL = "select id, kind, name, seller_id, api_key, secret, url, customer_mode, customer_id, move_stock, active from sales_channel";
+    private static final String CHANNEL = "select id, kind, name, seller_id, api_key, secret, url, customer_mode, customer_id, move_stock, active, token from sales_channel";
 
     private static Kind kind(String key) {
         return KINDS.stream().filter(k -> k.key().equals(key)).findFirst().orElseThrow(() -> ApiException.rule("Bu kanal tanınmıyor"));
@@ -117,7 +120,9 @@ public class ChannelController {
     Listing create(@Valid @RequestBody Input in) {
         check(in, null);
         if (in.secret() == null || in.secret().isBlank() || kind(in.kind()).keyed() && (in.apiKey() == null || in.apiKey().isBlank())) throw ApiException.rule("Anahtarı ve gizli anahtarı girin");
-        jdbc.sql("insert into sales_channel (kind, name, seller_id, api_key, secret, url, customer_mode, move_stock, active) values (:k, :n, :s, :a, :sec, :u, :m, :st, :ac)").param("k", in.kind()).param("n", in.name().trim())
+        if (kind(in.kind()).tokenLabel() != null && (in.token() == null || in.token().isBlank())) throw ApiException.rule(kind(in.kind()).tokenLabel() + " gerekli");
+        jdbc.sql("insert into sales_channel (kind, name, seller_id, api_key, secret, url, customer_mode, move_stock, active, token) values (:k, :n, :s, :a, :sec, :u, :m, :st, :ac, :tok)").param("k", in.kind()).param("n", in.name().trim())
+                .param("tok", in.token() == null || in.token().isBlank() ? null : vault.encrypt(in.token().trim()), java.sql.Types.BINARY)
                 .param("s", nul(in.sellerId()), java.sql.Types.VARCHAR).param("a", nul(in.apiKey()), java.sql.Types.VARCHAR).param("sec", vault.encrypt(in.secret().trim())).param("u", nul(in.url()), java.sql.Types.VARCHAR)
                 .param("m", in.customerMode() == null ? "ONE" : in.customerMode()).param("st", !Boolean.FALSE.equals(in.moveStock())).param("ac", !Boolean.FALSE.equals(in.active())).update();
         return list();
@@ -134,6 +139,7 @@ public class ChannelController {
                 .param("ac", !Boolean.FALSE.equals(in.active())).param("id", id).update();
         if (in.apiKey() != null && !in.apiKey().isBlank() && !in.apiKey().contains("•")) jdbc.sql("update sales_channel set api_key = :a where id = :id").param("a", in.apiKey().trim()).param("id", id).update();
         if (in.secret() != null && !in.secret().isBlank()) jdbc.sql("update sales_channel set secret = :s where id = :id").param("s", vault.encrypt(in.secret().trim())).param("id", id).update();
+        if (in.token() != null && !in.token().isBlank()) jdbc.sql("update sales_channel set token = :s where id = :id").param("s", vault.encrypt(in.token().trim())).param("id", id).update();
         return list();
     }
 
@@ -157,7 +163,8 @@ public class ChannelController {
 
     private void check(Input in, Saved old) {
         Kind k = kind(in.kind());
-        if (k.seller() && (in.sellerId() == null || !in.sellerId().trim().matches("[0-9]{1,20}"))) throw ApiException.rule("Satıcı numarasını yazın (yalnızca rakam)");
+        if (k.sellerLabel() != null && (in.sellerId() == null || !in.sellerId().trim().matches(k.key().equals("amazon") ? "[A-Z0-9]{8,20}" : "[0-9]{1,20}")))
+            throw ApiException.rule(k.key().equals("amazon") ? "Pazar yeri kodunu yazın (Türkiye için A33AVAJ2PDY3EV)" : "Satıcı numarasını yazın (yalnızca rakam)");
         if (k.site()) {
             if (in.url() == null || in.url().isBlank()) throw ApiException.rule("Sitenizin adresini yazın");
             outbound.check(in.url(), !tenants.enabled());
@@ -349,6 +356,8 @@ public class ChannelController {
                 case "hepsiburada" -> hepsiburada(c, secret);
                 case "ikas" -> ikas(c, secret);
                 case "shopify" -> shopify(c, secret);
+                case "amazon" -> amazon(c, secret);
+                case "idefix" -> idefix(c, secret);
                 default -> throw ApiException.rule("Bu kanal tanınmıyor");
             };
         } catch (RestClientResponseException e) {
@@ -526,6 +535,113 @@ public class ChannelController {
         return out;
     }
 
+    /**
+     * Amazon (SP-API, Orders 2026-01-01; resmî belgesine göre): satıcının kendi hesabı için açtığı özel uygulamayla. Gönderilmeyi bekleyen, satıcının gönderdiği siparişler, son 14 gün.
+     * Satır tutarı gelir dökümünden hesaplanır: ürün + vergi - indirim (belgedeki örnekte ürün tutarı vergisizdir; Türkiye pazarında da öyle olduğu varsayıldı).
+     * Alıcının adı ve adresi Amazon'da ayrı (kısıtlı) role bağlıdır; gelmezse "Amazon müşterisi" yazılır. İstek sınırı düşüktür (yaklaşık üç dakikada bir), bu yüzden en çok üç sayfa okunur.
+     * Varsayılan adres Avrupa bölgesidir (Türkiye dahil); başka bölge için derli.amazon-url değişir.
+     */
+    private List<Order> amazon(Saved c, String secret) {
+        org.springframework.util.LinkedMultiValueMap<String, String> form = new org.springframework.util.LinkedMultiValueMap<>();
+        form.add("grant_type", "refresh_token");
+        form.add("refresh_token", c.token() == null ? "" : vault.decrypt(c.token()));
+        form.add("client_id", c.apiKey());
+        form.add("client_secret", secret);
+        String got = plain(amazonAuthUrl).build().post().uri("/auth/o2/token").contentType(org.springframework.http.MediaType.APPLICATION_FORM_URLENCODED).body(form).retrieve().body(String.class);
+        String token = text(json.readTree(got == null ? "{}" : got), "access_token");
+        if (token.isBlank()) throw ApiException.rule("Amazon anahtar vermedi; uygulama kimliğini, şifresini ve yenileme anahtarını kontrol edin");
+        RestClient http = plain(amazonUrl).defaultHeader("x-amz-access-token", token).defaultHeader("User-Agent", "Derlip/1.0 (Language=Java)").build();
+        String after = Instant.now().minus(14, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS).toString();
+        List<Order> out = new ArrayList<>();
+        String next = null;
+        for (int page = 0; page < 3; page++) {
+            String at = next;
+            String body = http.get().uri(b -> {
+                b.path("/orders/2026-01-01/orders").queryParam("marketplaceIds", c.sellerId()).queryParam("createdAfter", after).queryParam("fulfillmentStatuses", "UNSHIPPED,PARTIALLY_SHIPPED")
+                        .queryParam("fulfilledBy", "MERCHANT").queryParam("includedData", "BUYER,RECIPIENT,PROCEEDS").queryParam("maxResultsPerPage", 100);
+                if (at != null) b.queryParam("paginationToken", "{t}");
+                return at == null ? b.build() : b.build(at);
+            }).retrieve().body(String.class);
+            JsonNode root = json.readTree(body == null ? "{}" : body);
+            for (JsonNode p : root.path("orders")) {
+                List<Item> lines = new ArrayList<>();
+                BigDecimal sum = BigDecimal.ZERO;
+                for (JsonNode l : p.path("orderItems")) {
+                    BigDecimal qty = dec(l, "quantityOrdered");
+                    if (qty.signum() <= 0) continue;
+                    BigDecimal item = BigDecimal.ZERO, tax = BigDecimal.ZERO, discount = BigDecimal.ZERO;
+                    for (JsonNode d : l.path("proceeds").path("breakdowns")) {
+                        BigDecimal v = dec(d.path("subtotal"), "amount");
+                        switch (text(d, "type")) {
+                            case "ITEM" -> item = item.add(v);
+                            case "TAX" -> tax = tax.add(v);
+                            case "DISCOUNT" -> discount = discount.add(v.abs());
+                            default -> { }
+                        }
+                    }
+                    JsonNode product = l.path("product");
+                    BigDecimal net = item.subtract(discount), gross;
+                    Integer rate = null;
+                    if (item.signum() > 0) {
+                        gross = net.add(tax).divide(qty, 4, RoundingMode.HALF_UP);
+                        if (net.signum() > 0) rate = tax.multiply(BigDecimal.valueOf(100)).divide(net, 0, RoundingMode.HALF_UP).intValue();
+                    } else gross = dec(product.path("price").path("unitPrice"), "amount");
+                    sum = sum.add(gross.multiply(qty));
+                    lines.add(new Item(text(product, "sellerSku"), text(product, "asin"), text(product, "title"), qty, gross, rate));
+                }
+                JsonNode a = p.path("recipient").path("deliveryAddress"), buyer = p.path("buyer");
+                String name = !text(buyer, "buyerCompanyName").isBlank() ? text(buyer, "buyerCompanyName") : !text(buyer, "buyerName").isBlank() ? text(buyer, "buyerName") : !text(a, "name").isBlank() ? text(a, "name") : "Amazon müşterisi";
+                String day = text(p, "createdTime");
+                BigDecimal total = dec(p.path("proceeds").path("grandTotal"), "amount");
+                out.add(new Order(text(p, "orderId"), text(p, "orderId"), day.length() >= 10 ? LocalDate.parse(day.substring(0, 10)) : LocalDate.now(), name, text(buyer, "buyerEmail"), text(a, "phone"), "",
+                        (text(a, "addressLine1") + " " + text(a, "addressLine2") + " " + text(a, "districtOrCounty")).trim(), text(a, "city"), total.signum() > 0 ? total : sum.setScale(2, RoundingMode.HALF_UP), lines));
+            }
+            next = text(root.path("pagination"), "nextToken");
+            if (next.isBlank()) break;
+        }
+        return out;
+    }
+
+    /**
+     * idefix (resmî belgesine göre, developer.idefix.com): yeni (created) sevkiyatlar, son 14 gün. Kimlik X-API-KEY başlığında gider (anahtar:gizli anahtar, base64).
+     * Belgede kalemde adet alanı yoktur; aynı ürünün her satırı bir adet sayılır ve toplanır (ilk gerçek siparişte doğrulanmalı). Fiyat KDV dahil varsayıldı.
+     */
+    private List<Order> idefix(Saved c, String secret) {
+        RestClient http = plain(idefixUrl).defaultHeader("X-API-KEY", Base64.getEncoder().encodeToString((c.apiKey() + ":" + secret).getBytes(StandardCharsets.UTF_8))).build();
+        String start = java.time.LocalDateTime.now().minusDays(14).format(java.time.format.DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm:ss"));
+        List<Order> out = new ArrayList<>();
+        for (int page = 1; page <= 20; page++) {
+            int at = page;
+            String body = http.get().uri(b -> b.path("/oms/{v}/list").queryParam("state", "created").queryParam("startDate", "{d}").queryParam("page", at).queryParam("limit", 50).build(c.sellerId(), start)).retrieve().body(String.class);
+            JsonNode root = json.readTree(body == null ? "{}" : body);
+            for (JsonNode p : root.path("items")) {
+                java.util.Map<String, Item> lines = new java.util.LinkedHashMap<>();
+                for (JsonNode l : p.path("items")) {
+                    BigDecimal qty = l.path("quantity").isNumber() ? dec(l, "quantity") : BigDecimal.ONE, price = dec(l, "discountedTotalPrice").signum() > 0 ? dec(l, "discountedTotalPrice") : dec(l, "price");
+                    BigDecimal unit = l.path("quantity").isNumber() && qty.signum() > 0 ? price.divide(qty, 4, RoundingMode.HALF_UP) : price;
+                    String key = text(l, "merchantSku") + "|" + text(l, "barcode") + "|" + unit;
+                    Item old = lines.get(key);
+                    lines.put(key, new Item(text(l, "merchantSku"), text(l, "barcode"), text(l, "productName"), old == null ? qty : old.qty().add(qty), unit, l.path("vatRate").isNumber() ? l.path("vatRate").asInt() : null));
+                }
+                JsonNode a = p.path("invoiceAddress");
+                String buyer = a.path("isCommercial").asBoolean(false) && !text(a, "company").isBlank() ? text(a, "company") : !text(p, "customerContactName").isBlank() ? text(p, "customerContactName") : text(a, "fullName");
+                String tax = !text(a, "taxNumber").isBlank() ? text(a, "taxNumber") : text(a, "identificationNumber");
+                String day = text(p, "orderDate");
+                out.add(new Order(text(p, "id"), text(p, "orderNumber"), day.length() >= 10 ? LocalDate.parse(day.substring(0, 10)) : LocalDate.now(), buyer, text(p, "customerContactMail"), text(a, "phone"), tax,
+                        !text(a, "fullAddress").isBlank() ? text(a, "fullAddress") : (text(a, "address1") + " " + text(a, "county")).trim(), text(a, "city"),
+                        dec(p, "discountedTotalPrice").signum() > 0 ? dec(p, "discountedTotalPrice") : dec(p, "totalPrice"), new ArrayList<>(lines.values())));
+            }
+            if (at >= root.path("pageCount").asInt(1)) break;
+        }
+        return out;
+    }
+
+    @org.springframework.beans.factory.annotation.Value("${derli.amazon-auth-url:https://api.amazon.com}")
+    private String amazonAuthUrl;
+    @org.springframework.beans.factory.annotation.Value("${derli.amazon-url:https://sellingpartnerapi-eu.amazon.com}")
+    private String amazonUrl;
+    @org.springframework.beans.factory.annotation.Value("${derli.idefix-url:https://merchantapi.idefix.com}")
+    private String idefixUrl;
     @org.springframework.beans.factory.annotation.Value("${derli.n11-url:https://api.n11.com}")
     private String n11Url;
     @org.springframework.beans.factory.annotation.Value("${derli.hepsiburada-url:https://oms-external.hepsiburada.com}")

@@ -48,6 +48,9 @@ derli:
     client-secret: ${DERLI_JIRA_CLIENT_SECRET:}
     auth-url: ${DERLI_JIRA_AUTH_URL:https://auth.atlassian.com}
     api-url: ${DERLI_JIRA_API_URL:https://api.atlassian.com}
+  google:                                        # Google İşletme Profili: Google'ın onayladığı OAuth uygulaması (docs/google-isletme-profili.md); boşsa "Google ile bağlan" çıkmaz
+    client-id: ${DERLI_GOOGLE_CLIENT_ID:}
+    client-secret: ${DERLI_GOOGLE_CLIENT_SECRET:}
   tenancy:                                       # online kullanım: firma başına ayrı veritabanı. Kapalıyken (on-prem) bir kurulum tek firmadır
     enabled: ${DERLI_TENANCY:false}
     domain: ${DERLI_DOMAIN:localhost}            # firmalar <ad>.<domain> adresinden girer; bu adresin kendisi ana sayfadır ve kayıt oradan yapılır
