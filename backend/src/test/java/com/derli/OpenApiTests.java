@@ -158,6 +158,9 @@ class OpenApiTests extends Api {
 
         List<String> names = JsonPath.read(rpc(reader, "tools/list", "{}"), "$.result.tools[*].name");
         assertThat(names).contains("musteri_ara", "satislar").doesNotContain("musteri_ac", "teklif_ac", "servis_kayitlari");
+        // Sonradan eklenen ekranların araçları da aynı yetki kuralına uyar: satış yetkisi olan kanal siparişlerini görür, satınalma yetkisi olmayan gelen faturaları görmez
+        assertThat(names).contains("kanal_siparisleri", "kanal_siparisi_getir").doesNotContain("gelen_faturalar");
+        assertThat(JsonPath.<Boolean>read(rpc(reader, "tools/call", "{\"name\":\"kanal_siparisleri\",\"arguments\":{}}"), "$.result.isError")).isFalse();
 
         String found = rpc(reader, "tools/call", "{\"name\":\"musteri_ara\",\"arguments\":{\"q\":\"MCP Müşterisi " + n + "\"}}");
         assertThat(JsonPath.<Boolean>read(found, "$.result.isError")).isFalse();

@@ -161,6 +161,12 @@ public class Tools {
             new Tool("satislar", "Teklifler ve satışlar", "Teklifleri ve satışları arar.", Access.SATIS, false,
                     schema(List.of(), "q", Q, "musteriId", CUSTOMER, "baslangic", FROM, "bitis", TO, "sayfa", PAGE), (a, t) -> t.list("/api/sales/page", a, "durum")),
             new Tool("satis_getir", "Teklif ya da satış", "Bir teklifin ya da satışın kalemleri ve durumu.", Access.SATIS, false, ID, (a, t) -> t.get("/api/sales/" + id(a, "id"), Map.of())),
+            new Tool("gelen_faturalar", "Gelen faturalar", "Tedarikçilerin kestiği, entegratörden gelen ya da yüklenen e-Faturalar. NEW: alışa çevrilmeyi bekleyen, DONE: alışa çevrilen, IGNORED: yok sayılan.", Access.SATINALMA, false,
+                    schema(List.of(), "durum", pick("Durum", "NEW", "DONE", "IGNORED")), (a, t) -> t.get("/api/incoming", Map.of("status", a.get("durum") == null ? "NEW" : String.valueOf(a.get("durum"))))),
+            new Tool("gelen_fatura_getir", "Gelen fatura", "Bir gelen faturanın tedarikçisi, tutarı ve kalemleri; kalemin hangi ürünle eşleştiği.", Access.SATINALMA, false, ID, (a, t) -> t.get("/api/incoming/" + id(a, "id"), Map.of())),
+            new Tool("kanal_siparisleri", "Pazaryeri ve e-ticaret siparişleri", "Satış kanallarından (pazaryeri, e-ticaret sitesi) gelen siparişler. NEW: ürünü seçilmeyi bekleyen, DONE: satışa dönen, IGNORED: yok sayılan.", Access.SATIS, false,
+                    schema(List.of(), "durum", pick("Durum", "NEW", "DONE", "IGNORED")), (a, t) -> t.get("/api/channels/orders", Map.of("status", a.get("durum") == null ? "NEW" : String.valueOf(a.get("durum"))))),
+            new Tool("kanal_siparisi_getir", "Kanal siparişi", "Bir kanal siparişinin alıcısı, tutarı ve kalemleri; kalemin hangi ürünle eşleştiği.", Access.SATIS, false, ID, (a, t) -> t.get("/api/channels/orders/" + id(a, "id"), Map.of())),
             new Tool("rapor_kaynaklari", "Rapor kaynakları", "Özet rapor için kullanılabilecek kaynakları, her kaynağın boyutlarını (satır ve sütun olabilecek alanlar) ve ölçülerini listeler. rapor_calistir'dan önce çağrılır.",
                     null, false, schema(List.of()), (a, t) -> t.get("/api/pivot/sources", Map.of())),
             new Tool("rapor_calistir", "Rapor çalıştır", "Bir kaynağı satıra (ve istenirse sütuna) göre gruplayıp ölçüyü hesaplar: 'aylara göre satış', 'müşteriye göre ciro', 'teknisyene göre servis sayısı' gibi sorular bununla cevaplanır. "
