@@ -30,6 +30,9 @@ public class Guide {
         return new Screen(key, name, desc, listPath, area, module, findPath, findTitle, recordPath);
     }
 
+    /** Yalnızca yöneticinin açabildiği ekranlar için bölüm yerine yazılır. */
+    private static final String ADMIN = "yonetici";
+
     public static final List<Screen> SCREENS = List.of(
             record("musteri", "Müşteri kartı", "Adı verilen müşterinin kartı. sekme: hareket (hesap hareketleri), fatura, servis, cihaz, verilen. 'tahsilat' istenirse islem=tahsilat, ekstre istenirse islem=ekstre", Access.MUSTERI, null, "/api/customers/page", "title", "/musteriler/{id}", "/musteriler"),
             page("musteriler", "Müşteri listesi", "Müşteriler. q ile arama; durum: borclu (borcu olanlar), gecikmis (vadesi geçmiş borcu olanlar)", "/musteriler", Access.MUSTERI, null),
@@ -59,6 +62,9 @@ public class Guide {
             page("firsatlar", "Fırsatlar", "Fırsat takibi", "/firsatlar", Access.FIRSAT, Modules.FIRSAT),
             page("uretim", "Üretim emirleri", "Üretim emirleri", "/uretim", Access.URETIM, Modules.URETIM),
             page("bilgi", "Bilgi defteri", "Nasıl yapılır yazıları ve arıza çözümleri", "/bilgi", Access.BILGI, null),
+            page("otomasyon", "Otomasyon kuralları", "Var olan otomasyon kurallarının listesi", "/ayarlar/otomasyon", ADMIN, null),
+            page("otomasyon_kural", "Yeni otomasyon kuralı", "'Şu olunca şunu yap' isteği: hatırlat, haber ver, müşteriye e-posta gönder. Kural formu dolu açılır, kullanıcı gözden geçirip kendisi kaydeder. "
+                    + "tetik: aşağıdaki tetikleyici anahtarlarından biri (zorunlu); gun: kaç gün (tetikleyici gün istiyorsa); tutar: en az tutar; eylem: NOTIFY (bildirim), EMAIL_CUSTOMER (müşteriye e-posta), EMAIL (belirli adrese e-posta), WEBHOOK (bir adrese haber), ORDER (sipariş taslağı; yalnız stok azalınca)", "/ayarlar/otomasyon", ADMIN, null),
             page("rapor", "Rapor", "Sayı ve toplam soruları: 'aylara göre satış', 'müşteriye göre ciro', 'teknisyene göre servis sayısı', 'en çok satan ürünler'. kaynak, satir, olcu zorunlu; sutun ve donem isteğe bağlı. Anahtarlar aşağıdaki rapor kaynaklarından seçilir", "/raporlar", null, null));
 
     private final Inner inner;
@@ -75,9 +81,22 @@ public class Guide {
 
     /** Kullanıcının açabildiği ekranlar. */
     public List<Screen> visible() {
-        return SCREENS.stream().filter(s -> (s.module() == null || modules.has(s.module())) && (s.area() == null ? access.office() : access.can(s.area())))
+        return SCREENS.stream().filter(s -> (s.module() == null || modules.has(s.module())) && (s.area() == null ? access.office() : s.area().equals(ADMIN) ? admin() : access.can(s.area())))
                 // Rapor kurabileceği bir kaynağı olmayana rapor ekranı önerilmez
                 .filter(s -> !s.key().equals("rapor") || hasSources()).toList();
+    }
+
+    private static boolean admin() {
+        var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        return auth != null && auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
+    }
+
+    /** Açık uygulamaların otomasyon tetikleyicileri: anahtar ve ad. Yalnız yönetici okuyabilir. */
+    @SuppressWarnings("unchecked")
+    private List<Map<String, Object>> triggers() {
+        Inner.Result r = inner.get("/api/automation/options", Map.of());
+        if (!r.ok()) return List.of();
+        return (List<Map<String, Object>>) ((Map<String, Object>) json.readValue(r.text(), Object.class)).get("triggers");
     }
 
     private boolean hasSources() {
@@ -99,6 +118,10 @@ public class Guide {
         props.put("sutun", Map.of("type", "string", "description", "Raporun sütun boyutunun anahtarı"));
         props.put("olcu", Map.of("type", "string", "description", "Raporun ölçüsünün anahtarı"));
         props.put("donem", Map.of("type", "string", "description", "Raporun dönemi", "enum", List.of("bu-ay", "gecen-ay", "bu-yil", "gecen-yil", "son-12", "hepsi")));
+        props.put("tetik", Map.of("type", "string", "description", "Otomasyon kuralının tetikleyici anahtarı"));
+        props.put("gun", Map.of("type", "integer", "description", "Otomasyon kuralında gün sayısı"));
+        props.put("tutar", Map.of("type", "number", "description", "Otomasyon kuralında en az tutar"));
+        props.put("eylem", Map.of("type", "string", "description", "Otomasyon kuralının yapacağı iş", "enum", List.of("NOTIFY", "EMAIL_CUSTOMER", "EMAIL", "WEBHOOK", "ORDER")));
         props.put("baslik", Map.of("type", "string", "description", "Açılan şeyin kullanıcıya gösterilecek kısa adı, örn. 'Aylara göre satışlar'"));
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("type", "object");
@@ -126,6 +149,10 @@ public class Guide {
                     out.append("\n");
                 }
             }
+        }
+        if (screens.stream().anyMatch(s -> s.key().equals("otomasyon_kural"))) {
+            out.append("\nOtomasyon tetikleyicileri (anahtar: ad; gün isteyenlerde gün sorusu):\n");
+            for (Map<String, Object> t : triggers()) out.append("- ").append(t.get("key")).append(": ").append(t.get("name")).append(t.get("daysLabel") == null ? "" : "; gün: " + t.get("daysLabel")).append("\n");
         }
         return out.toString();
     }
@@ -177,6 +204,16 @@ public class Guide {
             String url = "/raporlar?kaynak=" + enc(str(a, "kaynak")) + "&satir=" + enc(str(a, "satir")) + "&olcu=" + enc(str(a, "olcu"))
                     + (str(a, "sutun") == null ? "" : "&sutun=" + enc(str(a, "sutun"))) + (str(a, "donem") == null ? "" : "&donem=" + enc(str(a, "donem")));
             return new Target(title + " açılıyor.", url, List.of());
+        }
+        if (s.key().equals("otomasyon_kural")) {
+            // Kural kaydedilmez: form dolu açılır, yönetici gözden geçirip kendisi kaydeder
+            String key = str(a, "tetik");
+            if (key == null || triggers().stream().noneMatch(t -> key.equals(t.get("key")))) return new Target("Yeni otomasyon kuralı: ne olunca çalışacağını seçin.", "/ayarlar/otomasyon?s=yeni", List.of());
+            List<String> more = new ArrayList<>();
+            if (a.get("gun") instanceof Number n && n.intValue() >= 0 && n.intValue() <= 3650) more.add("gun=" + n.intValue());
+            if (a.get("tutar") instanceof Number n && n.doubleValue() >= 0) more.add("tutar=" + new java.math.BigDecimal(n.toString()).stripTrailingZeros().toPlainString());
+            if (str(a, "eylem") != null && List.of("NOTIFY", "EMAIL_CUSTOMER", "EMAIL", "WEBHOOK", "ORDER").contains(str(a, "eylem"))) more.add("eylem=" + str(a, "eylem"));
+            return new Target(title + ": form hazır, gözden geçirip kaydedin.", "/ayarlar/otomasyon?s=" + enc("yeni:" + key) + (more.isEmpty() ? "" : "&" + String.join("&", more)), List.of());
         }
         if (s.findPath() != null) {
             String q = str(a, "q");

@@ -376,6 +376,7 @@ public class Assistant {
             - Sayı, toplam, karşılaştırma ve "en çok, en az, aylara göre" sorularında "rapor" ekranını seç; kaynak, satır ve ölçü anahtarlarını aşağıdaki listeden seç, listede olmayan anahtar uydurma.
             - Bir kişi ya da firma adı, ürün adı ya da belge numarası geçiyorsa onu olduğu gibi "q" alanına yaz; kaydı program bulur.
             - Kullanıcı bir işlem istiyorsa (fatura kes, teklif hazırla, servis kaydı aç, tahsilat gir) ilgili formu ya da kartı aç; işlemi kullanıcı kendisi tamamlar.
+            - "Şu olunca haber ver, hatırlat, e-posta gönder" gibi isteklerde "otomasyon_kural" ekranını seç; tetikleyiciyi listeden seç, günü ve eylemi doldur. Kuralı kullanıcı kaydeder.
             - Hiçbir ekran uymuyorsa aracı çağırma; neleri açabildiğini tek cümleyle, düz Türkçe söyle. Rakam ya da ad uydurma.
             """;
 

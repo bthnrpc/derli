@@ -330,6 +330,20 @@ class OpenApiTests extends Api {
         guideInput = "{\"ekran\":\"musteriler\",\"durum\":\"gecikmis\",\"baslik\":\"Gecikmiş alacaklar\"}";
         assertThat(JsonPath.<String>read(ok(post("/api/assistant/ask"), "{\"question\":\"gecikmiş alacaklarım\"}"), "$.url")).isEqualTo("/musteriler?f=gecikmis");
 
+        // Otomasyon: kural kaydedilmez, form dolu açılır; yalnız yönetici
+        long rules = jdbc.sql("select count(*) from automation_rule").query(Long.class).single();
+        guideInput = "{\"ekran\":\"otomasyon_kural\",\"tetik\":\"fatura.gecikti\",\"gun\":7,\"eylem\":\"NOTIFY\",\"baslik\":\"Geciken fatura hatırlatması\"}";
+        assertThat(JsonPath.<String>read(ok(post("/api/assistant/ask"), "{\"question\":\"vadesi 7 gün geçen faturayı bana haber ver\"}"), "$.url")).isEqualTo("/ayarlar/otomasyon?s=yeni%3Afatura.gecikti&gun=7&eylem=NOTIFY");
+        assertThat(aiRequests.get(aiRequests.size() - 1)).contains("Otomasyon tetikleyicileri").contains("fatura.gecikti");
+        guideInput = "{\"ekran\":\"otomasyon_kural\",\"tetik\":\"olmayan.tetik\",\"baslik\":\"Kural\"}";
+        assertThat(JsonPath.<String>read(ok(post("/api/assistant/ask"), "{\"question\":\"bir kural kur\"}"), "$.url")).isEqualTo("/ayarlar/otomasyon?s=yeni");
+        assertThat(jdbc.sql("select count(*) from automation_rule").query(Long.class).single()).isEqualTo(rules);
+        String seller = "satici" + n;
+        ok(post("/api/users"), "{\"username\":\"" + seller + "\",\"fullName\":\"Satıcı " + n + "\",\"roleId\":" + TestRoles.id(jdbc, "Satış temsilcisi") + ",\"active\":true,\"password\":\"deneme-sifre-1\"}");
+        guideInput = "{\"ekran\":\"otomasyon_kural\",\"tetik\":\"fatura.gecikti\",\"baslik\":\"Kural\"}";
+        assertThat(JsonPath.<Object>read(as(seller, post("/api/assistant/ask"), "{\"question\":\"kural kur\"}").getContentAsString(StandardCharsets.UTF_8), "$.url")).isNull();
+        assertThat(aiRequests.get(aiRequests.size() - 1)).doesNotContain("Otomasyon tetikleyicileri").doesNotContain("- otomasyon_kural:");
+
         // Birden çok eşleşme: adlar yalnızca kullanıcıya gösterilir, yapay zekâya ikinci istek gitmez
         ok(post("/api/customers"), "{\"title\":\"" + name + " Şube\",\"withholdingCode\":null,\"paymentDays\":30,\"active\":true}");
         before = aiRequests.size();

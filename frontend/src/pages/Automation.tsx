@@ -70,6 +70,8 @@ function Pick({ o, onPick, onClose }: { o: Options; onPick: (sub: string) => voi
 
 function RuleForm({ o, t, rule, sample, busy, onClose, onSubmit }: { o: Options; t: Trigger; rule?: Rule; sample?: Sample; busy: boolean; onClose: () => void; onSubmit: (body: unknown) => void }) {
   const noCustomer = t.key === 'stok.azaldi' || t.key === 'parti.sonkullanma';
+  // Soruyla sor kutusu formu adresteki değerlerle dolu açar (gün, tutar, eylem); kuralı kullanıcı gözden geçirip kaydeder
+  const url = new URLSearchParams(window.location.search);
   const fields: FieldSpec[] = [
     { name: 'name', label: 'Kuralın adı', required: true },
     ...(t.daysLabel ? [{ name: 'days', label: t.daysLabel, type: 'int' as const, required: true, half: true }] : []),
@@ -86,7 +88,8 @@ function RuleForm({ o, t, rule, sample, busy, onClose, onSubmit }: { o: Options;
     { name: 'active', label: 'Kural açık', type: 'check', hint: 'Kapalı kural çalışmaz, silinmez.' },
   ];
   const initial = rule ? { ...rule, roleId: rule.target === 'ROLE' ? String(rule.targetId) : '', userId: rule.target === 'USER' ? String(rule.targetId) : '', target: rule.target ?? 'ADMINS' }
-    : { name: sample?.name ?? t.name, days: sample?.days ?? (t.daysLabel ? 7 : 0), minAmount: sample?.minAmount, action: sample?.action ?? 'NOTIFY', target: sample?.target ?? 'ADMINS', subject: sample?.subject, message: sample?.message ?? t.sample,
+    : { name: sample?.name ?? t.name, days: sample?.days ?? (url.get('gun') ? Number(url.get('gun')) : t.daysLabel ? 7 : 0), minAmount: sample?.minAmount ?? (url.get('tutar') ? Number(url.get('tutar')) : undefined),
+      action: sample?.action ?? (o.actions.some((a) => a.key === url.get('eylem')) ? url.get('eylem')! : 'NOTIFY'), target: sample?.target ?? 'ADMINS', subject: sample?.subject, message: sample?.message ?? t.sample,
       repeatDays: sample?.repeatDays ?? 0, active: true };
   return <FormPage title={rule ? rule.name : 'Yeni kural'} sub={`${t.event ? 'Olduğu anda' : 'Her sabah'}: ${t.name}`} busy={busy} onClose={onClose} fields={fields} initial={initial}
     extra={!o.mailReady && <p className="muted">E-posta hesabı girilmemiş; e-posta gönderen kural çalışmaz. <Link to="/ayarlar/eposta"><u>E-posta ayarı</u></Link></p>}
