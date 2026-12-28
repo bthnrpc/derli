@@ -13,7 +13,7 @@
    "key": "satis",
    "name": "Satış",
    "tag": "Tekliften faturaya",
-   "text": "Teklif onaylanınca satışa, satış tek dokunuşla faturaya döner. İade, fiyat listesi ve irsaliye aynı yerde."
+   "text": "Teklif onaylanınca satışa, satış tek dokunuşla faturaya döner. e-Faturanız kendi entegratörünüz üzerinden gider. İade, fiyat listesi ve irsaliye aynı yerde."
   },
   {
    "key": "stok",
@@ -31,13 +31,13 @@
    "key": "finans",
    "name": "Finans",
    "tag": "Para nerede, görün",
-   "text": "Kasa, banka, çek ve senet, nakit akışı ve kazanç. Banka ekstresini yapıştırın, hareketler tahsilata ve ödemeye dönsün."
+   "text": "Kasa, banka, çek ve senet, nakit akışı ve kazanç. Banka ekstresini yapıştırın, hareketler işlensin; ay sonunda mali müşavirinize tek dosya verin."
   },
   {
    "key": "satinalma",
    "name": "Satınalma",
    "tag": "Alınan nereye gitti",
-   "text": "Sipariş, alış, tedarikçi, bütçe ve demirbaş. Ne sipariş edildi, ne kadarı geldi, harcama hangi işin; hepsi belli."
+   "text": "Sipariş, alış, tedarikçi, bütçe ve demirbaş. Tedarikçinin e-Faturası elle yazılmadan alışa döner; ne sipariş edildi, ne kadarı geldi, hepsi belli."
   },
   {
    "key": "proje",
@@ -261,6 +261,14 @@
   {
    "q": "Ön muhasebe ve cari hesap takibi yapabilir miyim?",
    "a": "Evet. Müşteri ve tedarikçi bakiyeleri, vade, tahsilat ve ödeme, çek ve senet, kasa ve banka, hesap ekstresi ve kazanç raporu programın içindedir. Resmî defter ve bordro için muhasebecinizin kullandığı programla birlikte çalışır."
+  },
+  {
+   "q": "e-Fatura kesebilir miyim?",
+   "a": "Evet. e-Fatura hizmetini aldığınız entegratörün bağlantı bilgisini bir kez girersiniz; kestiğiniz fatura oradan gönderilir, size kesilen faturalar da programa gelir ve tek dokunuşla alışa döner. Uyumsoft, EDM ve Nilvera ile doğrudan bağlantı vardır. Başka bir entegratörle çalışıyorsanız fatura dosyasını indirip entegratörünüzün ekranından gönderir, gelen faturaları dosya olarak yüklersiniz. Kontörü entegratörünüzden kendiniz alırsınız."
+  },
+  {
+   "q": "Mali müşavirimle nasıl çalışırım?",
+   "a": "Derlip günlük işinizi yürütür; resmî defteri mali müşaviriniz kendi programında tutmaya devam eder. Ay sonunda faturaları, kasa ve banka hareketlerini, cari bakiyeleri ve KDV özetini tek dosya olarak indirip gönderirsiniz. İsterseniz müşavirinize yalnızca gören bir kullanıcı açarsınız; her şeyi kendisi görür, dosyayı kendisi indirir, hiçbir kaydı değiştiremez."
   },
   {
    "q": "Mevcut müşteri ve ürün listemi aktarabilir miyim?",

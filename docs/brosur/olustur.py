@@ -22,6 +22,9 @@ ai = [('Yazın, ekran açılsın', '“Gecikmiş alacaklarımı göster”, “b
       ('Karar sizde', 'Yapay zekâ her firmada kapalı gelir; yöneticiniz açar. Hangi bilgilerin hiç verilmeyeceğini siz seçersiniz; kimin ne sorduğu kayıt altındadır.'),
       ('Cevap da yazsın isterseniz', 'Dilerseniz yapay zekâ cevabı cümleyle yazar. O zaman yalnızca tutar ve tarihler gider; adlar takma adla gönderilir, cevap size gerçek adlarla gösterilir.'),
       ('Kendi yapay zekânızla da çalışır', 'Kullandığınız yapay zekâ aracını Derlip\'e bağlayın ya da kendi modelinizi gösterin. Bağlanan araç, bağlayan kişinin yetkisi kadar görür; fatura kesemez, kayıt silemez.')]
+acct = [('e-Faturanız kendi entegratörünüzle', 'Entegratörünüzün bağlantı bilgisini bir kez girin; kestiğiniz fatura oradan gitsin. Kontörü nereden alacağınıza siz karar verirsiniz.'),
+        ('Gelen faturayı elle yazmayın', 'Tedarikçinin kestiği e-Fatura programa gelir, tek dokunuşla alışa döner. Kalemi bir kez eşlersiniz, sonrakinde hazır gelir.'),
+        ('Ay sonunda müşavire tek dosya', 'Faturalar, kasa, banka, cari bakiyeler ve KDV özeti tek dosyada. Dilerseniz müşaviriniz yalnızca gören kendi kullanıcısıyla baksın.')]
 page = lambda cls, body: f'<section class="page {cls}">{body}</section>'
 foot = lambda n: f'<footer><span class="brand small">derlip</span><span>derlip.com</span><span>{n}</span></footer>'
 out = f'''<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>Derlip tanıtım broşürü</title><style>
@@ -54,6 +57,7 @@ footer .brand {{ color: #0a3d50; font-size: 11pt; }}
 .ai {{ margin-top: 2mm; padding: 7mm 7mm 6mm; background: #0a3d50; color: #fff; }} .ai h2 {{ color: #fff; margin-bottom: 1mm; }} .ai .sub {{ color: #cfe3eb; font-size: 9.6pt; margin-bottom: 4mm; }}
 .ai .grid3 {{ margin: 0; gap: 4mm 7mm; }} .ai h3 {{ color: #ffc845; font-size: 10.2pt; }} .ai p {{ font-size: 8.7pt; line-height: 1.4; color: #dbe9ef; }}
 .small-lead {{ color: #51636f; font-size: 9.8pt; margin-bottom: 4mm; max-width: 170mm; }} .tight {{ margin-bottom: 6mm; }} .box3 {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 4mm; margin-bottom: 6mm; }}
+.strip {{ margin-top: 5mm; padding: 3.5mm 5mm; background: #0a3d50; color: #dbe9ef; font-size: 9.2pt; line-height: 1.4; }} .strip b {{ color: #ffc845; }}
 .stamp {{ margin-top: 7mm; height: 26mm; padding: 3mm 4mm; border: 0.3mm dashed #9fb3bf; color: #7a8a95; font-size: 8.5pt; }}
 </style></head><body>
 {page('cover', f"""<div class="brand">derlip</div>
@@ -70,11 +74,11 @@ footer .brand {{ color: #0a3d50; font-size: 11pt; }}
 <h2>Neden Derlip?</h2><div class="grid3 tight">{''.join(f'<div class="val"><h3>{e(v["name"])}</h3><p>{e(v["text"])}</p></div>' for v in d['values'])}</div>
 <div class="ai"><h2>Yapay zekâ, kayıtlarınız sizde kalarak</h2><p class="sub">Kişisel verilerin korunması gözetilerek tasarlandı: yapay zekâdan yararlanmak için kayıtlarınızı elden çıkarmanız gerekmez. Neyin gidip neyin gitmeyeceğine siz karar verirsiniz.</p>
 <div class="grid3">{''.join(f'<div><h3>{e(t)}</h3><p>{e(x)}</p></div>' for t, x in ai)}</div></div>{foot(3)}""")}
-{page('', f"""<h2>Sektörünüzün diliyle</h2><p class="lead">{e(d['sectorsLead'])}</p>
+{page('', f"""<h2>Sektörünüzün diliyle</h2><p class="lead" style="margin-bottom:4mm">Kayıt olurken işinizi seçersiniz; uygulamalar ve hazır tanımlar ona göre gelir.</p>
 <div class="grid3" style="margin-bottom:0">{''.join(f'<div class="sec"><h3>{e(s["name"])}</h3><p>{e(s["text"])}</p></div>' for s in d['sectors'])}</div>
-<div class="two"><div class="panel"><h3>Bulutta</h3><p>Kaydolun, firmanız bir dakikada kendi adresinde açılsın. Kurulum, yedek ve güncelleme bizde; siz yalnızca işinize bakın.</p></div>
-<div class="panel"><h3>Kendi sunucunuzda</h3><p>Aynı programı şirketinizin içine kurduralım; bütün kayıtlar sizde dursun. İkisinde de ekranlar ve özellikler aynıdır.</p></div></div>
-<div class="two"><div class="start"><h3>Başlamak üç adım</h3><ol><li><b>derlip.com</b> adresinden firmanızı açın, işinizi seçin.</li><li>Müşteri ve ürün listenizi Excel'den yapıştırın.</li><li>Ekibinizi ekleyin, yetkilerini verin; aynı gün çalışmaya başlayın.</li></ol></div>
+<h2 style="margin-top:5mm;font-size:15pt">Mali müşavirinizle birlikte</h2><div class="box3" style="margin-bottom:0">{''.join(f'<div class="box"><h3>{e(t)}</h3><p>{e(x)}</p></div>' for t, x in acct)}</div>
+<div class="strip"><b>Bulutta ya da kendi sunucunuzda.</b> Kaydolun, firmanız bir dakikada kendi adresinde açılsın; kurulum, yedek ve güncelleme bizde. Dilerseniz aynı programı şirketinizin içine kuralım, bütün kayıtlar sizde dursun.</div>
+<div class="two" style="margin-top:5mm"><div class="start"><h3>Başlamak üç adım</h3><ol><li><b>derlip.com</b> adresinden firmanızı açın, işinizi seçin.</li><li>Müşteri ve ürün listenizi Excel'den yapıştırın.</li><li>Ekibinizi ekleyin, yetkilerini verin; aynı gün çalışmaya başlayın.</li></ol></div>
 <div><h3>10 gün ücretsiz deneyin</h3><p style="font-size:9.2pt;color:#51636f">Deneme bittiğinde kayıtlarınız silinmez; devam etmeye karar verdiğinizde kaldığınız yerden sürdürürsünüz.</p><div class="stamp">İletişim</div></div></div>{foot(4)}""")}
 </body></html>'''
 open(os.path.join(here, 'derlip-brosur.html'), 'w', encoding='utf-8', newline='\n').write(out)
