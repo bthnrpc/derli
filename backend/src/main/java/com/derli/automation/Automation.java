@@ -40,6 +40,8 @@ import org.springframework.web.bind.annotation.*;
 public class Automation {
     static final int CAP = 200;
     static final String DAILY = "zaman.hersabah";
+    /** Kayda bağlı olmayan işler: yalnızca "Her sabah" tetikleyicisiyle kullanılır. Yenisi buraya ve ACTIONS'a yazılır. */
+    static final java.util.Set<String> DAILY_ACTIONS = java.util.Set.of("FETCH_INCOMING", "FETCH_ORDERS");
     private static final String OPEN_TICKET = "t.status in ('OPEN','IN_PROGRESS','WAITING_PART')";
 
     /**
@@ -99,7 +101,7 @@ public class Automation {
                             + "from stock_unit u join product p on p.id = u.product_id where u.left_qty > 0 and u.expires_on <= current_date + :days",
                     "{belge}: son kullanma tarihi {tarih}, stokta {miktar}"),
             // Kayda bağlı olmayan iş: her sabah bir kez çalışır (o günün tek "kaydı" günün kendisidir)
-            new Trigger(DAILY, Modules.SATINALMA, false, "Her sabah", "Her sabah bir kez çalışır; kayda bağlı olmayan işler içindir", null, null, "DAY", "/alislar/gelen?gun=",
+            new Trigger(DAILY, null, false, "Her sabah", "Her sabah bir kez çalışır; kayda bağlı olmayan işler içindir", null, null, "DAY", "/alislar/gelen?gun=",
                     "select (current_date - date '2000-01-01')::bigint as id, 'Her sabah' as doc, null::bigint as customer_id, null::varchar as customer, null::varchar as email, null::numeric as amount, null::bigint as owner_id, current_date as day",
                     "Gelen faturalar alındı"),
             // Olaya bağlı tetikleyiciler: olduğu anda çalışır
@@ -140,6 +142,7 @@ public class Automation {
             new Action("EMAIL", "Belirli bir adrese e-posta gönder", "Örn. muhasebeciye ya da yöneticiye"),
             new Action("WEBHOOK", "Bir adrese haber ver", "Başka bir programa (internet siteniz, kendi yazılımınız) kaydın bilgisi gönderilir"),
             new Action("FETCH_INCOMING", "Gelen e-Faturaları entegratörden al", "Yeni faturalar Satınalma > Gelen faturalar'a düşer; alışa siz çevirirsiniz. Elle alınmış fatura yeniden gelmez"),
+            new Action("FETCH_ORDERS", "Pazaryeri ve e-ticaret siparişlerini al", "Açık satış kanallarındaki yeni siparişler alınır; ürünleri eşleşen sipariş kendiliğinden satışa döner"),
             new Action("ORDER", "Sipariş taslağına ekle", "Azalan ürün tedarikçisinin sipariş taslağına eklenir; siparişi siz gözden geçirip verirsiniz"));
 
     /** Hazır kural önerisi: formu doldurur, kendiliğinden kural açmaz. Yalnızca tetikleyicisinin uygulaması açıkken önerilir. */
@@ -155,6 +158,7 @@ public class Automation {
             new Sample("Tahsilat girilince müşteriye teşekkür et", "tahsilat.girildi", 0, null, "EMAIL_CUSTOMER", null, 0, "Ödemeniz alındı", null),
             new Sample("5 gündür bekleyen teklifi hatırlat", "teklif.bekliyor", 5, null, "NOTIFY", "OWNER", 5, null, null),
             new Sample("Gelen e-Faturaları her sabah al", DAILY, 0, null, "FETCH_INCOMING", null, 0, null, "Gelen faturalar alındı"),
+            new Sample("Pazaryeri siparişlerini her sabah al", DAILY, 0, null, "FETCH_ORDERS", null, 0, null, "Siparişler alındı"),
             new Sample("Yeni gelen faturayı haber ver", "gelen.fatura", 0, null, "NOTIFY", "ADMINS", 0, null, null),
             new Sample("Yeni destek talebini haber ver", "destek.acildi", 0, null, "NOTIFY", "ADMINS", 0, null, null),
             new Sample("Dönmeyen kiralık ürünü haber ver", "kiralama.gecikti", 1, null, "NOTIFY", "ADMINS", 7, null, null));
@@ -168,6 +172,7 @@ public class Automation {
     private final com.derli.purchase.OrderController orders;
     private final com.derli.api.Outbound outbound;
     private final com.derli.purchase.IncomingController incoming;
+    private final com.derli.channel.ChannelController channels;
     private final tools.jackson.databind.ObjectMapper json;
 
     public record Rule(Long id, String name, String triggerKey, int days, BigDecimal minAmount, String action, String target, Long targetId, String email, String subject, String message, int repeatDays,
@@ -194,7 +199,7 @@ public class Automation {
     @GetMapping("/options")
     @Transactional(readOnly = true)
     Options options() {
-        List<Action> actions = ACTIONS.stream().filter(a -> !(a.key().equals("ORDER") || a.key().equals("FETCH_INCOMING")) || modules.has(Modules.SATINALMA)).toList();
+        List<Action> actions = ACTIONS.stream().filter(a -> !(a.key().equals("ORDER") || a.key().equals("FETCH_INCOMING")) || modules.has(Modules.SATINALMA)).filter(a -> !a.key().equals("FETCH_ORDERS") || modules.has(Modules.SATIS)).toList();
         List<Trigger> triggers = TRIGGERS.stream().filter(this::open).map(t -> new Trigger(t.key(), t.module(), t.event(), t.name(), t.desc(), t.daysLabel(), t.amountLabel(), t.entity(), t.link(), null, t.sample())).toList();
         Set<String> keys = new HashSet<>(triggers.stream().map(Trigger::key).toList());
         return new Options(triggers, actions, SAMPLES.stream().filter(s -> keys.contains(s.trigger()) && actions.stream().anyMatch(a -> a.key().equals(s.action()))).toList(),
@@ -258,7 +263,7 @@ public class Automation {
         if (!open(t)) throw ApiException.rule("Bu tetikleyicinin uygulaması açık değil");
         if (ACTIONS.stream().noneMatch(a -> a.key().equals(in.action()))) throw ApiException.notFound("Eylem");
         // "Her sabah" kayda bağlı değildir: yalnızca kayıt istemeyen işle kullanılır; o iş de başka tetikleyiciyle kullanılmaz
-        if (t.key().equals(DAILY) != in.action().equals("FETCH_INCOMING")) throw ApiException.rule(t.key().equals(DAILY) ? "\"Her sabah\" ile yalnızca gelen e-Faturaları alma işi kullanılır" : "Gelen e-Faturaları alma işi \"Her sabah\" ile kullanılır");
+        if (t.key().equals(DAILY) != DAILY_ACTIONS.contains(in.action())) throw ApiException.rule(t.key().equals(DAILY) ? "\"Her sabah\" ile yalnızca kayda bağlı olmayan işler (gelen faturaları ya da siparişleri alma) kullanılır" : "Bu iş \"Her sabah\" ile kullanılır");
         switch (in.action()) {
             case "NOTIFY" -> {
                 if (in.target() == null) throw ApiException.rule("Bildirimin kime gideceğini seçin");
@@ -413,6 +418,14 @@ public class Automation {
             if (r.action().equals("FETCH_INCOMING")) {
                 try {
                     result = incoming.pull(true).message();
+                    ok = true;
+                } catch (ApiException e) {
+                    result = e.getMessage();
+                    ok = false;
+                }
+            } else if (r.action().equals("FETCH_ORDERS")) {
+                try {
+                    result = channels.fetch().message();
                     ok = true;
                 } catch (ApiException e) {
                     result = e.getMessage();

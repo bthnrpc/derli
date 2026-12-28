@@ -21,6 +21,7 @@ import { PlanPage } from './pages/plan/PlanPage';
 import { Plans } from './pages/plan/Plans';
 import { NewProduct, ProductPage, Products } from './pages/Products';
 import { Incoming, IncomingPage } from './pages/Incoming';
+import { ChannelOrderPage, ChannelOrders, EDespatchPage } from './pages/Channels';
 import { NewPurchase, NewSupplier, PurchasePage, Purchases, SupplierPage, Suppliers } from './pages/Purchases';
 import { AssetPage, Assets, BudgetPage, Budgets, NewAsset, NewBudget } from './pages/Budgets';
 import { NewRequest, RequestPage, Requests } from './pages/Requests';
@@ -219,6 +220,9 @@ function Shell({ user }: { user: Me }) {
             <Route path="/satislar" element={<Sales />} />
             <Route path="/satislar/yeni" element={<NewSaleOrder />} />
             <Route path="/satislar/teklif" element={<NewSaleOrder quote />} />
+            <Route path="/satislar/kanal" element={<ChannelOrders />} />
+            <Route path="/satislar/kanal/:id" element={<ChannelOrderPage />} />
+            <Route path="/satislar/e-irsaliye/:id" element={<EDespatchPage />} />
             <Route path="/satislar/:id" element={<SalePage />} />
             <Route path="/satislar/:id/irsaliye" element={<DeliveryPage />} />
             <Route path="/fiyat-listeleri" element={<PriceLists />} />

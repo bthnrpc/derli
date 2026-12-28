@@ -442,6 +442,25 @@ Hedef müşteri muhasebesini dışarıdaki mali müşavire yaptıran firmadır. 
 - Kullanıcı sayısı sınırı: `UserController.seat`; etkin kullanıcı eklenirken ve pasif kullanıcı açılırken sorulur, servis kullanıcıları (API anahtarları) sayılmaz. Sınır dolunca var olanlar çalışmaya devam eder. Boşsa sınır yoktur; tek firmalı kurulumda hiç uygulanmaz.
 - Yapay zekâ soru hakkı: kurulumun anahtarıyla günlük soru sayısı firma başına verilebilir (`Assistant.platformLimit`); boşsa kurulumun varsayılanı (`DERLI_AI_DAILY`). Ek hak satan platform yöneticisi sayıyı elle büyütür; ödeme sistemi yoktur. Deneme firması yine kurulumun anahtarını kullanamaz; kendi anahtarını giren firmada sınır uygulanmaz.
 
+### e-İrsaliye (`integration/EDespatchController`, satış sayfasındaki Teslimat kartından; özellik `sevk`)
+
+- e-İrsaliye ayrı bir bağlantı değildir: e-Fatura ile aynı entegratör hesabından gider (`EInvoiceProvider.sendDespatch`, `despatchStatus`). Neyin teslim edildiğini `DeliveryController` tutar; `EDespatchController` yalnızca resmî belgeyi (`Ubl.despatch`, temel irsaliye, sevk) üretir, gönderir ve durumunu sorar. Kayıt `edespatch` tablosundadır (irsaliye başına bir satır).
+- **Taşıyan zorunludur:** ya sürücü (ad, soyad, TC no) ve plaka, ya da taşıyıcı firma (unvan, vergi no). Numara taşıyan ilk kaydedildiğinde verilir (`IRS` + yıl + 9 hane) ve değişmez. Gönderilmiş belge değiştirilmez; cevapsız kalan gönderim "gönderiliyor" kalır, "Durumu sorgula" ile netleşir.
+- Doğrudan gönderim: Uyumsoft (ayrı servis `DespatchIntegration`, aynı kullanıcı) ve Nilvera. EDM'nin e-İrsaliye servis tanımı bulunamadı; EDM'de ve bağlantısı olmayan entegratörlerde belge dosya olarak indirilir. **Belge Gelir İdaresi'nin şemasına karşı doğrulanmadı, hiçbir entegratörde gerçek hesapla denenmedi.** Gelen e-İrsaliye ve irsaliye yanıtı yok.
+
+### Satış kanalları: pazaryeri ve e-ticaret (`channel/ChannelController`, Ayarlar > Satış kanalları, `/satislar/kanal`, bölüm `satis`)
+
+- Kanal para, stok ve cari tutmaz: siparişi okur, satışı `SaleService.create` açar. Bağlantı `sales_channel` tablosundadır (gizli anahtar `Vault` ile şifreli, cevapta dönmez; bağlantıyı yalnız yönetici değiştirir). Kanal kataloğu `ChannelController.KINDS`; yeni kanal oraya ve `read()` içindeki seçime yazılır, kendi siparişini ortak `Order` biçimine çevirir (tutar KDV dahil birim fiyat).
+- Şu an: Trendyol (resmî belgesine göre: işlenmeyi bekleyen paketler) ve WooCommerce (REST v3, "hazırlanıyor" siparişler). `PLANNED`: Hepsiburada, N11, ikas, IdeaSoft, Ticimax, Shopify (belgeleri okunamadı; uydurulmadı). **İkisi de gerçek hesapla denenmedi.**
+- **Akış:** sipariş `channel_order`'a düşer (kanal + sipariş kimliği tekil; ikinci kez alınmaz). Bütün kalemleri ürünle eşleşiyorsa satış kendiliğinden açılır; eşleşmeyen bekler, kullanıcı ürünü bir kez seçer (`channel_item`), sonrası hatırlanır. Eşleşme: önce seçilmiş eşleme, sonra stok kodu kanalın ürün koduna ya da barkoduna eşit olan ürün. Kendiliğinden çevirmede hata (stok yetersiz gibi) siparişi bekletir, diğerlerini durdurmaz.
+- **Müşteri:** kanal ayarı. `ONE` kanalın tek müşteri kartı (pazaryerinde parayı pazaryeri öder, alacak tek kartta doğru görünür; alıcının adı satışın notundadır), `EACH` alıcı başına kart (vergi numarası ya da e-postası aynı olan yeniden kullanılır).
+- Kendiliğinden alma otomasyon kuralıdır: "Her sabah" + "Pazaryeri ve e-ticaret siparişlerini al" (`FETCH_ORDERS`); elle alma `/satislar/kanal`'daki düğmedir, ikisi aynı yoldur (`fetch`). Kayda bağlı olmayan işler `Automation.DAILY_ACTIONS` kümesindedir.
+- Henüz yok: stok ve fiyatın kanala gönderilmesi, kanalda sonradan iptal edilen siparişin yansıması, kargo ve fatura bilgisinin kanala geri yazılması, günde birden sık alma, komisyon ve hakediş mutabakatı.
+
+### Banka bağlantısı neden yok
+
+Hesap hareketlerini bankadan kendiliğinden almak herkese açık değildir: açık bankacılık (hesap bilgisi hizmeti) Merkez Bankası'ndan izin almış ödeme kuruluşlarına açıktır; bankaların kurumsal servisleri ise banka banka sözleşmeyle verilir. Derlip bunu kendisi yapamaz; yolu, izinli bir aracı kuruluşla anlaşıp onun servisine bağlanmaktır (karar ve sözleşme kullanıcıda). O zamana kadar ekstre yapıştırılır.
+
 ## 16. Henüz olmayanlar
 
 - Üretimde iş istasyonu, rota, fire; çok seviyeli reçetenin tek emirde açılması. Depoda çıkışın depo seçilerek yapılması (kullanıcının deposu kuralı var). Seri numarasının satışta zorunlu tutulması. Portalda çevrim içi ödeme. Otomasyonda bir kurala birden çok eylem ve koşul birleştirme. Banka hesabına doğrudan bağlanma (ekstre yapıştırılır). Kayıtlı raporu ana ekrana kutu olarak koyma.

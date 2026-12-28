@@ -154,6 +154,7 @@ export function DeliveriesCard({ saleId, customer, active }: { saleId: number; c
         right={d.status === 'ISSUED' && <span className="inline"><PrintButton className="btn small" label="Yazdır" doc={{ kind: 'Sevk irsaliyesi', no: d.no, date: d.date, noPrices: true, noVat: true, net: 0, vat: 0, total: 0, note: d.note,
           extra: [...(d.carrier ? [['Taşıyan', d.carrier] as [string, string]] : [])], customer: { title: customer.title, address: d.address ?? customer.address },
           lines: d.lines.map((l) => ({ ...l, unitPrice: 0, vatRate: 0, net: 0 })) }} />
+          <Link className="btn small" data-view to={`/satislar/e-irsaliye/${d.id}?satis=${saleId}`}>e-İrsaliye</Link>
           <ConfirmButton className="btn small" label="İptal et" confirm="İptal et" disabled={send.isPending} question={`${d.no} iptal edilecek; kalemleri yeniden teslim edilebilir olur.`} onConfirm={() => send.mutate({ path: `/sales/deliveries/${d.id}/cancel` })} /></span>} />)}
       {v && !v.deliveries.length && <p className="muted">Henüz irsaliye kesilmedi.</p>}
     </Card>

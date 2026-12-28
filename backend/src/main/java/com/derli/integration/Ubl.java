@@ -44,7 +44,129 @@ public final class Ubl {
         }
     }
 
+    /** Taşıyan: ya sürücü (ad, soyad, TC no) ve plaka, ya da taşıyıcı firma (unvan, vergi no). */
+    public record Carrier(String plate, String driverName, String driverSurname, String driverIdNo, String carrierTitle, String carrierTaxNo) {}
+    public record DespatchLine(String name, BigDecimal qty, String unit) {}
+    public record Despatch(String no, UUID uuid, LocalDate date, java.time.LocalTime time, Party seller, Party buyer, String deliveryAddress, Carrier carrier, List<DespatchLine> lines, String note) {}
+
+    /**
+     * e-İrsaliye (UBL-TR DespatchAdvice, temel irsaliye, sevk). İmzayı entegratör ekler.
+     * Gelir İdaresi'nin şemasına karşı doğrulanmadı; ilk gönderim entegratörün deneme ortamında yapılmalı.
+     */
+    public static String despatch(Despatch d) {
+        try {
+            StringWriter out = new StringWriter();
+            XMLStreamWriter w = XMLOutputFactory.newFactory().createXMLStreamWriter(out);
+            w.writeStartDocument("UTF-8", "1.0");
+            w.writeStartElement("DespatchAdvice");
+            w.writeDefaultNamespace("urn:oasis:names:specification:ubl:schema:xsd:DespatchAdvice-2");
+            w.writeNamespace("cac", CAC);
+            w.writeNamespace("cbc", CBC);
+            new Writer(w).despatch(d);
+            w.writeEndElement();
+            w.writeEndDocument();
+            return out.toString();
+        } catch (XMLStreamException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     private record Writer(XMLStreamWriter w) {
+        void despatch(Despatch d) throws XMLStreamException {
+            text("UBLVersionID", "2.1");
+            text("CustomizationID", "TR1.2.1");
+            text("ProfileID", "TEMELIRSALIYE");
+            text("ID", d.no());
+            text("CopyIndicator", "false");
+            text("UUID", d.uuid().toString());
+            text("IssueDate", d.date().toString());
+            text("IssueTime", d.time().withNano(0).format(java.time.format.DateTimeFormatter.ISO_LOCAL_TIME));
+            text("DespatchAdviceTypeCode", "SEVK");
+            if (d.note() != null && !d.note().isBlank()) text("Note", d.note());
+            text("LineCountNumeric", String.valueOf(d.lines().size()));
+            party("DespatchSupplierParty", d.seller());
+            party("DeliveryCustomerParty", d.buyer());
+            open("Shipment");
+            text("ID", "1");
+            open("GoodsItem");
+            amount("ValueAmount", BigDecimal.ZERO);
+            close();
+            Carrier c = d.carrier();
+            if (present(c.plate()) || present(c.driverIdNo())) {
+                open("ShipmentStage");
+                if (present(c.plate())) {
+                    open("TransportMeans");
+                    open("RoadTransport");
+                    start("LicensePlateID");
+                    w.writeAttribute("schemeID", "PLAKA");
+                    w.writeCharacters(c.plate().replace(" ", "").toUpperCase(Locale.ROOT));
+                    w.writeEndElement();
+                    close();
+                    close();
+                }
+                if (present(c.driverIdNo())) {
+                    open("DriverPerson");
+                    text("FirstName", c.driverName());
+                    text("FamilyName", c.driverSurname());
+                    text("Title", "Şoför");
+                    text("NationalityID", c.driverIdNo());
+                    close();
+                }
+                close();
+            }
+            open("Delivery");
+            open("DeliveryAddress");
+            text("StreetName", present(d.deliveryAddress()) ? d.deliveryAddress() : d.buyer().address());
+            text("CitySubdivisionName", d.buyer().district());
+            text("CityName", d.buyer().city());
+            open("Country");
+            text("Name", "Türkiye");
+            close();
+            close();
+            if (present(c.carrierTaxNo())) {
+                open("CarrierParty");
+                open("PartyIdentification");
+                start("ID");
+                w.writeAttribute("schemeID", c.carrierTaxNo().length() == 11 ? "TCKN" : "VKN");
+                w.writeCharacters(c.carrierTaxNo());
+                w.writeEndElement();
+                close();
+                open("PartyName");
+                text("Name", c.carrierTitle());
+                close();
+                open("PostalAddress");
+                text("CitySubdivisionName", d.seller().district());
+                text("CityName", d.seller().city());
+                open("Country");
+                text("Name", "Türkiye");
+                close();
+                close();
+                close();
+            }
+            open("Despatch");
+            text("ActualDespatchDate", d.date().toString());
+            text("ActualDespatchTime", d.time().withNano(0).format(java.time.format.DateTimeFormatter.ISO_LOCAL_TIME));
+            close();
+            close();
+            close();
+            for (int i = 0; i < d.lines().size(); i++) {
+                DespatchLine l = d.lines().get(i);
+                open("DespatchLine");
+                text("ID", String.valueOf(i + 1));
+                start("DeliveredQuantity");
+                w.writeAttribute("unitCode", UNITS.getOrDefault(l.unit().toLowerCase(Locale.of("tr")), "C62"));
+                w.writeCharacters(l.qty().stripTrailingZeros().toPlainString());
+                w.writeEndElement();
+                open("OrderLineReference");
+                text("LineID", String.valueOf(i + 1));
+                close();
+                open("Item");
+                text("Name", l.name());
+                close();
+                close();
+            }
+        }
+
         void invoice(Doc d) throws XMLStreamException {
             text("UBLVersionID", "2.1");
             text("CustomizationID", "TR1.2");

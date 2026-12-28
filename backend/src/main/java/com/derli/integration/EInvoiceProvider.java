@@ -25,6 +25,18 @@ public interface EInvoiceProvider {
 
     record Incoming(String uuid, String xml) {}
 
+    /** e-İrsaliye gönderir, entegratördeki kimliğini döner. Entegratör desteklemiyorsa {@link Rejected} atar. */
+    default String sendDespatch(Despatch p) {
+        throw new Rejected(name() + " bağlantısında e-İrsaliye gönderme henüz yok. Dosyayı indirip entegratörünüzün ekranından yükleyebilirsiniz.");
+    }
+
+    default Status despatchStatus(String remoteId) {
+        return new Status("SENT", null);
+    }
+
+    /** alias: alıcının e-İrsaliye posta kutusu etiketi (boşsa entegratör kendisi bulur). */
+    record Despatch(String officialNo, String uuid, String xml, String buyerTaxNo, String buyerTitle, String alias) {}
+
     record Package(String profile, String alias, String officialNo, String uuid, String buyerTaxNo, String buyerTitle, String xml) {}
     /** state: SENT (işleniyor veya gitti), ACCEPTED, FAILED */
     record Status(String state, String message) {}

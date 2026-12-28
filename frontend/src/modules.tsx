@@ -58,7 +58,7 @@ export const MODULES: (Module & { needs?: string; office?: boolean; /** Yalnızc
   },
   {
     key: 'satis', area: 'satis', needs: 'satis', name: 'Satış', path: '/satislar', color: '#a3327a', desc: 'Teklif, satış ve fatura',
-    icon: 'M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h3', links: [['/satislar', 'Satışlar', [['/satislar', 'Satış listesi'], ['/satislar/yeni', 'Yeni satış'], ['/satislar/teklif', 'Yeni teklif']]], ['/faturalar', 'Faturalar'], ['/fiyat-listeleri', 'Fiyat listeleri'], ['/stok', 'Ürünler ve hizmetler'], ['/ayarlar/satis', 'Ayarlar']],
+    icon: 'M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h3', links: [['/satislar', 'Satışlar', [['/satislar', 'Satış listesi'], ['/satislar/yeni', 'Yeni satış'], ['/satislar/teklif', 'Yeni teklif'], ['/satislar/kanal', 'Kanal siparişleri']]], ['/faturalar', 'Faturalar'], ['/fiyat-listeleri', 'Fiyat listeleri'], ['/stok', 'Ürünler ve hizmetler'], ['/ayarlar/satis', 'Ayarlar']],
     status: (d) => (d.office?.toInvoice ? { text: `${d.office.toInvoice} iş fatura bekliyor`, alert: true } : { text: d.office?.draftInvoices ? `${d.office.draftInvoices} taslak fatura` : 'Bekleyen yok' }),
   },
   {

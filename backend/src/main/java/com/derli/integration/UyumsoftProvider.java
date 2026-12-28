@@ -23,11 +23,13 @@ class UyumsoftProvider implements EInvoiceProvider {
     private static final String NS = "http://tempuri.org/";
     private static final String WSSE = "http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd";
     private static final String WSU = "http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-utility-1.0.xsd";
-    private final RestClient http;
+    private final RestClient http, despatch;
     private final String user, password;
 
     UyumsoftProvider(String url, String user, String password) {
         this.http = EInvoiceProvider.client(url).build();
+        // e-İrsaliye servisi aynı sunucuda, adı farklıdır
+        this.despatch = EInvoiceProvider.client(url.endsWith("/Integration") ? url.substring(0, url.length() - "Integration".length()) + "DespatchIntegration" : url).build();
         this.user = user;
         this.password = password;
     }
@@ -105,7 +107,37 @@ class UyumsoftProvider implements EInvoiceProvider {
         return out;
     }
 
+    /** e-İrsaliye ayrı bir servistir (DespatchIntegration); aynı kullanıcıyla girilir. Belge UBL olarak kendi ad alanında taşınır. */
+    @Override
+    public String sendDespatch(Despatch p) {
+        String doc = p.xml().substring(p.xml().indexOf("<DespatchAdvice"));
+        Element r = call(despatch, "IDespatchIntegration", "SendDespatch", "<t:despatches><t:DespatchInfo LocalDocumentId=\"" + esc(p.officialNo()) + "\">" + doc
+                + "<t:TargetCustomer VknTckn=\"" + esc(p.buyerTaxNo()) + "\"" + (p.alias() == null || p.alias().isBlank() ? "" : " Alias=\"" + esc(p.alias()) + "\"") + " Title=\"" + esc(p.buyerTitle())
+                + "\"/></t:DespatchInfo></t:despatches>");
+        NodeList v = r.getElementsByTagNameNS(NS, "Value");
+        String id = v.getLength() == 0 ? "" : ((Element) v.item(0)).getAttribute("Id");
+        return id.isBlank() ? p.uuid() : id;
+    }
+
+    @Override
+    public Status despatchStatus(String remoteId) {
+        Element r = call(despatch, "IDespatchIntegration", "QueryOutboxDespatchStatus", "<t:despatchIds><t:string>" + esc(remoteId) + "</t:string></t:despatchIds>");
+        NodeList v = r.getElementsByTagNameNS(NS, "Value");
+        if (v.getLength() == 0) return new Status("SENT", "Entegratör bu belge için durum dönmedi");
+        Element e = (Element) v.item(0);
+        String message = e.getAttribute("Message").isBlank() ? null : e.getAttribute("Message");
+        return switch (e.getAttribute("StatusEnum")) {
+            case "Approved", "PartialApproved" -> new Status("ACCEPTED", message);
+            case "Error", "Canceled", "Deleted" -> new Status("FAILED", message == null ? "Entegratör belgeyi kabul etmedi" : message);
+            default -> new Status("SENT", message);
+        };
+    }
+
     private Element call(String operation, String body) {
+        return call(http, "IIntegration", operation, body);
+    }
+
+    private Element call(RestClient http, String service, String operation, String body) {
         Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
         String envelope = "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" xmlns:t=\"" + NS + "\" xmlns:cac=\"" + Ubl.CAC + "\" xmlns:cbc=\"" + Ubl.CBC + "\"><s:Header>"
                 + "<o:Security s:mustUnderstand=\"1\" xmlns:o=\"" + WSSE + "\" xmlns:u=\"" + WSU + "\"><u:Timestamp><u:Created>" + now + "</u:Created><u:Expires>" + now.plusSeconds(300) + "</u:Expires></u:Timestamp>"
@@ -113,7 +145,7 @@ class UyumsoftProvider implements EInvoiceProvider {
                 + "</o:Password></o:UsernameToken></o:Security></s:Header><s:Body><t:" + operation + ">" + body + "</t:" + operation + "></s:Body></s:Envelope>";
         Document d;
         try {
-            byte[] answer = http.post().header("SOAPAction", "\"" + NS + "IIntegration/" + operation + "\"").contentType(new MediaType("text", "xml", StandardCharsets.UTF_8)).body(envelope.getBytes(StandardCharsets.UTF_8))
+            byte[] answer = http.post().header("SOAPAction", "\"" + NS + service + "/" + operation + "\"").contentType(new MediaType("text", "xml", StandardCharsets.UTF_8)).body(envelope.getBytes(StandardCharsets.UTF_8))
                     .exchange((req, res) -> res.getBody().readAllBytes());
             d = parse(new String(answer, StandardCharsets.UTF_8));
         } catch (ResourceAccessException e) {

@@ -142,7 +142,7 @@ public class Access implements HandlerInterceptor {
     private static final Map<String, String> PATHS = Map.ofEntries(
             Map.entry("/api/customers", MUSTERI),
             Map.entry("/api/tickets", SERVIS), Map.entry("/api/devices", SERVIS), Map.entry("/api/contracts", SERVIS),
-            Map.entry("/api/invoices", SATIS), Map.entry("/api/sales", SATIS), Map.entry("/api/price-lists", SATIS), Map.entry("/api/einvoice", SATIS),
+            Map.entry("/api/invoices", SATIS), Map.entry("/api/sales", SATIS), Map.entry("/api/channels", SATIS), Map.entry("/api/price-lists", SATIS), Map.entry("/api/einvoice", SATIS),
             Map.entry("/api/purchases", SATINALMA), Map.entry("/api/suppliers", SATINALMA), Map.entry("/api/budgets", SATINALMA), Map.entry("/api/assets", SATINALMA), Map.entry("/api/partners", SATINALMA), Map.entry("/api/purchase-orders", SATINALMA), Map.entry("/api/incoming", SATINALMA),
             Map.entry("/api/finance", FINANS), Map.entry("/api/cheques", FINANS), Map.entry("/api/reports", FINANS), Map.entry("/api/accounting", FINANS),
             Map.entry("/api/projects", PROJE), Map.entry("/api/tasks", PROJE), Map.entry("/api/plans", PROJE), Map.entry("/api/details", PROJE), Map.entry("/api/templates", PROJE), Map.entry("/api/jira", PROJE),

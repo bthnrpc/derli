@@ -246,6 +246,32 @@ Derlip resmî defteri tutmaz; onu mali müşaviriniz kendi programında tutar. A
 - **Tek dosya:** Finans > Muhasebe'de dönemi seçip **Paketi indir** deyin. İnen dosyanın içinde satış ve alış faturaları, KDV özeti, kasa ve banka hareketleri, tahsilat ve ödemeler, müşteri ve tedarikçi bakiyeleri, çek ve senetler vardır; hepsi Excel ile açılır. Dosyayı müşavirinize gönderin.
 - **Kendisi baksın:** Ayarlar > Roller ve yetkiler'de "Mali müşavir" şablonundan bir rol açın, Ayarlar > Kullanıcılar'dan müşavirinize bu rolde kullanıcı verin. Her şeyi görür, paketi kendisi indirir, hiçbir kaydı değiştiremez.
 
+### 3.19 e-İrsaliye
+
+e-İrsaliye, e-Fatura ile aynı entegratör hesabından gider; ayrıca bağlantı girmezsiniz. Önce Mağaza > Uygulamalarım > Ek özellikler'den **Sevk irsaliyesi**ni açın.
+
+1. Satışın sayfasında **Teslimat > İrsaliye kes** ile irsaliyeyi kesin (hangi kalemden kaç adet gittiğini seçersiniz).
+2. Kesilen irsaliyenin yanındaki **e-İrsaliye**'ye basın.
+3. **Taşıyan**'ı yazın: kendi aracınızla gidiyorsa sürücünün adı, soyadı, TC kimlik numarası ve plaka; kargo ya da nakliye firmasıyla gidiyorsa firmanın unvanı ve vergi numarası. Bu bilgi e-İrsaliyede zorunludur.
+4. **Gönder**. Durumu aynı sayfada görürsünüz; "Durumu sorgula" entegratöre yeniden sorar.
+
+Entegratörünüzde doğrudan gönderim yoksa **Dosyayı indir** ile belgeyi alıp entegratörünüzün ekranından yüklersiniz. Gönderilen e-İrsaliye değiştirilemez. İlk e-İrsaliyenizi deneme ortamında gönderin.
+
+### 3.20 Pazaryeri ve e-ticaret siparişleri
+
+Trendyol mağazanızdaki ya da kendi sitenizdeki (WooCommerce) siparişler Derlip'e gelir, satışa döner.
+
+**Bir kez:** Ayarlar > Satış kanalları > **Kanal ekle**. Kanalı seçin, kanalın verdiği anahtarı ve gizli anahtarı yazın (Trendyol'da satıcı panelinde Hesap Bilgilerim > Entegrasyon Bilgileri; WooCommerce'te WooCommerce > Ayarlar > Gelişmiş > REST API). **Dene** ile bağlantıyı kontrol edin.
+
+- "Satış hangi müşteriye yazılsın?": pazaryerinde **kanalın tek müşteri kartı** önerilir (parayı size pazaryeri öder; alıcının adı satışın notunda yazar). Kendi sitenizde **her alıcıya ayrı kart** daha uygundur.
+
+**Her gün:** Satış > Kanal siparişleri > **Siparişleri al**. Kendiliğinden gelsin isterseniz Ayarlar > Otomasyon'dan "Pazaryeri siparişlerini her sabah al" kuralını açın.
+
+- Ürününüzün **stok kodu** kanaldaki ürün koduyla ya da barkoduyla aynıysa sipariş kendiliğinden satışa döner, stoktan düşer.
+- Kod tutmuyorsa sipariş **Bekleyenler**'de durur: açın, kalemin ürününü seçin, **Satışa çevir** deyin. Seçiminiz hatırlanır; aynı ürünün sonraki siparişi kendiliğinden döner.
+- Aynı sipariş ikinci kez gelmez. Kanalda sonradan iptal edilen sipariş Derlip'e yansımaz; satışı siz iptal edersiniz.
+- Stok ve fiyat şimdilik kanala gönderilmez; kanaldaki stoğu kanalın ekranından güncellersiniz.
+
 ## 4. Bilinmesi gerekenler
 
 Bu sürümde aşağıdakiler **gerçek ortamda henüz denenmedi**. Firmada ilk hafta bunları birlikte denemek gerekir:

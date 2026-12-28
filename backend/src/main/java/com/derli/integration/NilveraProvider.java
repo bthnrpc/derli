@@ -85,6 +85,31 @@ class NilveraProvider implements EInvoiceProvider {
         return out;
     }
 
+    /** e-İrsaliye: belge UBL dosyası olarak yüklenir (edespatch/Send/Xml). */
+    @Override
+    public String sendDespatch(Despatch p) {
+        LinkedMultiValueMap<String, Object> parts = new LinkedMultiValueMap<>();
+        parts.add("file", new ByteArrayResource(p.xml().getBytes(StandardCharsets.UTF_8)) {
+            @Override
+            public String getFilename() {
+                return p.officialNo() + ".xml";
+            }
+        });
+        boolean aliased = p.alias() != null && !p.alias().isBlank();
+        call(() -> http.post().uri(b -> aliased ? b.path("/edespatch/Send/Xml").queryParam("Alias", "{a}").build(p.alias()) : b.path("/edespatch/Send/Xml").build())
+                .contentType(MediaType.MULTIPART_FORM_DATA).body(parts).retrieve().toBodilessEntity());
+        return p.uuid();
+    }
+
+    @Override
+    public Status despatchStatus(String remoteId) {
+        Map<String, Object> r = call(() -> http.get().uri("/edespatch/Sale/{id}/Status", remoteId).retrieve().body(new ParameterizedTypeReference<>() {}));
+        if (r == null) return new Status("SENT", null);
+        Object code = part(r, "DespatchStatus", "Code"), detail = part(r, "DespatchStatus", "DetailDescription");
+        if ("error".equals(code)) return new Status("FAILED", detail == null ? "Entegratör hata bildirdi" : detail.toString());
+        return new Status("succeed".equals(code) ? "ACCEPTED" : "SENT", null);
+    }
+
     private static Object part(Map<String, Object> r, String outer, String inner) {
         return r.get(outer) instanceof Map<?, ?> m ? m.get(inner) : null;
     }
