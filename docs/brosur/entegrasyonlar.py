@@ -11,9 +11,9 @@ GROUPS = [
         ('QNB eSolutions, Mikro, Türkfatura, Ödeal', 'H', 'Şimdilik dosyayla: fatura dosyası indirilip entegratörün ekranından gönderilir'),
         ('Diğer bütün entegratörler', 'F', 'Fatura ve e-İrsaliye dosya olarak iner; gelen fatura dosyası yüklenir')]),
     ('Pazaryeri ve e-ticaret', 'Siparişler gelir, ürünü eşleşen kendiliğinden satışa döner ve stoktan düşer.', [
-        ('Trendyol', 'D', 'İşlenmeyi bekleyen siparişleri alma'),
-        ('WooCommerce (kendi siteniz)', 'D', 'Hazırlanan siparişleri alma, alıcının müşteri kartını açma'),
-        ('Diğer pazaryerleri ve altyapılar', 'H', 'Hepsiburada, N11, ikas, IdeaSoft, Ticimax, Shopify'),
+        ('Trendyol, Hepsiburada, N11', 'D', 'İşlenmeyi bekleyen siparişleri alma'),
+        ('WooCommerce, ikas, Shopify', 'D', 'Ödemesi alınmış siparişleri alma, alıcının müşteri kartını açma'),
+        ('Ticimax, IdeaSoft', 'H', 'Sipariş alma'),
         ('Stok ve fiyatı kanala gönderme', 'H', 'Derlip\'teki stok ve fiyatın pazaryerine yazılması')]),
     ('Muhasebe ve mali müşavir', 'Derlip günlük işi yürütür; resmî defter mali müşavirinizin programında kalır.', [
         ('Mali müşavir paketi', 'F', 'Ay sonu tek dosya: faturalar, KDV özeti, kasa, banka, cari bakiyeler (Excel)'),

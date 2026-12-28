@@ -259,9 +259,9 @@ Entegratörünüzde doğrudan gönderim yoksa **Dosyayı indir** ile belgeyi al�
 
 ### 3.20 Pazaryeri ve e-ticaret siparişleri
 
-Trendyol mağazanızdaki ya da kendi sitenizdeki (WooCommerce) siparişler Derlip'e gelir, satışa döner.
+Trendyol, Hepsiburada ve N11 mağazanızdaki ya da kendi sitenizdeki (WooCommerce, ikas, Shopify) siparişler Derlip'e gelir, satışa döner.
 
-**Bir kez:** Ayarlar > Satış kanalları > **Kanal ekle**. Kanalı seçin, kanalın verdiği anahtarı ve gizli anahtarı yazın (Trendyol'da satıcı panelinde Hesap Bilgilerim > Entegrasyon Bilgileri; WooCommerce'te WooCommerce > Ayarlar > Gelişmiş > REST API). **Dene** ile bağlantıyı kontrol edin.
+**Bir kez:** Ayarlar > Satış kanalları > **Kanal ekle**. Kanalı seçin, kanalın verdiği anahtarı ve gizli anahtarı yazın (nereden alınacağı her kanalın altında yazar; örneğin Trendyol'da satıcı panelinde Hesap Bilgilerim > Entegrasyon Bilgileri). **Dene** ile bağlantıyı kontrol edin.
 
 - "Satış hangi müşteriye yazılsın?": pazaryerinde **kanalın tek müşteri kartı** önerilir (parayı size pazaryeri öder; alıcının adı satışın notunda yazar). Kendi sitenizde **her alıcıya ayrı kart** daha uygundur.
 

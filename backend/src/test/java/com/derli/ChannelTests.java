@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.context.TestPropertySource;
 
 /** Satış kanalları (pazaryeri ve e-ticaret siparişi) ve e-İrsaliye; kanallar ve entegratör taklit sunucudur. */
-@TestPropertySource(properties = {"derli.trendyol-url=http://localhost:18736/trendyol"})
+@TestPropertySource(properties = {"derli.trendyol-url=http://localhost:18736/trendyol", "derli.n11-url=http://localhost:18739/n11", "derli.hepsiburada-url=http://localhost:18739/hb", "derli.ikas-url=http://localhost:18739/ikasapi"})
 class ChannelTests extends Api {
     private static void answer(com.sun.net.httpserver.HttpExchange x, String type, String body) throws java.io.IOException {
         byte[] out = body.getBytes(StandardCharsets.UTF_8);
@@ -98,6 +98,100 @@ class ChannelTests extends Api {
             ok(post("/api/automation/rules/" + rule + "/run"), null);
             assertThat(JsonPath.<String>read(ok(get("/api/automation/rules/" + rule + "/log"), null), "$[0].result")).isEqualTo("Yeni sipariş yok");
             ok(delete("/api/automation/rules/" + rule), null);
+        } finally {
+            fake.stop(0);
+            jdbc.sql("delete from sales_channel").update();
+        }
+    }
+
+    /** N11, Hepsiburada, ikas ve Shopify: her biri kendi cevabını ortak sipariş biçimine çevirir; tutarlar satışa KDV hariç yazılır. */
+    @Test
+    void digerKanallarKendiDilindenOkunur() throws Exception {
+        long product = product("KNL", 120);
+        String sku = "KNL" + n;
+        List<String> seen = new CopyOnWriteArrayList<>();
+        HttpServer fake = HttpServer.create(new InetSocketAddress("localhost", 18739), 0);
+        fake.createContext("/n11/rest/delivery/v1/shipmentPackages", x -> {
+            seen.add("n11 " + x.getRequestURI().getQuery() + " " + x.getRequestHeaders().getFirst("appkey") + "/" + x.getRequestHeaders().getFirst("appsecret"));
+            answer(x, "application/json", """
+                    {"pageCount":1,"totalPages":1,"page":0,"size":100,"content":[{"id":7001%1$d,"orderNumber":"N-%1$d","customerfullName":"Nur Ak","customerEmail":"nur@ornek.test","totalAmount":220.0,"lastModifiedDate":1798500000000,
+                      "billingAddress":{"address":"Sok 1","city":"Konya","district":"Selçuklu","gsm":"0500"},
+                      "lines":[{"stockCode":"%2$s","barcode":"869","productName":"N11 ürünü","quantity":2,"price":120.0,"sellerInvoiceAmount":220.0,"vatRate":10}]}]}
+                    """.formatted(n, sku));
+        });
+        fake.createContext("/hb/orders/merchantid/55", x -> {
+            seen.add("hb " + x.getRequestHeaders().getFirst("Authorization") + " " + x.getRequestHeaders().getFirst("User-Agent"));
+            answer(x, "application/json", """
+                    {"totalCount":2,"limit":50,"offset":0,"items":[
+                      {"id":"a","orderNumber":"HB-%1$d","orderDate":"%3$sT09:00:00","merchantSku":"%2$s","sku":"HBV1","name":"HB ürünü","quantity":1,"unitPrice":{"amount":120.0,"currency":"TRY"},"totalPrice":{"amount":120.0,"currency":"TRY"},"vatRate":20,"customerName":"Ece Su"},
+                      {"id":"b","orderNumber":"HB-%1$d","orderDate":"%3$sT09:00:00","merchantSku":"%2$s","sku":"HBV1","name":"HB ürünü","quantity":2,"unitPrice":{"amount":120.0,"currency":"TRY"},"totalPrice":{"amount":240.0,"currency":"TRY"},"vatRate":20,"customerName":"Ece Su"}]}
+                    """.formatted(n, sku, today));
+        });
+        fake.createContext("/ikasstore/api/admin/oauth/token", x -> {
+            seen.add("ikas-token " + new String(x.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            answer(x, "application/json", "{\"access_token\":\"tkn-1\",\"token_type\":\"Bearer\",\"expires_in\":14400}");
+        });
+        fake.createContext("/ikasapi/api/v1/admin/graphql", x -> {
+            String q = new String(x.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            seen.add("ikas " + x.getRequestHeaders().getFirst("Authorization") + " " + q);
+            // Sayfalamalı sorgu reddedilir (belgede biçimi açık değil); sayfalamasız sorgu cevaplanır
+            answer(x, "application/json", q.contains("pagination") ? "{\"errors\":[{\"message\":\"Unknown argument\"}]}" : """
+                    {"data":{"listOrder":{"data":[
+                      {"id":"ik-%1$d","orderNumber":"IK-%1$d","orderedAt":%3$d,"status":"CREATED","orderPaymentStatus":"PAID","totalFinalPrice":360.0,"customer":{"fullName":"Arda Can","email":"arda%1$d@ornek.test"},
+                       "billingAddress":{"addressLine1":"Cad 9","city":{"name":"Adana"}},"orderLineItems":[{"quantity":3,"price":130.0,"finalPrice":120.0,"taxValue":20,"variant":{"name":"ikas ürünü","sku":"%2$s","barcodeList":["869"]}}]},
+                      {"id":"ik-x-%1$d","orderNumber":"IK-X","orderedAt":%3$d,"status":"CREATED","orderPaymentStatus":"WAITING","totalFinalPrice":1.0,"orderLineItems":[]}]}}}
+                    """.formatted(n, sku, System.currentTimeMillis() - 3_600_000L));
+        });
+        fake.createContext("/shop/admin/api/2026-10/orders.json", x -> {
+            seen.add("shopify " + x.getRequestHeaders().getFirst("X-Shopify-Access-Token") + " " + x.getRequestURI().getQuery());
+            answer(x, "application/json", """
+                    {"orders":[{"id":88%1$d,"name":"#10%1$d","created_at":"%3$sT08:00:00+03:00","total_price":"228.00","taxes_included":false,"email":"sh%1$d@ornek.test","billing_address":{"name":"Lale Er","city":"Muğla","address1":"Yol 2"},
+                      "line_items":[{"sku":"%2$s","name":"Shopify ürünü","quantity":2,"price":"100.00","total_discount":"10.00","tax_lines":[{"rate":0.2,"price":"38.00"}]}]}]}
+                    """.formatted(n, sku, today));
+        });
+        fake.start();
+        try {
+            String tail = ",\"customerMode\":\"ONE\",\"moveStock\":false}";
+            ok(post("/api/channels/connections"), "{\"kind\":\"n11\",\"name\":\"N11 " + n + "\",\"apiKey\":\"app-key\",\"secret\":\"app-secret\"" + tail);
+            ok(post("/api/channels/connections"), "{\"kind\":\"hepsiburada\",\"name\":\"HB " + n + "\",\"sellerId\":\"55\",\"apiKey\":\"hbkullanici\",\"secret\":\"hbsifre\"" + tail);
+            ok(post("/api/channels/connections"), "{\"kind\":\"ikas\",\"name\":\"ikas " + n + "\",\"url\":\"http://localhost:18739/ikasstore\",\"apiKey\":\"cid\",\"secret\":\"csec\"" + tail);
+            // Shopify'da ayrı anahtar yoktur, yalnızca erişim anahtarı
+            ok(post("/api/channels/connections"), "{\"kind\":\"shopify\",\"name\":\"Shopify " + n + "\",\"url\":\"http://localhost:18739/shop\",\"secret\":\"shpat_deneme\"" + tail);
+
+            String got = ok(post("/api/channels/fetch"), null);
+            assertThat(num(got, "$.added")).as(got).isEqualTo(4);
+            assertThat(num(got, "$.sold")).isEqualTo(4);
+            String done = ok(get("/api/channels/orders?status=DONE"), null);
+            java.util.function.Function<String, String> saleOf = no -> {
+                try {
+                    return ok(get("/api/sales/" + ((Number) JsonPath.<List<Object>>read(done, "$[?(@.orderNo=='" + no + "')].saleId").get(0)).longValue()), null);
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
+            };
+            // N11: satır 220 (KDV dahil, %10) / 2 adet = birim 110, net 100 × 2 = 200
+            String n11 = saleOf.apply("N-" + n);
+            assertThat(dbl(n11, "$.sale.net")).isEqualTo(200);
+            assertThat(dbl(n11, "$.sale.total")).isEqualTo(220);
+            assertThat(num(n11, "$.lines[0].productId")).isEqualTo(product);
+            // Hepsiburada: aynı siparişin iki kalemi tek satışta; 120 + 240 KDV dahil = net 300
+            String hb = saleOf.apply("HB-" + n);
+            assertThat(dbl(hb, "$.sale.net")).isEqualTo(300);
+            assertThat(JsonPath.<List<Object>>read(hb, "$.lines")).hasSize(2);
+            // ikas: indirimli birim fiyat 120 × 3, %20 KDV dahil = net 300; ödemesi alınmamış sipariş gelmez
+            String ik = saleOf.apply("IK-" + n);
+            assertThat(dbl(ik, "$.sale.net")).isEqualTo(300);
+            assertThat(JsonPath.<List<Object>>read(done, "$[?(@.orderNo=='IK-X')]")).isEmpty();
+            // Shopify: fiyat KDV hariç 100, satırda 10 indirim: (100 - 5) × 2 = net 190, KDV dahil 228
+            String sh = saleOf.apply("#10" + n);
+            assertThat(dbl(sh, "$.sale.net")).isEqualTo(190);
+            assertThat(dbl(sh, "$.sale.total")).isEqualTo(228);
+
+            assertThat(seen).anyMatch(x -> x.startsWith("n11 ") && x.contains("status=Created") && x.endsWith("app-key/app-secret"));
+            assertThat(seen).anyMatch(x -> x.startsWith("hb Basic " + java.util.Base64.getEncoder().encodeToString("hbkullanici:hbsifre".getBytes())));
+            assertThat(seen).anyMatch(x -> x.startsWith("ikas-token") && x.contains("grant_type=client_credentials") && x.contains("client_id=cid"));
+            assertThat(seen).anyMatch(x -> x.startsWith("ikas Bearer tkn-1"));
+            assertThat(seen).anyMatch(x -> x.startsWith("shopify shpat_deneme") && x.contains("financial_status=paid"));
         } finally {
             fake.stop(0);
             jdbc.sql("delete from sales_channel").update();
