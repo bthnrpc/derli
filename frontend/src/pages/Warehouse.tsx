@@ -182,12 +182,21 @@ export function Picking() {
 /** Hareketsiz stok: stokta duran ama seçilen süredir hiç çıkışı olmayan ürünler; değeri büyük olan önce. */
 export function IdleStock() {
   const [days, setDays] = useState('90');
+  const [typed, setTyped] = useState('');
+  const READY = ['30', '60', '90', '180', '365'];
+  // Elle yazılan gün sayısı Enter'la ya da kutudan çıkınca uygulanır; sunucu 7 ile 3650 arasını kabul eder
+  const apply = () => { const n = Math.round(Number(typed)); if (typed && n >= 7 && n <= 3650) setDays(String(n)); else if (typed) toast('Gün sayısı 7 ile 3650 arasında olmalı'); };
   const q = useGet<Idle[]>(`/warehouse/idle?days=${days}`);
   const total = (q.data ?? []).reduce((n, r) => n + (r.value ?? 0), 0);
   const cost = (q.data ?? []).some((r) => r.value != null);
   return (
-    <Page title="Hareketsiz stok" back="/depo" action={<Dropdown filter label="Süre" value={days} onChange={(v) => setDays(String(v))}
-      options={[['30', '30 gündür'], ['60', '60 gündür'], ['90', '90 gündür'], ['180', '6 aydır'], ['365', '1 yıldır']].map(([v, l]) => ({ id: v, label: `${l} çıkışı yok` }))} />}
+    <Page title="Hareketsiz stok" back="/depo" action={<div className="idle-pick">
+      <Dropdown filter label="Süre" value={READY.includes(days) ? days : ''} onChange={(v) => { setDays(String(v)); setTyped(''); }}
+        options={[['30', '30 gündür'], ['60', '60 gündür'], ['90', '90 gündür'], ['180', '6 aydır'], ['365', '1 yıldır']].map(([v, l]) => ({ id: v, label: `${l} çıkışı yok` }))} />
+      <input type="number" inputMode="numeric" min={7} max={3650} placeholder="ya da gün yazın" aria-label="Gün sayısı"
+        value={typed} onChange={(e) => setTyped(e.target.value)} onBlur={apply} onKeyDown={(e) => { if (e.key === 'Enter') apply(); }} />
+    </div>}
+      sub={READY.includes(days) ? undefined : `${days} gündür çıkışı olmayanlar`}
       totals={[['Ürün', num(q.data?.length ?? 0)], ...(cost ? [['Bağlı para', money(total)] as [string, string]] : [])]}>
       <Loaded q={q}>{(rows) => <Table rows={rows} rowKey={(r) => r.id} to={(r) => `/stok/${r.id}`} csv={`hareketsiz-stok-${days}-gun`} empty="Bu sürede hareketsiz kalan ürün yok."
         columns={[{ head: 'Ürün', cell: (r) => r.name, text: (r) => r.name, sort: (r) => r.name }, { head: 'Stok kodu', cell: (r) => r.sku, text: (r) => r.sku },

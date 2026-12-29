@@ -1,12 +1,18 @@
 # Derlip: kurulum ve kullanım kılavuzu
 
-Fotokopi, yazıcı satışı ve teknik servis yapan firma için hazırlanmıştır. İki bölümdür: kurulumu yapan kişi için **Kurulum**, firmada programı kullananlar için **Kullanım**.
+Bu kılavuz Derlip'i kullanan firmalar içindir. Üç bölümdür:
 
-Paket boş gelir: içinde örnek müşteri, ürün ya da kayıt yoktur. İlk çalıştırmada yalnızca bir yönetici hesabı oluşur.
+- **1. Kurulum:** yalnızca programı kendi bilgisayarına kuran firmalar içindir. Derlip'i internetten, size verilen adresten (örneğin `firmaniz.derlip.com`) kullanıyorsanız bu bölümü atlayın; kurulum, yedek ve güncelleme bizim işimizdir.
+- **2. İlk ayarlar:** yöneticinin bir kez yapacakları.
+- **3. Günlük kullanım:** uygulama uygulama, ne nerede yapılır.
+
+Örnekler fotokopi ve yazıcı servisi yapan bir firmadan verilmiştir; ticaret, üretim ya da proje işi yapan firmada adımlar aynıdır, yalnızca açık uygulamalar değişir. Kılavuzda anlatılan bir uygulama sizde görünmüyorsa ya açık değildir (yönetici **Mağaza**'dan açar) ya da rolünüzde yetkisi yoktur.
 
 ---
 
-## 1. Kurulum
+## 1. Kurulum (yalnızca kendi bilgisayarına kuranlar için)
+
+Paket boş gelir: içinde örnek müşteri, ürün ya da kayıt yoktur. İlk çalıştırmada yalnızca bir yönetici hesabı oluşur.
 
 ### 1.1 Gerekenler
 
@@ -65,15 +71,25 @@ Ayrıca klasördeki `veri\dosyalar\.jira-anahtar` dosyası e-posta şifresini ç
 
 ## 2. İlk ayarlar
 
-Sol üstteki kutucuğa tıklayınca ana ekran açılır. Aşağıdakileri sırayla yapın; hepsi **Ayarlar** uygulamasındadır.
+Sol üstteki kutucuğa tıklayınca ana ekran açılır. Ayarlar ve Mağaza yalnızca yöneticiye görünür. Aşağıdakileri sırayla yapın.
+
+**Önce Mağaza: hangi uygulamaları kullanacaksınız?** Ana ekrandaki **Mağaza**'da üç sekme vardır:
+
+- **Uygulamalarım:** uygulamaları açıp kapatırsınız. Bir uygulamayı açınca ihtiyaç duyduğu uygulama da açılır (örneğin Teknik servis, Satış'ı ister). Kapatmak veriyi silmez; yeniden açınca kayıtlar yerindedir. Aynı sekmenin altındaki **Ek özellikler** küçük eklerdir: Fiyat listeleri, Sevk irsaliyesi, Depolar, Seri ve parti takibi.
+- **Bütün uygulamalar:** neyin ne işe yaradığını anlatan katalog.
+- **Sektör paketleri:** işinize uygun uygulamaları ve hazır listeleri (iş türleri, gider türleri gibi) tek seferde getirir. Var olan tanımlarınıza dokunmaz.
+
+Sonrakilerin hepsi **Ayarlar** uygulamasındadır.
 
 1. **Genel:** firma adı, adres, vergi dairesi ve numarası, telefon. Bu bilgiler fişlerin ve faturaların üstüne basılır.
-2. **Kullanıcılar:** her çalışan için bir kullanıcı açın. Rol seçin:
-   - *Ofis:* her şeyi görür, kayıt açar, fatura keser.
-   - *Teknisyen:* yalnız kendine atanan servis kayıtlarını ve kendi mesaisini görür; para bilgisi görmez.
-   - *Yönetici:* ayarları ve kullanıcıları da yönetir.
-3. **Roller ve yetkiler:** hazır roller yetmiyorsa kendi rolünüzü tanımlayın. Her bölüm için "Görmez, Görür, Düzenler, Siler" seçilir.
-4. **Teknik servis, Stok, Satış ve finans, Müşteriler:** servis türleri, ürün türleri, ödeme yöntemleri, müşteri türleri, müşteri edinme şekilleri gibi listeler. Hazır gelenleri firmaya göre düzeltin.
+2. **Roller ve yetkiler:** kullanıcı açmadan önce rolleri hazırlayın. Hazır gelen tek rol **Yönetici**dir (her şeyi görür, ayarları ve kullanıcıları yönetir). Diğer herkes için rol siz açarsınız:
+   - **Yeni rol**'de bir **şablon** seçin (Ofis çalışanı, Teknisyen, Satış temsilcisi, Kasiyer, Depo sorumlusu, Ön muhasebe, Mali müşavir gibi; yalnızca açık uygulamalarınıza uyanlar çıkar). Şablon formu doldurur, siz düzeltirsiniz.
+   - Her uygulama için düzey seçilir: **Görmez, Görür, Düzenler, Siler**.
+   - Uygulamanın altında **özel izinler** açılır: tahsilat girer, fatura keser, müşterinin borcunu görür, ürünün maliyetini görür, bütün servis kayıtlarını görür (kapalıysa yalnız kendine atananı), ücretleri ve bordro verilerini görür gibi.
+   - Yetkisi olmayan kişi o düğmeyi, sütunu ya da menüyü hiç görmez.
+3. **Kullanıcılar:** her çalışan için bir kullanıcı açın ve rolünü seçin; rolsüz kullanıcı açılmaz. E-posta adresini de yazın: "Şifremi unuttum" bağlantısı o adrese gider.
+4. **Teknik servis, Stok, Satış ve finans, Müşteriler ve diğer uygulamaların ayarları:** servis türleri, ürün türleri, ödeme yöntemleri, müşteri türleri, müşteri edinme şekilleri, izin türleri, çalışma yerleri gibi listeler. **Hazır gelenler yalnızca başlangıçtır:** hepsine yenisini ekler, adını değiştirir, sırasını belirler, kullanmadığınızı pasife alırsınız. Açık olan her uygulamanın kendi ayar bölümü vardır; uygulamanın üst menüsündeki son madde de oraya götürür.
+   - **Ek bilgi alanları:** servis kaydına, sözleşmeye, müşteriye, işe kendi alanlarınızı ekleyebilirsiniz (örneğin "Bakım sıklığı"). Alan, kaydın sayfasındaki "Ek bilgiler" kutusunda doldurulur; listede sütun ve süzgeç olarak da kullanılır.
    - **Satış ve finans → Geçerli KDV oranları:** ürün ve satış formlarında KDV oranı bu listeden seçilir (hazır gelen: 0, 1, 10, 20). Örneğin kâğıt %10, diğer ürünler %20 ise oran ürün kartında seçilir; satış satırında gerekirse değiştirilir.
    - **Satış ve finans → KDV tevkifat kodları:** GİB'in kodları hazır gelir. Yeni kod ekleyebilir, oranı güncelleyebilir, kullanmadığınızı pasife alabilirsiniz. Oran değişikliği kesilmiş faturaları etkilemez.
 5. **E-posta:** faturayı ve teklifi müşteriye programdan göndermek için giden sunucu bilgileri. Bilgileri e-posta sağlayıcınız verir. Gmail ve Outlook'ta normal şifre değil "uygulama şifresi" gerekir. Kaydettikten sonra **Dene** ile kendinize deneme iletisi gönderin.
@@ -181,19 +197,32 @@ Her ay sayaç okunur, program dahil sayfayı düşer, aşımı hesaplar ve o ay�
 
 ### 3.11 Stok
 
-- **Stok → Ürünler:** stok kodu, ürün adı, satış fiyatı, KDV oranı, uyarı sınırı.
-- Ürünün sayfasında **Stok girişi** (gelen mal), **Sayım** (raftaki gerçek sayı).
+- **Stok → Ürünler:** stok kodu, ürün adı, satış fiyatı, KDV oranı, uyarı sınırı. "Stoğu tutulur" kutusu kapalı olan kalem hizmettir: satılır ve alınır ama stok sayısı tutulmaz.
+- Ürünün sayfasında **Stok girişi** (gelen mal), **Sayım** (raftaki gerçek sayı), **Etiket** (barkodlu etiket basar) ve **Tedarik** (hangi tedarikçiden, kaça alındığı).
 - Stok uyarı sınırına inen ürün ana ekranda "Azalan stok" kutusunda görünür.
+- **Barkodla sayım:** Stok menüsündedir. Ürünleri barkod okuyucuyla ya da telefonun kamerasıyla okutarak sayarsınız.
+- **Depolar** (ek özellik): birden fazla deponuz varsa Mağaza'dan açın. Ürün sayfasında depolara dağılım görünür, depolar arası **aktarım** yapılır.
+- **Seri ve parti takibi** (ek özellik): ürünü seri numarasıyla ya da son kullanma tarihli partiyle izlersiniz; satışta hangi serinin gittiği seçilir, seri numarasından ürünün geçmişi sorgulanır.
+- **Depo işleri:** depocunun günlük ekranı, 3.29'da anlatılır.
 
 ### 3.12 Satınalma
 
-**Satınalma → Alışlar → Yeni alış.** Tedarikçinin faturası girilir: ürünler stoğa girer, tutar tedarikçiye borç yazılır. Tedarikçiler aynı uygulamadadır.
+**Satınalma → Alışlar → Yeni alış.** Tedarikçinin faturası girilir, tutar tedarikçiye borç yazılır. Tedarikçiler aynı uygulamadadır.
+
+- **Alınan şey nereye gidiyor?** Her satırda seçilir: **Stoğa** (stok artar), **Birimin kullanımına** (sarf malzemesi; gider yazılır), **Demirbaş** (adet kadar demirbaş kaydı açılır), **Bir iş için** (bir projenin ya da servis kaydının maliyeti olur). Yalnızca "Stoğa" seçilen satır stoğu değiştirir.
+- **Siparişler:** tedarikçiye verdiğiniz siparişler. **Sipariş önerisi** uyarı sınırının altına inen ürünler için taslak hazırlar. Mal gelince siparişten alış açılır; bir kısmı geldiyse sipariş "kısmen geldi" olur.
+- **Tedarikçiye iade:** alışın sayfasından yapılır; stok ve borç geri alınır.
+- **Bütçeler:** harcamayı izlemek için ("Pazarlama 2027", "Fuar" gibi). Alış satırında bütçe seçilir; bütçe sayfası ayrılanı, harcananı, onaylanıp bekleyeni ve kalanı gösterir. Aşım engellenmez, uyarı olarak gösterilir.
+- **Demirbaşlar:** alıştan kendiliğinden açılır ya da elle girilir; çalışana zimmetlenir, geri alınır, kullanım dışı bırakılır.
+- Tedarikçiniz aynı zamanda müşterinizse iki kart bağlanır ve borç ile alacak **mahsup** edilir (müşteri ya da tedarikçi sayfasından).
 
 ### 3.13 Finans
 
-- **Kasa ve banka:** hesaplar, hareketler, önümüzdeki haftaların nakit akışı.
+- **Kasa ve banka:** hesaplar, hareketler, önümüzdeki haftaların nakit akışı. Aynı sayfadaki **Alacakların yaşı** kutusu borçlu müşterileri son hareketlerine göre dilimler; dilimlerin sınırlarını Ayarlar → Müşteriler'den siz belirlersiniz.
+- **Banka hareketleri:** internet bankacılığından aldığınız hesap dökümünü yapıştırırsınız. Program her satır için kimin ödemesi olduğunu önerir; onaylayınca tahsilat ya da tedarikçi ödemesi olarak işlenir.
 - **Çek ve senet:** alınan çekler ve vadeleri.
 - **Kazanç:** aylık gelir, maliyet ve kazanç.
+- **Muhasebe:** mali müşaviriniz için ay sonu paketi (3.18).
 
 ### 3.14 Ana ekran
 
@@ -378,20 +407,102 @@ Mağaza'dan **Performans** uygulamasını açın.
 
 - **Bekleyen mal kabulü:** verdiğiniz siparişler. Siparişe dokunun, gelen kolileri barkod okuyucuyla ya da telefonun kamerasıyla okutun; her okutma bir adet sayar, eksik ve fazla hemen görünür. **Alış faturasını aç** sayılan miktarlarla dolu alış formunu getirir; kaydedince mal stoğa girer.
 - **Sevk bekleyen satışlar** ("Sevk irsaliyesi" ek özelliği açıkken): birlikte toplayacaklarınızı işaretleyip **topla** deyin. Ürünler raf sırasıyla listelenir; okuttukça ya da dokundukça "toplandı" olur. Hepsi toplanınca **İrsaliyeleri kes**.
-- **Hareketsiz stok:** rafta duran ama uzun süredir satılmayan ürünler ve bağladıkları para.
+- **Hareketsiz stok:** rafta duran ama uzun süredir satılmayan ürünler ve bağladıkları para. Süreyi hazır seçeneklerden seçer (30 gün, 60 gün, 90 gün, 6 ay, 1 yıl) ya da yanındaki kutuya gün sayısını kendiniz yazarsınız.
+
+### 3.30 Talep ve onay
+
+**Talepler** uygulamasında her çalışan talep açar: satınalma talebi, masraf, izin ya da yalnızca onay isteyen başka bir şey.
+
+- Talebin kimden onay alacağı türüne göre **Ayarlar → Talep ve onay**'dan belirlenir: talep edenin amiri, birim yöneticisi, bütçe sahibi ya da belirli bir kişi; adım başına tutar sınırı konabilir.
+- Onaylayana bildirim gider; talebin sayfasında **Onayla** ya da **Reddet** der.
+- **Satınalma talebi** onaylanınca bütçesinde ayrılır; ofis talebin sayfasındaki **Alış gir** ile alışı açar, alış kaydedilince talep kapanır.
+- **Masraf** onaylanınca talebin sayfasında **Öde** çıkar.
+- **İzin:** çalışan izni Mesaim ekranından ister; aynı onay zincirinden geçer, onaylanınca izin kesinleşir.
+
+### 3.31 İnsan kaynakları ve Mesaim
+
+- **Çalışanlar:** çalışan kartı, organizasyon (birimler ve yöneticileri), özlük belgeleri ve bitiş tarihleri, zimmet.
+- **Mesaim** (her çalışan): **Giriş yap** ve **Çıkış yap** ile gününü kaydeder, iznini ister, kendi puantajını görür.
+- **Puantaj:** ay sonunda ay **kapatılır**; kapatılan ayın giriş çıkışı değişmez. Fazla çalışmanın ücret mi izin mi olacağı seçilir; mesai izni ay kapanınca kazanılır.
+- Çalışma planı 3.23'te, bordro verileri 3.24'te anlatılır.
+
+### 3.32 Projeler
+
+Proje açılır, ekip eklenir, işler listede ya da panoda izlenir; işin durumu başlıktaki kutudan değişir, harcanan süre işe yazılır. **Plan** görünümünde kimin hangi işe kaç gün ayrıldığı görülür. İş türleri, durumlar ve proje şablonları **Ayarlar → Projeler**'dendir. Jira kullanıyorsanız **Jira** uygulaması projelerinizi Jira'nın üzerinde gösterir; isterseniz bir projeyi Derlip'e aktarırsınız.
+
+### 3.33 Fırsat takibi
+
+**Fırsatlar:** henüz müşteri olmamış ya da yeni bir iş konuştuğunuz kişiler. Fırsat açılır, panoda aşamadan aşamaya sürüklenir, teklif bağlanır; kazanılınca **müşteriye çevrilir**, kaybedilince nedeni yazılır. Aşamalar ve kaybetme nedenleri **Ayarlar → Fırsat takibi**'ndendir.
+
+### 3.34 Abonelik ve kiralama
+
+- **Abonelikler:** her ay ya da her yıl aynı tutarı faturaladığınız işler (bakım, yazılım, kira). Abonelik açılır; dönemi gelince **Dönemi faturala** ile satış ve fatura taslağı oluşur. **Ayarlar → Abonelik**'ten kendiliğinden faturalamayı açarsanız taslaklar her gece hazırlanır; taslağı yine siz kesersiniz.
+- **Kiralama:** stoktaki ürünü belirli süreyle kiraya verirsiniz; ürün stoktan çıkar, dönünce **geri alınır**. Dönüşü geciken kiralamalar ana ekrandaki kutuda görünür.
+
+### 3.35 Satış noktası
+
+Tezgâhta hızlı satış içindir. Ürünü arayıp Enter'a basın ya da barkodunu okutun; sepete eklenir. Ödeme tek yöntemle ya da **parçalı** alınır (bir kısmı nakit, bir kısmı kart). Gün başında **kasa açılır**, gün sonunda sayılıp kapatılır; beklenen ile sayılan arasındaki fark kaydedilir. **Gün sonu** ödeme yöntemlerine göre toplamları gösterir. İnternet kesilince ne olacağı 3.27'dedir.
+
+### 3.36 Yardım masası
+
+Müşterilerinizin size yazdığı destek talepleri. Talep elle açılır ya da müşteri **herkese açık formdan** yazar (formun bağlantısı Ayarlar → Yardım masası'ndadır; sitenize koyarsınız). Cevabınız müşterinin izleme sayfasında görünür; aynı ayardan e-postayla da gitmesini açabilirsiniz.
+
+### 3.37 Müşteri portalı
+
+Müşteriniz kendi sayfasından faturalarını, hesap hareketlerini ve tekliflerini görür, teklifi onaylar, destek talebi açar. Müşterinin sayfasındaki **Portal bağlantısı ver** ile ona özel bağlantıyı alıp gönderirsiniz; verdiğiniz bağlantılar Müşteri portalı uygulamasında listelenir. Müşteri şifre kullanmaz, bağlantıyı bilen girer; yalnızca ilgili kişiye gönderin.
+
+### 3.38 Üretim: reçete ve üretim emri
+
+- **Reçeteler:** bir ürünün hangi malzemeden kaç adetle yapıldığı.
+- **Üretim → Yeni emir:** ürün ve adet seçilir. **Tamamla** denince malzemeler stoktan düşer, ürün stoğa girer; ürünün maliyeti kullanılan malzemeden hesaplanır.
+- Adımlar, iş istasyonları, atölye ekranı ve fire 3.28'dedir.
+
+### 3.39 Otomasyon
+
+**Ayarlar → Otomasyon**: "şu olunca şunu yap" kuralları. **Yeni kural**'da hazır kurallardan seçin ya da kendiniz kurun: tetikleyici (servis kaydı açıldı, faturanın vadesi geçti, teklif cevap bekliyor, sözleşme bitiyor, cihazın bakımı yaklaştı, stok azaldı, her sabah gibi), koşul ve eylem (bildirim gönder, müşteriye ya da belirli bir adrese e-posta gönder, sipariş taslağına ekle, başka bir programa haber ver). Kaydetmeden önce **önizleme** kuralın bugün hangi kayıtlara uyacağını gösterir. Hiçbir kural kendiliğinden açık gelmez; kuralın yaptıkları kendi sayfasında listelenir.
+
+### 3.40 Raporlar
+
+**Raporlar** uygulamasında kendi özet tablonuzu kurarsınız: kaynağı seçin (satışlar, faturalar, servis kayıtları gibi), satıra ve sütuna neyi koyacağınızı (müşteri, ay, ürün türü, teknisyen), neyin toplanacağını seçin. Raporu kaydedip sonra yeniden açabilir, Excel'e aktarabilirsiniz. Her liste ekranı da sağ üstteki düğmeyle Excel'e aktarılır.
+
+### 3.41 Fiyat listeleri, iade ve fiyat farkı
+
+- **Fiyat listeleri** (ek özellik): bayi ya da özel müşteri fiyatları için. Liste oluşturulur, müşterinin kartında seçilir; o müşteriye satışta ve satış noktasında fiyat listeden gelir.
+- **İade faturası ve fiyat farkı:** kesilmiş faturanın sayfasındaki **İade ve fiyat farkı**'ndan. Ürün iadesinde ürün stoğa döner.
+
+### 3.42 Saha takvimi
+
+**Teknik servis → Takvim**: teknisyenlerin günleri yan yana görünür. Planlanmamış servis kaydını sürükleyip teknisyenin gününe bırakırsınız.
+
+### 3.43 Sor kutusu ve yapay zekâ bağlantıları
+
+Yönetici **Ayarlar → API ve yapay zekâ**'dan açarsa üst çubukta **Sor** düğmesi çıkar. Ne istediğinizi yazarsınız: "gecikmiş alacaklarımı göster", "Ahmet Bey'e yeni teklif hazırla".
+
+- Varsayılan çalışma şeklinde program yalnızca **ilgili ekranı açar**; yapay zekâya yalnızca yazdığınız cümle gider, kayıtlarınız gitmez.
+- İsteyen firma "cevabı kendisi yazsın" şekline geçer; o zaman sorunun cevabı için gereken kayıtlar da gider. Açmadan önce ekrandaki bilgilendirmeyi okuyup kabul edersiniz.
+- Telefon, e-posta ve numaralar kendiliğinden gizlenir; yazdığınız cümlede bir sözü seçip **Gizle** diyebilir, hangi bilgilerin hiç verilmeyeceğini Ayarlar'dan seçebilirsiniz. Giden cümleyi göndermeden önce görürsünüz.
+- Aynı sayfadan kendi yazılımınızın ya da yapay zekâ aracınızın Derlip'e bağlanması için **anahtar** açılır. Anahtar bir kez gösterilir; yalnız okuyan ya da yazabilen olarak verilir, istediğiniz an silinir.
+
+### 3.44 Şirket ve şubeler
+
+Birden fazla şubeniz varsa **Ayarlar → Şirket ve şubeler**'den tanımlayın. Üst çubuktan şube seçilir; servis kaydı, fatura, alış, kasa ve stok seçili şubeye yazılır, listeler şubeye göre süzülür. Kullanıcının hangi şubeleri göreceği kullanıcı kartında seçilir. Müşteriler ve ürünler ortaktır; şubeler arası stok **transfer** edilir. Tek şubeniz varsa bunların hiçbiri ekranda görünmez.
 
 ## 4. Bilinmesi gerekenler
 
-Bu sürümde aşağıdakiler **gerçek ortamda henüz denenmedi**. Firmada ilk hafta bunları birlikte denemek gerekir:
+**Program ne yapmaz:** resmî defter tutmaz, beyanname vermez, bordro hesaplamaz; bunları mali müşaviriniz kendi programında yapar, Derlip ona gereken dosyaları verir (3.18 ve 3.24). e-Fatura'yı kendisi göndermez, anlaştığınız entegratör üzerinden gönderir.
+
+**İlk kullanımda birlikte denenmesi gerekenler.** Aşağıdakiler yazıldı ama gerçek hesapla ya da gerçek cihazla henüz denenmedi; ilk kullanımda bir sorun görürseniz **Derlip'e yaz** ile bildirin:
 
 | Konu | Durum |
 |---|---|
-| e-Fatura / e-Arşiv gönderimi | Kurulu değil. Faturalar programda kesilir; resmî e-Fatura için entegratör hesabı (Nilvera ya da Uyumsoft) alınıp ayrıca bağlanması ve denenmesi gerekir. O zamana kadar resmî fatura mevcut yönteminizle kesilmelidir |
-| E-posta gönderimi | Belgenin ve hesap ekstresinin PDF'e çevrilmesi denendi. Gerçek bir e-posta hesabıyla gönderim firmada "Dene" düğmesiyle sınanmalıdır |
-| Gerçek telefon ve tablet | Telefon ekranı boyutunda denendi, gerçek cihazda denenmedi. İmza ekranı özellikle gerçek telefonda sınanmalıdır |
-| Yazıcı çıktısı | Ekranda denendi, kâğıda basılmadı. Kenar boşlukları yazıcıya göre değişebilir |
-| Firma dışından bağlantı | Yok. Yalnızca firmanın kendi ağında çalışır |
-| Kurulum | Paket bu kılavuzdaki adımlarla boş bir veritabanında açılıp giriş yapılarak doğrulandı; `baslat.bat` ve `yedekle.bat` dosyalarının kendisi başka bir bilgisayarda çalıştırılarak denenmedi |
+| e-Fatura, e-İrsaliye, gelen fatura | Entegratörlerin yayımladığı belgelere göre yazıldı, gerçek entegratör hesabıyla denenmedi. İlk belgenizi **deneme ortamı** işaretliyken gönderin |
+| Pazaryeri ve e-ticaret siparişleri | Kanalların belgelerine göre yazıldı, gerçek mağaza hesabıyla denenmedi |
+| E-posta gönderimi | Ayarlar → E-posta'da **Dene** ile kendinize deneme iletisi gönderin |
+| Telefon ve tablet | Telefon ekranı boyutunda denendi, gerçek cihazda denenmedi. İmza ekranı, kamerayla barkod okutma ve internetsiz satış noktası gerçek cihazda sınanmalıdır |
+| Yazıcı çıktısı ve barkod etiketi | Ekranda denendi, kâğıda basılmadı. Kenar boşlukları yazıcıya göre değişebilir; basılan barkodu okuyucunuzla deneyin |
+| Bordro verileri dosyası | İçeriği mali müşavirinizle birlikte gözden geçirin; eksik bulduğu bilgiyi bize yazın |
+
+**Kendi bilgisayarına kuranlar için:** program yalnızca firmanın kendi ağında çalışır (1.5); yedeği siz alırsınız (1.7).
 
 ### 4.1 Bize ulaşma: Derlip'e yaz
 
@@ -404,7 +515,10 @@ Bir şey çalışmıyorsa, bir işi nasıl yapacağınızı bulamadıysanız ya 
 | `baslat.bat` "Docker bulunamadı" diyor | Docker Desktop kurulu ve açık olmalı |
 | "Veritabanı başlatılamadı" | Docker Desktop'ın simgesi yeşil mi? Değilse açılmasını bekleyip yeniden deneyin |
 | Tarayıcıda sayfa açılmıyor | Siyah pencere açık mı? Kapandıysa `derli.log` dosyasının son satırlarına bakın |
-| Giriş yapılamıyor | Kullanıcı adı ve şifre büyük-küçük harfe duyarlıdır. Yönetici şifresi unutulduysa kurulumu yapan kişiye başvurun |
+| Giriş yapılamıyor | Kullanıcı adı ve şifre büyük-küçük harfe duyarlıdır. Giriş ekranındaki **Şifremi unuttum** kayıtlı e-postanıza bağlantı gönderir. Üst üste çok hatalı denemeden sonra giriş 15 dakika kapanır |
+| Girişte kod soruyor, telefon yanımda değil | Yedek kodlarınızdan birini yazın. O da yoksa yönetici Ayarlar → Kullanıcılar'dan iki adımlı girişinizi sıfırlar |
+| Ekranda kırmızı şerit: "deneme süresi doldu" | Kayıtlar durur ama değiştirilemez. Devam etmek için bize yazın |
+| Bir uygulama ya da düğme görünmüyor | Uygulama Mağaza'da kapalı olabilir ya da rolünüzde yetkisi yoktur; yöneticinize sorun |
 | Diğer bilgisayardan bağlanmıyor | 1.5'teki adresi ve güvenlik duvarı iznini kontrol edin |
 | E-posta gitmiyor | Ayarlar → E-posta'da sunucu adresini, kapıyı ve şifreyi kontrol edin; Gmail ve Outlook uygulama şifresi ister |
 

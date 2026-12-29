@@ -1362,3 +1362,9 @@ button.wp-cell { cursor: pointer; } button.wp-cell:not([class*='wp-0']):not([cla
 
 /* ---- Satış noktası: bağlantı yokken */
 .pos-offline { margin: 0 14px 10px; padding: 10px 12px; border-left: 3px solid var(--s4); background: var(--amber-bg); color: var(--amber); }
+
+/* Hareketsiz stok: hazır süre ile elle yazılan gün yan yana durur */
+.idle-pick { display: flex; gap: 8px; align-items: center; }
+.idle-pick .dd { width: auto; min-width: 190px; flex: 0 1 auto; }
+.idle-pick input { width: 150px; flex: 0 0 150px; }
+@media (max-width: 760px) { .idle-pick { width: 100%; } .idle-pick .dd { flex: 1 1 0; min-width: 0; } .idle-pick input { flex: 0 0 130px; width: 130px; } }
