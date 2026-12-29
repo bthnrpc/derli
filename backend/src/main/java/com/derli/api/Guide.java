@@ -68,6 +68,7 @@ public class Guide {
             page("google_profili", "Google İşletme Profili", "Google yorumları ve cevapları, gönderiler, istatistik, müşteriden yorum isteme bağlantısı", "/ayarlar/google", ADMIN, null),
             page("efatura_baglantisi", "e-Fatura bağlantısı", "Entegratör hesabı: e-Fatura ve e-İrsaliye gönderme, gelen faturaları alma ayarı", "/ayarlar/efatura", ADMIN, null),
             page("satis_kanallari", "Satış kanalları", "Pazaryeri ve e-ticaret bağlantıları: kanal ekleme, anahtar girme", "/ayarlar/kanal", ADMIN, null),
+            page("yardim", "Derlip'e yaz", "Programda hata bildirme, soru sorma, yeni özellik isteme: Derlip destek ekibine yazılır", "/yardim", null, null),
             page("otomasyon", "Otomasyon kuralları", "Var olan otomasyon kurallarının listesi", "/ayarlar/otomasyon", ADMIN, null),
             page("otomasyon_kural", "Yeni otomasyon kuralı", "'Şu olunca şunu yap' isteği: hatırlat, haber ver, müşteriye e-posta gönder. Kural formu dolu açılır, kullanıcı gözden geçirip kendisi kaydeder. "
                     + "tetik: aşağıdaki tetikleyici anahtarlarından biri (zorunlu); gun: kaç gün (tetikleyici gün istiyorsa); tutar: en az tutar; eylem: NOTIFY (bildirim), EMAIL_CUSTOMER (müşteriye e-posta), EMAIL (belirli adrese e-posta), WEBHOOK (bir adrese haber), ORDER (sipariş taslağı; yalnız stok azalınca)", "/ayarlar/otomasyon", ADMIN, null),

@@ -49,6 +49,7 @@ export function AccountRows({ me, onInbox, inboxLink }: { me: Me; onInbox?: () =
       <Link to="/hesap?s=sifre">Şifre değiştir</Link>
       <Link to="/hesap?s=eposta">{me.email ? `E-posta: ${me.email}` : 'E-posta adresi ekle'}</Link>
       <Link to="/baglan">Yapay zekâ bağlantılarım</Link>
+      <Link to={`/yardim?s=yeni&sayfa=${encodeURIComponent(window.location.pathname)}`}>Derlip'e yaz: hata bildir, yardım iste</Link>
       {me.role === 'ADMIN' && <Link to="/ayarlar">Ayarlar</Link>}
       <div className="acct-theme" role="group" aria-label="Görünüm"><span>Görünüm</span>
         {([['light', 'Açık'], ['dark', 'Koyu'], ['system', 'Cihaz']] as [Theme, string][]).map(([v, l]) => <button key={v} type="button" aria-pressed={theme === v} onClick={() => { setTheme(v); setShown(v); }}>{l}</button>)}

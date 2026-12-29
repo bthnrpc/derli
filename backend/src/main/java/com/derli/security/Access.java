@@ -161,7 +161,7 @@ public class Access implements HandlerInterceptor {
     /** Çalışan ve ekip listesini proje planı da okur; yalnızca değiştirmek insan kaynakları yetkisi ister. */
     private static final List<String> WRITE_ONLY = List.of("/api/people", "/api/teams");
     /** Oturumu olan herkese açık uçlar; kimin neyi göreceğini kendi denetimleri belirler (kayda göre dosya, yorum, geçmiş). */
-    private static final List<String> COMMON = List.of("/api/auth", "/api/lookup", "/api/dashboard", "/api/notifications", "/api/comments", "/api/files", "/api/extra", "/api/activity", "/api/unit-uses", "/api/v1", "/api/mcp", "/api/assistant", "/api/oauth");
+    private static final List<String> COMMON = List.of("/api/auth", "/api/lookup", "/api/dashboard", "/api/notifications", "/api/comments", "/api/files", "/api/extra", "/api/activity", "/api/unit-uses", "/api/v1", "/api/mcp", "/api/assistant", "/api/oauth", "/api/support");
     /** Müşteri, cihaz ve ürün seçim listeleri: paylaşılan kayıtlarla çalışan bir bölümü olan görür (yalnız kendi mesaisini tutan çalışan görmez). */
     private static final List<String> SHARED_LOOKUPS = List.of("/api/lookup/customers", "/api/lookup/devices", "/api/lookup/products", "/api/lookup/customer-sites");
     /** Yalnızca kendi kaydını gösterebilen bölümler: bunlardan başka yetkisi olmayan kullanıcı "ofis" sayılmaz. */

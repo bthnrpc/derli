@@ -465,6 +465,13 @@ Hedef müşteri muhasebesini dışarıdaki mali müşavire yaptıran firmadır. 
 - Yorumlar `google_review`'da durur (yorum kimliği tekil; yeniden alınca puan, metin ve cevap güncellenir). Kendiliğinden alma otomasyon kuralıdır ("Her sabah" + "Google yorumlarını al", `FETCH_REVIEWS`); kendiliğinden gelen her yeni yorum `yorum.geldi` olayını yayınlar (bildirim kuralı).
 - Resmî belgelerine göre yazıldı, taklit sunucuyla sınandı; **Google onayı olmadan gerçek hesapla denenemez.** Henüz yok: fotoğraf yükleme, etkinlik ve kampanya türü gönderi, zamanlanmış gönderi, birden çok şube, anlık bildirim (Google bunu yalnızca Pub/Sub ile veriyor), soru-cevap.
 
+### Derlip'e yaz: firmanın bize ulaşması (`tenant/SupportController`, `/yardim`, ana adreste `/firmalar/destek`; V77)
+
+- Programı kullanan her kullanıcı hesap menüsünden "Derlip'e yaz" ile hata bildirir, soru sorar, istekte bulunur; bulunduğu sayfa ve tarayıcısı kendiliğinden eklenir. Bu, firmanın kendi müşterileri için olan Yardım masası uygulamasından ayrıdır.
+- Kayıtlar **ana veritabanındadır** (`support_ticket`, `support_reply`): bütün firmaların talepleri ana adresin yöneticisine tek listede görünür (Firmalar > Destek talepleri), bildirim düşer, iletişim e-postası girilmişse e-posta gider. Cevap yazılınca yazana kendi firmasında bildirim (`tenants.inFirm`) ve e-postası varsa e-posta gider; firma yeniden yazarsa talep yeniden açılır.
+- Görünürlük: kullanıcı yalnızca kendi yazdığını, firmanın yöneticisi firmasının bütün taleplerini görür; başka firmanın talebi 404'tür. Saatte 20 talep sınırı vardır. Tek firmalı kurulumda talepler aynı kurulumun yöneticisine düşer.
+- Henüz yok: ekran görüntüsü ekleme, hatanın kendiliğinden yakalanıp gönderilmesi, yardım yazıları (sık sorulanlar) ve cevap süresi takibi.
+
 ### Banka bağlantısı neden yok
 
 Hesap hareketlerini bankadan kendiliğinden almak herkese açık değildir: açık bankacılık (hesap bilgisi hizmeti) Merkez Bankası'ndan izin almış ödeme kuruluşlarına açıktır; bankaların kurumsal servisleri ise banka banka sözleşmeyle verilir. Derlip bunu kendisi yapamaz; yolu, izinli bir aracı kuruluşla anlaşıp onun servisine bağlanmaktır (karar ve sözleşme kullanıcıda). O zamana kadar ekstre yapıştırılır.

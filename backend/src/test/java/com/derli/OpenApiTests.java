@@ -366,8 +366,9 @@ class OpenApiTests extends Api {
         MockHttpServletResponse denied = as(cashier, post("/api/assistant/ask"), "{\"question\":\"" + name + "\"}");
         assertThat(denied.getStatus()).isEqualTo(200);
         assertThat(JsonPath.<Object>read(denied.getContentAsString(StandardCharsets.UTF_8), "$.url")).isNull();
-        // Kasiyerin açabileceği ekran yok: yapay zekâya hiç istek gitmez
-        assertThat(aiRequests).hasSize(before + 1);
+        // Kasiyerin açabileceği tek ekran "Derlip'e yaz"dır (herkese açıktır): soru yapay zekâya gider ama ekran listesinde müşteri kartı yoktur, yetkisiz ekran açılmaz
+        assertThat(aiRequests).hasSize(before + 2);
+        assertThat(aiRequests.get(aiRequests.size() - 1)).contains("yardim").doesNotContain("musteri_yeni");
 
         // Aynı kip başka sağlayıcıyla (yerel model) da çalışır
         ok(put("/api/assistant/config"), "{\"provider\":\"openai\",\"baseUrl\":\"http://localhost:18733/v1\",\"model\":\"yerel-model\",\"accept\":true}");

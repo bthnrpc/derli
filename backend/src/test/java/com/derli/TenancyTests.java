@@ -72,6 +72,29 @@ class TenancyTests {
 
         // Alfa'da açılan oturum Beta'nın adresinde geçmez; kullanıcı adı aynı olsa bile
         assertThat(call("beta.derli.test", alfa, "GET", "/api/customers", null).getStatus()).as("başka firmanın oturumu").isEqualTo(401);
+
+        // Derlip'e yaz: firma hata bildirir; talep ana adresteki yöneticiye düşer, başka firma göremez, cevap yazana bildirim olarak döner
+        MockHttpSession alfa2 = login("alfa.derli.test", "kurucu", "deneme-1234"); // önceki denetim Alfa'nın oturumunu düşürdü
+        var wrote = call("alfa.derli.test", alfa2, "POST", "/api/support", "{\"kind\":\"HATA\",\"message\":\"Fatura kesilmiyor\",\"page\":\"/faturalar/3\"}");
+        assertThat(wrote.getStatus()).as(wrote.getContentAsString(StandardCharsets.UTF_8) + " " + wrote.getErrorMessage()).isEqualTo(200);
+        String ticket = wrote.getContentAsString(StandardCharsets.UTF_8);
+        int ticketId = JsonPath.<Integer>read(ticket, "$.ticket.id");
+        assertThat(JsonPath.<String>read(ticket, "$.ticket.firm")).isEqualTo("Alfa Büro");
+        assertThat(call("alfa.derli.test", alfa2, "POST", "/api/support", "{\"kind\":\"BASKA\",\"message\":\"x\"}").getStatus()).isEqualTo(400);
+        assertThat(JsonPath.<List<Object>>read(call("beta.derli.test", beta, "GET", "/api/support", null).getContentAsString(), "$")).isEmpty();
+        assertThat(call("beta.derli.test", beta, "GET", "/api/support/" + ticketId, null).getStatus()).as("başka firmanın talebi").isEqualTo(404);
+        assertThat(call("alfa.derli.test", alfa2, "GET", "/api/firms/support", null).getStatus()).as("gelen talepler yalnız ana adreste").isEqualTo(404);
+        String inbox = call("derli.test", ana, "GET", "/api/firms/support", null).getContentAsString(StandardCharsets.UTF_8);
+        assertThat(JsonPath.<List<String>>read(inbox, "$.tickets[*].message")).contains("Fatura kesilmiyor");
+        assertThat(JsonPath.<List<String>>read(call("derli.test", ana, "GET", "/api/notifications", null).getContentAsString(StandardCharsets.UTF_8), "$.items[*].message")).anyMatch(m -> m.contains("Hata bildirimi: Alfa Büro"));
+        String answered = call("derli.test", ana, "POST", "/api/firms/support/" + ticketId + "/reply", "{\"body\":\"Düzelttik, yeniden dener misiniz?\"}").getContentAsString(StandardCharsets.UTF_8);
+        assertThat(JsonPath.<String>read(answered, "$.ticket.status")).isEqualTo("ANSWERED");
+        String seen = call("alfa.derli.test", alfa2, "GET", "/api/support/" + ticketId, null).getContentAsString(StandardCharsets.UTF_8);
+        assertThat(JsonPath.<String>read(seen, "$.replies[0].body")).isEqualTo("Düzelttik, yeniden dener misiniz?");
+        assertThat(JsonPath.<List<String>>read(call("alfa.derli.test", alfa2, "GET", "/api/notifications", null).getContentAsString(StandardCharsets.UTF_8), "$.items[*].link")).contains("/yardim/" + ticketId);
+        // Firma yeniden yazınca talep yeniden açılır
+        assertThat(JsonPath.<String>read(call("alfa.derli.test", alfa2, "POST", "/api/support/" + ticketId + "/reply", "{\"body\":\"Oldu, teşekkürler\"}").getContentAsString(StandardCharsets.UTF_8), "$.ticket.status")).isEqualTo("OPEN");
+        assertThat(JsonPath.<String>read(call("derli.test", ana, "POST", "/api/firms/support/" + ticketId + "/close", null).getContentAsString(StandardCharsets.UTF_8), "$.ticket.status")).isEqualTo("CLOSED");
     }
 
     @Test

@@ -300,6 +300,10 @@ Bu sürümde aşağıdakiler **gerçek ortamda henüz denenmedi**. Firmada ilk h
 | Firma dışından bağlantı | Yok. Yalnızca firmanın kendi ağında çalışır |
 | Kurulum | Paket bu kılavuzdaki adımlarla boş bir veritabanında açılıp giriş yapılarak doğrulandı; `baslat.bat` ve `yedekle.bat` dosyalarının kendisi başka bir bilgisayarda çalıştırılarak denenmedi |
 
+### 4.1 Bize ulaşma: Derlip'e yaz
+
+Bir şey çalışmıyorsa, bir işi nasıl yapacağınızı bulamadıysanız ya da bir özellik istiyorsanız: sağ üstteki hesap menüsü > **Derlip'e yaz**. Ne olduğunu yazıp gönderin; bulunduğunuz sayfa kendiliğinden eklenir. Cevabımız bildirimlerinize düşer, yazışmanın tamamı aynı sayfada durur. Şifre ve kart bilgisi yazmayın.
+
 ## 5. Sorun giderme
 
 | Belirti | Çözüm |

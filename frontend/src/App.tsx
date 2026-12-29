@@ -21,6 +21,7 @@ import { PlanPage } from './pages/plan/PlanPage';
 import { Plans } from './pages/plan/Plans';
 import { NewProduct, ProductPage, Products } from './pages/Products';
 import { Incoming, IncomingPage } from './pages/Incoming';
+import { DerlipHelp, DerlipHelpTicket, SupportInbox, SupportTicket } from './pages/Support';
 import { ChannelOrderPage, ChannelOrders, EDespatchPage } from './pages/Channels';
 import { NewPurchase, NewSupplier, PurchasePage, Purchases, SupplierPage, Suppliers } from './pages/Purchases';
 import { AssetPage, Assets, BudgetPage, Budgets, NewAsset, NewBudget } from './pages/Budgets';
@@ -189,6 +190,9 @@ function Shell({ user }: { user: Me }) {
             {user.office && <Route path="/raporlar" element={<Reports />} />}
             {admin && <Route path="/uygulamalar" element={<Apps me={user} />} />}
             {admin && user.platform && <><Route path="/firmalar" element={<Firms />} /><Route path="/firmalar/:slug" element={<FirmPage />} /></>}
+            {admin && <><Route path="/firmalar/destek" element={<SupportInbox />} /><Route path="/firmalar/destek/:id" element={<SupportTicket />} /></>}
+            <Route path="/yardim" element={<DerlipHelp />} />
+            <Route path="/yardim/:id" element={<DerlipHelpTicket />} />
           </>
         )}
         {has('servis') && may(user, 'servis.hepsi') && (

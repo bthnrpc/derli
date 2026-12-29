@@ -121,7 +121,7 @@ export const MODULES: (Module & { needs?: string; office?: boolean; /** Yalnızc
   {
     // Yalnızca ortak bulutun ana adresinde: kaydolan firmaların yönetimi
     key: 'firmalar', admin: true, platform: true, name: 'Firmalar', path: '/firmalar', color: '#0b5f7a', desc: 'Kaydolan firmalar, deneme süreleri',
-    icon: 'M3 21V7l9-4 9 4v14M9 21v-6h6v6M8 10h.01M12 10h.01M16 10h.01', links: [['/firmalar', 'Firmalar']], status: () => null,
+    icon: 'M3 21V7l9-4 9 4v14M9 21v-6h6v6M8 10h.01M12 10h.01M16 10h.01', links: [['/firmalar', 'Firmalar'], ['/firmalar/destek', 'Destek talepleri']], status: () => null,
   },
 ];
 
