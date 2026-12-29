@@ -5,7 +5,7 @@ import type { SignupInfo } from './Signup';
 // Tanıtımın metinleri tek yerde durur: sunucu da aynı dosyadan arama motorları için düz sayfayı üretir (tenant/SeoController)
 import content from '../../public/tanitim.json';
 
-export interface Legal { terms: string | null; privacy: string | null; email?: string | null; phone?: string | null }
+export interface Legal { terms: string | null; privacy: string | null; email?: string | null; phone?: string | null; sla?: string | null; dpa?: string | null }
 /** Koşul metinleri ana kurulumdan okunur; boş olan gösterilmez. */
 export function useLegal() {
   const [legal, setLegal] = useState<Legal | null>(null);
@@ -545,9 +545,11 @@ export function Landing({ info, onSignup: signup, onLogin: login }: { info: Sign
           <div className="lp-foot-brand"><p className="lp-brand">derlip</p><p>Servis, satış, stok, finans, proje ve personel için basit, hızlı, kurumsal ERP yazılımı.</p></div>
           <nav><b>Ürün</b><button onClick={() => go('uygulamalar')}>Uygulamalar</button><button onClick={() => go('nasil')}>Neler yapar</button><button onClick={() => go('sektor')}>Sektörler</button><button onClick={() => go('kurulum')}>Bulut ve kendi sunucunuz</button></nav>
           <nav><b>Başlayın</b><a href="/kayit" onClick={link(onSignup)}>Ücretsiz deneyin</a><a href="/giris" onClick={link(onLogin)}>Giriş yap</a><button onClick={() => go('sss')}>Sık sorulan sorular</button></nav>
-          {(legal?.email || legal?.phone || legal?.terms || legal?.privacy) && <nav><b>İletişim</b>
-            {legal.email && <a href={`mailto:${legal.email}`}>{legal.email}</a>}{legal.phone && <a href={`tel:${legal.phone}`}>{legal.phone}</a>}
-            {legal.terms && <a href="/kosullar">Kullanım koşulları</a>}{legal.privacy && <a href="/kvkk">Kişisel verilerin korunması</a>}</nav>}
+          <nav><b>Güven</b>
+            <a href="/durum">Sistem durumu</a>{legal?.sla && <a href="/hizmet-taahhudu">Hizmet taahhüdü</a>}
+            {legal?.terms && <a href="/kosullar">Kullanım koşulları</a>}{legal?.privacy && <a href="/kvkk">Kişisel verilerin korunması</a>}{legal?.dpa && <a href="/veri-isleme">Veri işleme sözleşmesi</a>}</nav>
+          {(legal?.email || legal?.phone) && <nav><b>İletişim</b>
+            {legal.email && <a href={`mailto:${legal.email}`}>{legal.email}</a>}{legal.phone && <a href={`tel:${legal.phone}`}>{legal.phone}</a>}</nav>}
         </div>
         <small>© {new Date().getFullYear()} Derlip. Bütün hakları saklıdır.</small>
       </footer>
@@ -560,6 +562,9 @@ export function publicLegalPage(): ReactElement | null {
   const path = window.location.pathname;
   if (path === '/kosullar') return <LegalPage kind="terms" title="Kullanım koşulları" />;
   if (path === '/kvkk') return <LegalPage kind="privacy" title="Kişisel verilerin korunması" />;
+  if (path === '/hizmet-taahhudu') return <LegalPage kind="sla" title="Hizmet taahhüdü" />;
+  if (path === '/veri-isleme') return <LegalPage kind="dpa" title="Veri işleme sözleşmesi" />;
+  if (path === '/durum') return <StatusPage />;
   return null;
 }
 
@@ -569,6 +574,53 @@ function LegalPage({ kind, title }: { kind: keyof Legal; title: string }) {
     <main className="landing">
       <header className="lp-nav"><a className="lp-brand" href="/">derlip</a><div><a className="lp-btn ghost" href="/">Ana sayfa</a></div></header>
       <section className="landing-text"><h1>{title}</h1>{!legal ? <p className="muted">Yükleniyor…</p> : legal[kind] ? <p className="pre">{legal[kind]}</p> : <p className="muted">Bu metin henüz yayımlanmadı.</p>}</section>
+    </main>
+  );
+}
+
+interface StatusData { open: boolean; percent: number | null; since: string | null; days: { day: string; percent: number | null }[];
+  notices: { id: number; kind: 'INCIDENT' | 'MAINTENANCE' | 'NOTE'; title: string; body: string | null; startsAt: string; endsAt: string | null }[] }
+const NOTICE = { INCIDENT: 'Kesinti', MAINTENANCE: 'Planlı bakım', NOTE: 'Duyuru' };
+const when = (iso: string) => new Date(iso).toLocaleString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+/** Sistem durumu: herkese açık. Çalışma oranı dakikada bir atılan işaretten hesaplanır; duyuruları ana adresin yöneticisi yazar. */
+function StatusPage() {
+  const [d, setD] = useState<StatusData | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const load = () => api<StatusData>('/public/status').then((x) => { setD(x); setFailed(false); }).catch(() => setFailed(true));
+    void load();
+    const t = setInterval(load, 60_000);
+    return () => clearInterval(t);
+  }, []);
+  const now = Date.now();
+  const active = (d?.notices ?? []).filter((n) => n.kind !== 'NOTE' && new Date(n.startsAt).getTime() <= now && (!n.endsAt || new Date(n.endsAt).getTime() > now));
+  const planned = (d?.notices ?? []).filter((n) => new Date(n.startsAt).getTime() > now);
+  const past = (d?.notices ?? []).filter((n) => !active.includes(n) && !planned.includes(n));
+  const state = failed ? 'bad' : active.some((n) => n.kind === 'INCIDENT') ? 'bad' : active.length ? 'warn' : 'ok';
+  const item = (n: StatusData['notices'][number]) => (
+    <li key={n.id}><b>{NOTICE[n.kind]}: {n.title}</b><small>{when(n.startsAt)}{n.endsAt ? ` - ${when(n.endsAt)}` : n.kind === 'NOTE' ? '' : ', sürüyor'}</small>{n.body && <p className="pre">{n.body}</p>}</li>
+  );
+  return (
+    <main className="landing">
+      <header className="lp-nav"><a className="lp-brand" href="/">derlip</a><div><a className="lp-btn ghost" href="/">Ana sayfa</a></div></header>
+      <section className="landing-text st">
+        <h1>Sistem durumu</h1>
+        {!d && !failed ? <p className="muted">Yükleniyor…</p> : <>
+          <p className={`st-now ${state}`}>{failed ? 'Derlip\'e şu an ulaşılamıyor' : state === 'bad' ? 'Kesinti var, üzerinde çalışıyoruz' : state === 'warn' ? 'Planlı bakım sürüyor' : 'Bütün sistemler çalışıyor'}</p>
+          {active.length > 0 && <ul className="st-list">{active.map(item)}</ul>}
+          {d && <>
+            <h2>Son 90 gün{d.percent != null && <span>% {d.percent.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} çalışma</span>}</h2>
+            <div className="st-bars" role="img" aria-label="Günlük çalışma oranı">{d.days.map((x) => <i key={x.day} className={x.percent == null ? 'none' : x.percent >= 99.9 ? 'ok' : x.percent >= 99 ? 'warn' : 'bad'}
+              title={`${new Date(x.day).toLocaleDateString('tr-TR')}: ${x.percent == null ? 'kayıt yok' : `% ${x.percent.toLocaleString('tr-TR')}`}`} />)}</div>
+            <p className="st-legend"><span>90 gün önce</span><span>Bugün</span></p>
+            {d.since && <p className="muted">Ölçüm {when(d.since)} tarihinde başladı; öncesi için kayıt yoktur. Oran, programın ve veritabanının birlikte çalıştığı dakikaların payıdır.</p>}
+            {planned.length > 0 && <><h2>Planlanan</h2><ul className="st-list">{planned.map(item)}</ul></>}
+            <h2>Geçmiş duyurular</h2>
+            {past.length ? <ul className="st-list">{past.map(item)}</ul> : <p className="muted">Son 90 günde duyuru yok.</p>}
+          </>}
+        </>}
+      </section>
     </main>
   );
 }

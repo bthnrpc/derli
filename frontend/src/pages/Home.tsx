@@ -7,6 +7,7 @@ import { ModuleIcon, modulesFor } from '../modules';
 import { Card, Page, Row, Stat } from '../ui';
 import { type EarningsData, lastMonths, ProfitChart } from './Earnings';
 import { Clock } from './staff/Staff';
+import { PlacesToday } from './staff/WorkPlan';
 import { TicketItem } from './Tickets';
 import type { Task } from './work/types';
 
@@ -174,6 +175,7 @@ const report = (me: Me) => finance(me) && may(me, 'finans.rapor');
 const WIDGETS: Widget[] = [
   { key: 'uygulamalar', name: 'Uygulamalar', full: true, on: true, can: () => true, el: (me) => <Apps me={me} /> },
   { key: 'saat', name: 'Giriş çıkış', on: true, can: (me) => has(me, 'personel'), el: () => <Clock /> },
+  { key: 'kim-nerede', name: 'Bugün kim nerede', on: true, can: (me) => has(me, 'personel'), el: () => <Card title="Bugün kim nerede"><PlacesToday link /></Card> },
   { key: 'servisler', name: 'Sıradaki servisler', on: true, can: (me) => has(me, 'servis'), el: (me) => <Jobs me={me} /> },
   { key: 'kazanc', name: 'Aylık kazanç grafiği', wide: true, on: true, can: report, el: () => <EarningsCard /> },
   { key: 'para', name: 'Para özeti', on: true, can: finance, el: (me) => <MoneyCard me={me} /> },

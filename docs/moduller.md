@@ -19,7 +19,7 @@ Derli iki katmandır. **Çekirdek** her firmada aynıdır. **Sektör modülü** 
 | Çekirdek | Satış noktası | Tezgâhta hızlı satış ve tahsilat | `pos` (satış ister) |
 | Çekirdek | Yardım masası | Müşteri soruları, açık form | `destek` |
 
-Varsayılan: `DERLI_MODULES=servis,stok,satis,proje,personel,talep,firsat,abonelik,kiralama,pos,destek,uretim,portal`. Kapalı modül menüde görünmez **ve** sunucu isteği reddeder. Kapatmak veri silmez. Güncel katalog, bağımlılıklar ve uygulama içi ek özellikler (`fiyat-listesi`, `sevk`) için `docs/mimari.md` 1., 8. ve 9. bölümlere bakın; bu tablo özettir.
+Varsayılan: `DERLI_MODULES=servis,stok,satis,proje,personel,talep,firsat,abonelik,kiralama,pos,destek,uretim,portal,isealim,performans`. Kapalı modül menüde görünmez **ve** sunucu isteği reddeder. Kapatmak veri silmez. Güncel katalog, bağımlılıklar ve uygulama içi ek özellikler (`fiyat-listesi`, `sevk`) için `docs/mimari.md` 1., 8. ve 9. bölümlere bakın; bu tablo özettir.
 
 ## Kural: çekirdek, sektörü bilmez
 

@@ -26,7 +26,7 @@ import org.springframework.web.servlet.HandlerInterceptor;
 @Component
 public class Modules implements HandlerInterceptor {
     public static final String SERVIS = "servis", STOK = "stok", SATIS = "satis", SATINALMA = "satinalma", FINANS = "finans", PROJE = "proje", PERSONEL = "personel", TALEP = "talep",
-            FIRSAT = "firsat", ABONELIK = "abonelik", KIRALAMA = "kiralama", POS = "pos", DESTEK = "destek", URETIM = "uretim", PORTAL = "portal";
+            FIRSAT = "firsat", ABONELIK = "abonelik", KIRALAMA = "kiralama", POS = "pos", DESTEK = "destek", URETIM = "uretim", PORTAL = "portal", ISEALIM = "isealim", PERFORMANS = "performans";
 
     /** needs: bu modül açılınca birlikte açılanlar. Yeni modül buraya ihtiyaçlarıyla yazılır; başka yerde bağımlılık kuralı yazılmaz. */
     public record Def(String key, String name, String desc, List<String> needs) {}
@@ -45,7 +45,9 @@ public class Modules implements HandlerInterceptor {
             new Def(POS, "Satış noktası", "Tezgâhta hızlı satış ve anında tahsilat, gün sonu", List.of(SATIS)),
             new Def(DESTEK, "Yardım masası", "Müşterinin sorusu, şikâyeti ve isteği; herkese açık form ve izleme", List.of()),
             new Def(URETIM, "Üretim", "Reçete ve üretim emri: malzeme stoktan düşer, bitmiş ürün maliyetiyle stoğa girer", List.of(STOK)),
-            new Def(PORTAL, "Müşteri portalı", "Müşteri kendi bağlantısından faturasını, teklifini, servis kaydını ve hesabını görür; teklifi onaylar", List.of()));
+            new Def(PORTAL, "Müşteri portalı", "Müşteri kendi bağlantısından faturasını, teklifini, servis kaydını ve hesabını görür; teklifi onaylar", List.of()),
+            new Def(ISEALIM, "İşe alım", "Açık pozisyonlar, adaylar, aşama aşama pano; herkese açık başvuru formu; adayı çalışana çevirme", List.of(PERSONEL)),
+            new Def(PERFORMANS, "Performans", "Değerlendirme dönemi, hedefler, ölçütlere göre puan, çalışanın kendi değerlendirmesi", List.of(PERSONEL)));
 
     /** Paketle gelen hazır tanım (tanım listesine eklenir). Firma sonradan Ayarlar'dan değiştirir, siler, ekler. */
     public record Seed(String kind, String name, String behavior) {}
@@ -90,7 +92,8 @@ public class Modules implements HandlerInterceptor {
             Map.entry("/api/cheques", List.of(FINANS)), Map.entry("/api/finance", List.of(FINANS)), Map.entry("/api/reports", List.of(FINANS)), Map.entry("/api/accounting", List.of(FINANS)),
             Map.entry("/api/plans", List.of(PROJE)), Map.entry("/api/details", List.of(PROJE)), Map.entry("/api/projects", List.of(PROJE)), Map.entry("/api/tasks", List.of(PROJE)),
             Map.entry("/api/templates", List.of(PROJE)), Map.entry("/api/jira", List.of(PROJE)),
-            Map.entry("/api/hr", List.of(PERSONEL)), Map.entry("/api/staff", List.of(PERSONEL)));
+            Map.entry("/api/hr", List.of(PERSONEL)), Map.entry("/api/staff", List.of(PERSONEL)),
+            Map.entry("/api/recruit", List.of(ISEALIM)), Map.entry("/api/public/recruit", List.of(ISEALIM)), Map.entry("/api/reviews", List.of(PERFORMANS)), Map.entry("/api/warehouse", List.of(STOK)));
     /**
      * Ürün ve hizmet listesi ayrı bir modül değildir: satan, alan ya da servis veren her firmada vardır. Stok modülü yalnızca stok takibini açar;
      * kapalıyken liste durur, miktar izlenmez (StockService hiçbir hareket yazmaz).

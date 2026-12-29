@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useGet, useSend } from '../api';
 import { day, dayOf, moment, num, today } from '../format';
-import { Card, Chips, ConfirmButton, Facts, FormPage, Loaded, Page, Stat, Table, useSub } from '../ui';
+import { Card, Chips, ConfirmButton, Facts, FormPage, Loaded, Page, Row, Stat, Table, useSub } from '../ui';
 
 /** Ortak buluttaki bir firma. status: TRIAL deneme, PAID ücretli, CLOSED kapalı. expired: denemesi bitmiş, yalnız okunur. */
 interface Firm { slug: string; name: string; active: boolean; pack: string | null; status: 'TRIAL' | 'PAID' | 'CLOSED'; trialUntil: string | null; expired: boolean;
@@ -20,19 +20,21 @@ const State = ({ f }: { f: Firm }) => f.status === 'CLOSED' ? <span className="b
  */
 export function Firms() {
   const q = useGet<Listing>('/firms');
-  const legal = useGet<{ terms: string | null; privacy: string | null; email: string | null; phone: string | null }>('/public/legal');
+  const legal = useGet<{ terms: string | null; privacy: string | null; email: string | null; phone: string | null; sla: string | null; dpa: string | null }>('/public/legal');
   const [sub, open] = useSub();
   const save = useSend('Metinler kaydedildi');
   const domain = useGet<{ domain: string }>('/signup/info').data?.domain ?? '';
   const [f, setF] = useState<'hepsi' | 'deneme' | 'biten' | 'ucretli' | 'kapali'>('hepsi');
   const s = q.data?.summary;
   const rows = (q.data?.firms ?? []).filter((x) => f === 'hepsi' || (f === 'deneme' && x.status === 'TRIAL' && !x.expired) || (f === 'biten' && x.expired) || (f === 'ucretli' && x.status === 'PAID') || (f === 'kapali' && x.status === 'CLOSED'));
-  if (sub === 'metin') return <FormPage title="Tanıtım sayfası bilgileri" busy={save.isPending} onClose={() => open(null)} initial={{ terms: legal.data?.terms, privacy: legal.data?.privacy, email: legal.data?.email, phone: legal.data?.phone }}
-    fields={[{ name: 'email', label: 'İletişim e-postası' }, { name: 'phone', label: 'İletişim telefonu' }, { name: 'terms', label: 'Kullanım koşulları', type: 'area' }, { name: 'privacy', label: 'Kişisel verilerin korunması (aydınlatma metni)', type: 'area' }]}
+  if (sub === 'metin') return <FormPage title="Tanıtım sayfası bilgileri" busy={save.isPending} onClose={() => open(null)} initial={{ terms: legal.data?.terms, privacy: legal.data?.privacy, email: legal.data?.email, phone: legal.data?.phone, sla: legal.data?.sla, dpa: legal.data?.dpa }}
+    fields={[{ name: 'email', label: 'İletişim e-postası' }, { name: 'phone', label: 'İletişim telefonu' }, { name: 'terms', label: 'Kullanım koşulları', type: 'area' }, { name: 'privacy', label: 'Kişisel verilerin korunması (aydınlatma metni)', type: 'area' },
+      { name: 'sla', label: 'Hizmet taahhüdü', type: 'area', hint: 'Çalışma oranı sözü, bakım saatleri, destek cevap süreleri. /hizmet-taahhudu adresinde yayımlanır.' }, { name: 'dpa', label: 'Veri işleme sözleşmesi', type: 'area', hint: '/veri-isleme adresinde yayımlanır.' }]}
     extra={<p className="muted">Bu metinler tanıtım sayfasının altında ve kayıt formunda görünür; dolu olan için kayıtta onay kutusu çıkar. Boş bırakılan gösterilmez. Hukuki metindir: yayımlamadan önce bir hukukçuya gösterin.</p>}
     onSubmit={(v) => save.mutate({ path: '/firms/legal', method: 'PUT', body: v }, { onSuccess: () => open(null) })} />;
+  if (sub === 'durum' || sub?.startsWith('durum-')) return <StatusNotices sub={sub} open={open} />;
   return (
-    <Page title="Firmalar" action={<button className="btn small" onClick={() => open('metin')}>Tanıtım sayfası bilgileri{legal.data && !legal.data.terms && !legal.data.privacy ? ' (koşul metinleri boş)' : ''}</button>} sub={`Yeni firma ${q.data?.trialDays ?? 10} günlük deneme olarak açılır; süresi bitince yalnız okunur olur`}>
+    <Page title="Firmalar" action={<><button className="btn small" onClick={() => open('durum')}>Durum duyuruları</button><button className="btn small" onClick={() => open('metin')}>Tanıtım sayfası bilgileri{legal.data && !legal.data.terms && !legal.data.privacy ? ' (koşul metinleri boş)' : ''}</button></>} sub={`Yeni firma ${q.data?.trialDays ?? 10} günlük deneme olarak açılır; süresi bitince yalnız okunur olur`}>
       <div className="stats"><Stat label="Deneme" value={num(s?.trial ?? 0)} /><Stat label="Denemesi biten" value={num(s?.expired ?? 0)} alert={(s?.expired ?? 0) > 0} hint="Aranacaklar" /><Stat label="Ücretli" value={num(s?.paid ?? 0)} /><Stat label="E-posta bekleyen" value={num(s?.waiting ?? 0)} hint="Kaydı başlatıp bağlantıya tıklamayanlar" /></div>
       <div className="pad"><Chips value={f} onChange={(v) => setF(v as typeof f)} options={[['hepsi', 'Tümü'], ['deneme', 'Deneme'], ['biten', 'Denemesi biten'], ['ucretli', 'Ücretli'], ['kapali', 'Kapalı']]} /></div>
       <Loaded q={q}>{() => <Table rows={rows} rowKey={(x) => x.slug} to={(x) => `/firmalar/${x.slug}`} csv="firmalar" empty="Bu durumda firma yok."
@@ -96,6 +98,37 @@ export function FirmPage() {
           {f.status === 'CLOSED' && <button className="btn danger" onClick={() => open('sil')}>Kalıcı olarak sil</button>}
         </div>
       </div>
+    </Page>
+  );
+}
+
+interface Notice { id: number; kind: 'INCIDENT' | 'MAINTENANCE' | 'NOTE'; title: string; body: string | null; startsAt: string; endsAt: string | null }
+const KINDS = [{ value: 'INCIDENT', label: 'Kesinti' }, { value: 'MAINTENANCE', label: 'Planlı bakım' }, { value: 'NOTE', label: 'Duyuru' }];
+const pad = (n: number) => String(n).padStart(2, '0');
+const parts = (iso: string | null) => { if (!iso) return [null, null]; const d = new Date(iso); return [`${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, `${pad(d.getHours())}:${pad(d.getMinutes())}`]; };
+const join = (d: unknown, t: unknown) => (d ? new Date(`${d}T${t || '00:00'}`).toISOString() : null);
+
+/** Durum sayfasının duyuruları: kesinti, planlı bakım, genel duyuru. Herkese açık /durum sayfasında görünür. */
+function StatusNotices({ sub, open }: { sub: string; open: (v: string | null) => void }) {
+  const q = useGet<{ percent: number | null; notices: Notice[] }>('/public/status');
+  const send = useSend('Kaydedildi');
+  const id = sub.startsWith('durum-') ? sub.slice(6) : null;
+  const n = q.data?.notices.find((x) => String(x.id) === id);
+  if (id && (id === 'yeni' || n)) {
+    const [sd, st] = parts(n?.startsAt ?? null), [ed, et] = parts(n?.endsAt ?? null);
+    return <FormPage title={n ? 'Duyuru' : 'Yeni duyuru'} busy={send.isPending} onClose={() => open('durum')} initial={{ kind: n?.kind ?? 'INCIDENT', title: n?.title, body: n?.body, sd, st, ed, et }}
+      fields={[{ name: 'kind', label: 'Tür', type: 'select', options: KINDS, required: true }, { name: 'title', label: 'Başlık', required: true }, { name: 'body', label: 'Açıklama', type: 'area', hint: 'Ne oldu, kimi etkiliyor, ne zaman düzelmesi bekleniyor. Güncelledikçe buraya ekleyin.' },
+        { name: 'sd', label: 'Başlangıç günü', type: 'date', half: true, hint: 'Boş bırakılırsa şimdi.' }, { name: 'st', label: 'Saati', type: 'time', half: true },
+        { name: 'ed', label: 'Bitiş günü', type: 'date', half: true, hint: 'Süren kesintide boş bırakın; giderilince listeden "Giderildi" deyin.' }, { name: 'et', label: 'Saati', type: 'time', half: true }]}
+      extra={n && <div className="actions"><ConfirmButton className="btn danger" label="Duyuruyu sil" confirm="Sil" question="Duyuru durum sayfasından kaldırılsın mı?" onConfirm={() => send.mutate({ path: `/firms/status/${n.id}`, method: 'DELETE' }, { onSuccess: () => open('durum') })} /></div>}
+      onSubmit={(v) => send.mutate({ path: n ? `/firms/status/${n.id}` : '/firms/status', method: n ? 'PUT' : 'POST', body: { kind: v.kind, title: v.title, body: v.body, startsAt: join(v.sd, v.st), endsAt: join(v.ed, v.et) } }, { onSuccess: () => open('durum') })} />;
+  }
+  return (
+    <Page title="Durum duyuruları" back="/firmalar" narrow sub={q.data?.percent != null ? `Son 90 günde çalışma oranı % ${q.data.percent.toLocaleString('tr-TR')}` : undefined}
+      action={<><button className="btn primary small" onClick={() => open('durum-yeni')}>Yeni duyuru</button><a className="btn small" href="/durum" target="_blank" rel="noreferrer" data-view>Durum sayfasını aç</a></>}>
+      <Loaded q={q}>{(d) => <Card>{d.notices.length ? d.notices.map((x) => <Row key={x.id} onClick={() => open(`durum-${x.id}`)} title={`${KINDS.find((k) => k.value === x.kind)?.label}: ${x.title}`}
+        sub={`${moment(x.startsAt)}${x.endsAt ? ` - ${moment(x.endsAt)}` : ''}`}
+        right={x.kind !== 'NOTE' && !x.endsAt ? <button className="btn small" onClick={(e) => { e.stopPropagation(); send.mutate({ path: `/firms/status/${x.id}/end` }); }}>Giderildi</button> : undefined} />) : <p className="muted">Son 90 günde duyuru yok. Kesinti ya da planlı bakım olduğunda buradan yazın; herkese açık durum sayfasında görünür.</p>}</Card>}</Loaded>
     </Page>
   );
 }

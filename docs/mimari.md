@@ -33,6 +33,8 @@ Her kurulumda bulunan taban küçüktür: kullanıcılar ve yetkiler, ayarlar ve
 | `destek` | Yardım masası | yok | Müşterinin sorusu ve isteği, herkese açık form, cevap süresi |
 | `uretim` | Üretim | `stok` | Reçete ve üretim emri; malzeme stoktan düşer, ürün maliyetiyle stoğa girer |
 | `portal` | Müşteri portalı | yok | Müşteriye gizli bağlantı: fatura, teklif, servis, hesap; teklifi onaylama |
+| `isealim` | İşe alım | `personel` | Açık pozisyon, aday, aşamalara göre pano, herkese açık başvuru formu, adayı çalışana çevirme |
+| `performans` | Performans | `personel` | Değerlendirme dönemi, hedef, ölçütlere göre puan, çalışanın kendi değerlendirmesi |
 
 Kurallar:
 
@@ -371,7 +373,7 @@ Akış: taslak, verildi, kısmen geldi, tamamlandı (ya da "kalanı beklemiyorum
 
 ### Üretim (`production/ProductionController`, `/uretim`, `/receteler`)
 
-Reçete bir ürünün hangi malzemelerden, ne kadarla yapıldığını söyler; üretim emri o reçeteden belli adet üretir. **Tamamlanınca** malzemeler `StockService.issue` ile çıkar (çıktıkları ortalama maliyetle), bitmiş ürün (malzeme maliyeti / adet + birim ek maliyet) ile `StockService.produce` üzerinden girer. Malzeme yetmezse hiçbir şey değişmez. **Geri alınınca** bitmiş ürün çıkar, malzemeler çıktıkları maliyetle döner (`production_use`). İş istasyonu, rota, süre ve fire takibi yoktur; yarı mamul ayrı reçete ve ayrı emirle üretilir.
+Reçete bir ürünün hangi malzemelerden, ne kadarla yapıldığını söyler; üretim emri o reçeteden belli adet üretir. **Tamamlanınca** malzemeler `StockService.issue` ile çıkar (çıktıkları ortalama maliyetle), bitmiş ürün (malzeme maliyeti / adet + birim ek maliyet) ile `StockService.produce` üzerinden girer. Malzeme yetmezse hiçbir şey değişmez. **Geri alınınca** bitmiş ürün çıkar, malzemeler çıktıkları maliyetle döner (`production_use`). Yarı mamul ayrı reçete ve ayrı emirle üretilir. Adımlar, iş istasyonu, süre ve fire 17. bölümdedir.
 
 ### Saha planlama takvimi (`service/PlanningController`, `/servis/takvim`)
 
@@ -476,9 +478,96 @@ Hedef müşteri muhasebesini dışarıdaki mali müşavire yaptıran firmadır. 
 
 Hesap hareketlerini bankadan kendiliğinden almak herkese açık değildir: açık bankacılık (hesap bilgisi hizmeti) Merkez Bankası'ndan izin almış ödeme kuruluşlarına açıktır; bankaların kurumsal servisleri ise banka banka sözleşmeyle verilir. Derlip bunu kendisi yapamaz; yolu, izinli bir aracı kuruluşla anlaşıp onun servisine bağlanmaktır (karar ve sözleşme kullanıcıda). O zamana kadar ekstre yapıştırılır.
 
-## 16. Henüz olmayanlar
+## 16. Kurumsal güvence: iki adımlı giriş, denetim kaydı, veri dışa aktarımı, durum sayfası, sözleşme metinleri (29 Aralık 2026, V78)
 
-- Üretimde iş istasyonu, rota, fire; çok seviyeli reçetenin tek emirde açılması. Depoda çıkışın depo seçilerek yapılması (kullanıcının deposu kuralı var). Seri numarasının satışta zorunlu tutulması. Portalda çevrim içi ödeme. Otomasyonda bir kurala birden çok eylem ve koşul birleştirme. Banka hesabına doğrudan bağlanma (ekstre yapıştırılır). Kayıtlı raporu ana ekrana kutu olarak koyma.
+Kurumsal alıcının sorduğu soruların programdaki karşılığıdır. Sunumda kullanılan belge `docs/brosur/derlip-guvenlik-ve-guvence.pdf` (`guvence.py` üretir); bu bölümde bir şey değişince o belge de güncellenir. Belgede yalnızca programda gerçekten olan "Var" yazılır.
+
+### İki adımlı giriş (`security/TwoFactor`, hesap menüsü > İki adımlı giriş; Ayarlar > Güvenlik ve veriler)
+
+- Yöntem: telefondaki doğrulama uygulamasının ürettiği altı haneli kod (herkese açık standart; 30 saniyelik adım). SMS ve e-posta kullanılmaz, bu yüzden firmanın e-posta hesabı olmasa da çalışır ve dışarıya hiçbir şey gitmez.
+- Kullanıcı kendi hesabında açar: kare kod okutulur, uygulamanın ilk kodu yazılınca açılır, on yedek kod bir kez gösterilir. Anahtar `Vault` ile şifreli, yedek kodların özeti saklanır. Kabul edilen kod bir daha geçmez (`totp_step`).
+- Giriş: şifre doğruysa ve hesapta açıksa sunucu 428 döner, giriş formu aynı ekranda kodu sorar. Hatalı kod hatalı şifre gibi sayılır (deneme sınırı) ve denetim kaydına yazılır.
+- Firma herkes için zorunlu tutabilir (`app_settings.two_factor_required`; zorunlu tutan yönetici önce kendisi açmış olmalıdır). Kurmamış kullanıcı girişten sonra oturumdaki işaretle (`TwoFactor.PENDING`) yalnızca `/api/auth/**` uçlarına erişir, ekranda yalnızca kurulum çıkar. İşaret girişte konur: zorunluluk açıldığı anda açık olan oturumlar bir sonraki girişe kadar etkilenmez.
+- Telefonunu kaybeden yedek kodla girer; yoksa yönetici Ayarlar > Kullanıcılar'da sıfırlar.
+- **Anahtarla çalışan dış bağlantılar (API, MCP) bu adımdan geçmez**; onların güvenliği anahtarın kendisi ve yetkisidir. Yapay zekâ aracının OAuth onayı oturumla yapıldığı için iki adımdan geçer.
+
+### Denetim kaydı (`security/Audit`, Ayarlar > Güvenlik ve veriler > Denetim kaydı, yalnız yönetici)
+
+- `audit_event`: giriş, hatalı giriş, çıkış, şifre ve iki adımlı giriş değişiklikleri, veri indirme (`Audit.log` ile elle) ve **yöneticiye özel uçlardaki her değişiklik** (istek bitince kendiliğinden; `Audit.AREAS` adres listesi). Bağlantı adresi (IP) de yazılır.
+- **Kural: yeni bir yönetim bölümü (yalnız yöneticinin değiştirdiği ayar ucu) yazılınca adresi `Audit.AREAS`'a eklenir.** Var olan bir adresin altına eklenen uç ayrıca kod istemez. Güvenlikle ilgili yeni bir adım (yeni bir giriş yolu, anahtar üretme) `audit.log` çağırır.
+- İkinci sekme kayıtların kendi geçmişidir (`activity`, `ticket_event`, `task_event` tek listede). Yeni kayıt türünün adı `Audit.NAMES`'e eklenir; eklenmezse "Kayıt" diye görünür.
+- Kayıt ekrandan silinmez ve değiştirilmez; listeler Excel'e aktarılır. Saklama süresi yok (silme işi yazılmadı).
+
+### Veri dışa aktarımı (`settings/DataExport`, Ayarlar > Güvenlik ve veriler > Verilerimi indir, yalnız yönetici)
+
+- Tek ZIP: `tablolar/` altında her tablo bir çizelge dosyası (noktalı virgülle ayrılmış, UTF-8), `dosyalar/` altında eklenen dosyalar, `OKUBENI.txt`.
+- **KURAL (kullanıcı, 29 Aralık 2026: "her yeni geliştirmede kontrol edilmeli, eksik bir dışa aktarım söz konusu olmamalı"): tablo listesi koddan değil veritabanının kendisinden okunur.** Yeni tablo ve sütun hiçbir şey yazmadan dosyaya girer. Dışarıda kalanlar yalnızca `DataExport.SKIPPED` (firmanın verisi olmayan teknik tablolar) ve `DataExport.secret` (şifre, anahtar, bağlantı sırrı; `bytea` olan her sütun) ile belirlenir.
+- **Test bunu korur (`SecurityExtrasTests.butunVeriTekDosyadaIner`):** veritabanındaki her tablonun dosyada olduğunu ve dışarıda bırakılanların beklenen listeyle birebir aynı olduğunu denetler. Yeni bir sütun kendiliğinden gizli sayılırsa test kırılır: gerçekten sırsa listeye eklenir, değilse sütunun adı değiştirilir.
+- **Yeni bir özellik veriyi firmanın veritabanı dışında tutuyorsa (dosya, ana veritabanı, başka bir hizmet) dışa aktarıma elle eklenir** (`DataExport.outside`; şu an: firmanın "Derlip'e yaz" talepleri). Her yeni işte sorulacak soru budur.
+- Deneme süresi bitmiş (yalnız okunur) firma da indirebilir. İndirme denetim kaydına yazılır.
+
+### Durum sayfası (`tenant/StatusController`, herkese açık `/durum`; duyurular Firmalar > Durum duyuruları)
+
+- Dakikada bir işaret (`uptime_day` sayacı, ana veritabanı): program ya da veritabanı çalışmıyorsa işaret atılamaz. Günlük oran = atılan işaret / beklenen dakika; son 90 gün gösterilir. Ölçüm ilk işaretle başlar, öncesi "kayıt yok"tur.
+- Duyurular (`status_notice`: kesinti, planlı bakım, duyuru) ana adresin yöneticisince yazılır; süren kesinti "Giderildi" ile kapatılır.
+- **Sınır:** sayfa programın içindedir; program tümüyle kapalıyken sayfa da açılmaz. Kesinti anında haber veren şey sunucudaki izleme uyarılarıdır. Dışarıda barınan ayrı bir durum sayfası yoktur.
+
+### Sözleşme metinleri (`docs/hukuki/`, Firmalar > Tanıtım sayfası bilgileri)
+
+- Dört metin: kullanım koşulları (`/kosullar`), aydınlatma metni (`/kvkk`), veri işleme sözleşmesi (`/veri-isleme`), hizmet taahhüdü (`/hizmet-taahhudu`). Taslakları `docs/hukuki/`'dedir; ana veritabanındaki alan (`app_settings.terms_text, privacy_text, dpa_text, sla_text`) boşken sayfa yayımlanmaz.
+- **Taslaklar hukukçu görmeden yayımlanmaz.** Hizmet taahhüdündeki rakamlar öneridir; arkasında durulamayan söz (sunucu dışı yedek, denenmiş geri yükleme) yayımlanmaz. Ayrıntı `docs/hukuki/OKUBENI.md`.
+
+## 17. İnsan kaynakları ekleri, bağlantısız satış noktası, üretim adımları, depo işleri (29 Aralık 2026, V79)
+
+Kullanıcı isteği: "bordro değil de bordro için ihtiyaç duyulanları yaz, muhasebeci için; çalışma planı (kim ofiste, kim uzaktan), işe alım, performans, çevrimdışı satış noktası, üretim ve depo ekranlarını da yap". Hepsi önceki kurala uyar: yeni parça para, stok ve cari tutmaz.
+
+### Bordro verileri (`staff/PayrollController`, `/bordro`, izin `ik.bordro`)
+
+**Program bordro yapmaz** (ücret, SGK primi, vergi hesaplanmaz; bordroyu mali müşavir kendi programında yapar). Program müşavirin her ay sorduğunu hazır verir: çalışan başına SGK gün önerisi, gelmediği gün, ücretsiz izin, izinler (türüne göre), dört ayrı fazla çalışma saati, fazla mesainin karşılığı (ücret mi izin mi), o ayın ek ödemesi ve kesintisi, ücret ve kimlik bilgisi. **Gün ve saat ikinci kez hesaplanmaz:** hepsi puantajdan (`StaffController.month`) gelir; izin günleri onaylı izinlerden İş Kanunu sayımıyla (pazar ve resmî tatil sayılmaz) o aya düşen kısım olarak çıkar.
+- **Çalışanın bordro bilgisi** çalışan formunda değil ayrı formdadır (kimlik numarası, SGK sicil, IBAN, ücret net ya da brüt; `person.national_id, sgk_no, iban, salary, salary_kind`): ücreti yalnızca `ik.bordro` izni olan görür ve yazar. Değişiklik denetim kaydına yazılır.
+- **Ek ödeme ve kesinti** (`payroll_item`): o ay için prim, yardım, avans, kesinti. Türü tanım listesidir (`PAY_ITEM`, davranış `EARN` ek ödeme, `CUT` kesinti). **Bir hesaba yazılmaz**, kasa ve cariye dokunmaz; yalnızca müşavire giden dosyada yer alır. Avansın parası Finans'tan ayrıca çıkar.
+- **Dosya** (`GET /api/staff/payroll/{ay}/file`): dört liste ve okuma notu tek arşivde (özet, izinler, ek ödeme ve kesintiler, gün gün puantaj). İndirme denetim kaydına yazılır. Eksikler (çıkışı yapılmamış gün, kapatılmamış ay, yazılmamış kimlik numarası ve ücret) ekranda ve dosyada satırın yanında görünür; indirmeyi engellemez.
+- Yapay zekâ aracı ve dış API olarak **açılmadı** (ücret ve kimlik bilgisi); yalnızca ekranı kip 1'e tanıtıldı.
+
+### Çalışma planı (`staff/PlaceController`, `/calisma-plani`)
+
+Kim hangi gün nerede çalışıyor. Yerler tanım listesidir (`WORK_PLACE`; hazır: Ofis, Uzaktan, Sahada). Çalışanın **haftalık düzeni** vardır (`person_place_default`); belli bir gün için yazılan kayıt (`work_place_plan`) düzeni ezer, silinince düzene dönülür. Çalışılmayan gün (hafta sonu, resmî tatil) ve onaylı izin planda kendiliğinden görünür, o güne düzen uygulanmaz. **Herkes herkesi görür** (amaç kimin nerede olduğunun bilinmesidir); çalışan yalnızca kendi gününü, `ik.hepsi` izni olan herkesinkini değiştirir. Plan bilgidir: puantajı, izni, mesaiyi etkilemez. Ana ekranda ve Mesaim sayfasında "Bugün kim nerede" kutusu vardır.
+
+### İşe alım (`recruit/RecruitController`, uygulama `isealim`, `/ise-alim`)
+
+Pozisyon (`job_opening`) ve aday (`candidate`). **Aşamalar tanım listesidir** (`RECRUIT_STAGE`); durum sabittir: açık, işe alındı, elendi. "İşe al" adaydan çalışan kartı açar (ad, telefon, e-posta, görev, bölüm, giriş günü); ücret ve özlük kartta tamamlanır, işe alım geri alınmaz. **Herkese açık başvuru formu** pozisyon başına açılır (`/basvuru/<anahtar>`, uçlar `/api/public/recruit/**`): aday giriş yapmadan başvurur, onay kutusunu işaretlemeden form gönderilmez ve onayın zamanı saklanır (`consent_at`); gizli alan, saatlik sınır ve aynı e-postayla 30 günde tek başvuru kuralı vardır. Formda gösterilen bilgilendirme yazısını firma yazar (`app_settings.recruit_notice`, Ayarlar > İşe alım); o yazı firmanın kendi metnidir. Pozisyon kapanınca form da kapanır. Elenen adayın kaydı kendiliğinden silinmez; "Adayı sil" kaydı, notları, dosyaları ve geçmişi siler. Adaya dosya (özgeçmiş) eklenir.
+
+### Performans (`review/ReviewController`, uygulama `performans`, `/performans`)
+
+Dönem (`review_cycle`) açılınca her etkin çalışana bir değerlendirme (`review`) doğar; **değerlendiren çalışanın amiridir** (bölüm yöneticisi; kendisiyse üst bölümün yöneticisi), yoksa dönemi açan. Değerlendiren hedef yazar (ağırlıklı), dönem sonunda hedeflere ve ölçütlere (tanım listesi `PERF_CRITERION`) 1-5 puan verir; çalışan hedeflerinin sonucunu ve kendi değerlendirmesini yazar, puan veremez. "Tamamla ve paylaş" puanı hesaplar: hedef puanı (ağırlıklı ortalama) x hedef payı + ölçüt puanı (ortalama) x kalan; biri yoksa diğeri. **Kim ne görür:** `performans.hepsi` izni olan hepsini; değerlendiren kendi değerlendirdiklerini; çalışan yalnızca kendisininkini ve **puanı ancak paylaşılınca** (izni olsa da kendi paylaşılmamış puanını görmez). Değerlendirmenin not paneli değerlendirenindir, çalışan görmez. Puan ücrete, izne ya da başka bir kayda bağlanmaz. Araç ve dış API olarak açılmadı.
+
+### Bağlantısız satış noktası (`pages/posOffline.ts`, `public/sw.js`)
+
+Satış noktası internet kesilince de satar. Üç parça:
+- **Listeler cihazda saklanır:** ürün, müşteri, tanım (ödeme yöntemi) ve perakende müşteri bilgisi her başarılı açılışta tarayıcıda saklanır, bağlantı yokken oradan okunur. Fiyat listesi saklanmaz; bağlantısız satışta ürünün kendi fiyatı gelir.
+- **Bekleyen satış:** istek sunucuya ulaşmazsa satış cihazda bekler (kuyruk), bağlantı gelince, sayfa açılınca ve yarım dakikada bir gönderilir. Her satışın cihazda üretilmiş anahtarı vardır (`pos_sale.client_key`, tekil): **aynı satış iki kez gelse de bir kez yazılır**, ikincisine ilkinin sonucu döner. Satış cihazda yapıldığı güne yazılır (`soldAt`; 30 günden eski ya da ileri saat bugüne). Sunucunun reddettiği bekleyen satış (stok yok gibi) nedeniyle listede kalır; kullanıcı düzeltir ya da siler.
+- **Bağlantı yokken fatura kesilmez** (fatura numarasını sunucu verir): bekleyen satış cari satıştır, faturası sonra satışın sayfasından kesilir. Kasa sayımı bağlantı yokken görünmez.
+- **Programın açılması:** servis çalışanı (`sw.js`) sayfayı her zaman önce ağdan ister; ağ yoksa son açılan sayfayı verir. Derlenen dosyalar ve simgeler bir kez indirilir; `/api` istekleri oradan geçmez. Son giren kullanıcının bilgisi (şifre ya da oturum anahtarı değil) cihazda saklanır ki bağlantısız açılışta giriş ekranı yerine program gelsin; oturum düşmüşse (401) silinir. Bağlantısızken yalnızca satış noktası çalışır, diğer ekranlar "sunucuya ulaşılamadı" der.
+- **Güvenlik notu:** cihazda duran ürün ve müşteri adı listesi ile bekleyen satışlar o tarayıcıyı kullanan herkese açıktır; ortak cihazda bilinmelidir. Tarayıcı verisi silinirse bekleyen satış kaybolur (ekranda uyarısı yazar).
+
+### Üretim: adım, iş istasyonu, süre, fire (`production/ProductionController`)
+
+- **İş istasyonu** (`work_center`): adımın yapıldığı yer; saat ücreti isteğe bağlıdır. **Reçetenin adımları** (`bom_step`: ad, istasyon, reçetenin çıktısı için dakika) isteğe bağlıdır; emir açılınca adımlar emre kopyalanır (`production_step`, planlanan süre adetle çarpılır). Adımsız reçeteyle de üretim yapılır.
+- **Atölye ekranı** (`/uretim/atolye`): açık emirlerin bitmemiş adımları, istasyona göre. "Başla" saati çalıştırır, "Duraklat" durdurur, "Bitir" kapatır; ilk adım başlayınca emir üretime girer. Önceki adımı bitmemiş adım "sırası gelmedi" görünür ama engellenmez. Emir tamamlanınca açık adımlar da kapanır.
+- **İşçilik bilgidir:** süre x istasyonun saat ücreti emrin sayfasında gösterilir, **stok maliyetine girmez** (maliyete girmesi istenen genel gider reçetedeki birim ek maliyete yazılır; iki kez saymamak için).
+- **Fire ve gerçek tüketim:** tamamlarken sağlam adet, fire (bozuk çıkan) ve istenirse malzeme malzeme gerçekte kullanılan miktar yazılır. Fire kadar malzeme de harcanmış sayılır ve **maliyeti sağlam ürünlere dağılır** (birim maliyet = harcanan malzeme / sağlam adet + ek maliyet). Fire stoğa girmez.
+- **Pano** (`/uretim?g=pano`): bekleyen, üretimde, son yedi günde tamamlanan; kartta malzemenin hazır olup olmadığı ve adımların ilerlemesi. **Eksik malzemeler** (`/uretim/eksik`): açık emirlerin toplam ihtiyacı stokla karşılaştırılır, verilmiş siparişteki (yoldaki) miktar ayrıca gösterilir. Reçetede "eldeki malzemeyle kaç adet üretilebilir" yazar.
+
+### Depo işleri (`stock/WarehouseController`, `/depo`)
+
+Depocunun güne bakacağı ekran. **Kendi kaydı yoktur, stok yazmaz;** mal kabulünde stoğa girişi alış faturası, sevkte teslimi irsaliye yazar (kurgu değişmedi).
+- **Bekleyen mal kabulü:** verilmiş ve kısmen gelmiş satınalma siparişleri (Satınalma açıksa ve kullanıcı görebiliyorsa). **Barkodla mal kabulü** (`/depo/kabul/<sipariş>`): okutulan her kod o ürünün sayısını bir artırır, siparişle fark ekranda görünür; "Alış faturasını aç" sayılan miktarlarla dolu alış formunu açar (`/alislar/yeni?siparis=..&sayilan=satır:miktar,...`).
+- **Sevk bekleyen satışlar** (yalnızca `sevk` ek özelliği açıkken): son 90 günün onaylı ve tamamlanmış satışlarında, stoğu tutulan ürünün irsaliyeyle teslim edilmemiş kalanı. Satış noktası satışı (elden teslim) ve başka bir uygulamanın açtığı satış (servis, abonelik, kiralama) sevk beklemez. **Toplama listesi** (`/depo/toplama?ids=`): seçilen satışların ürünleri raf sırasıyla tek listede; okutulan ya da dokunulan ürün "toplandı" olur, hepsi toplanınca her satış için irsaliye kesilir. İrsaliye kesmek Satış bölümünde "düzenler" yetkisi ister (depocunun rolünde açılır).
+- **Hareketsiz stok** (`/depo/hareketsiz`): stokta duran ama seçilen süredir (varsayılan 90 gün) hiç çıkışı olmayan ürünler, değeri büyük olan önce; bu sürede ilk kez giren ürün sayılmaz.
+
+## 18. Henüz olmayanlar
+
+- Üretimde çok seviyeli reçetenin tek emirde açılması; iş istasyonunun kapasitesi ve takvimi (adım sırası vardır, saat planı yoktur). Depoda çıkışın depo seçilerek yapılması (kullanıcının deposu kuralı var). Seri numarasının satışta zorunlu tutulması. Portalda çevrim içi ödeme. Otomasyonda bir kurala birden çok eylem ve koşul birleştirme. Banka hesabına doğrudan bağlanma (ekstre yapıştırılır). Kayıtlı raporu ana ekrana kutu olarak koyma.
 
 - Ücretli modüllerin hangileri olacağı (karar bekliyor).
 - Bir satırı birden çok bütçeye bölmek; bütçe aşımını engelleme seçeneği.
@@ -487,4 +576,7 @@ Hesap hareketlerini bankadan kendiliğinden almak herkese açık değildir: aç�
 - Yardım masasında e-postadan talep açma; fırsatta takvimli hatırlatma; kiralamada aynı kayıtta birden çok ürün.
 - Kayıt düzeyinde daha ince yetki (yalnız kendi şubesinin müşterisi, yalnız kendi açtığı satış gibi) yoktur. Alan düzeyinde gizleme yalnızca bakiye (`musteri.cari`) ve maliyet (`stok.maliyet`) içindir.
 - Tek firmalı (on-prem) kurulumda sektör paketiyle başlatma; EBYS yapılmayacak.
-- Firmaya özel logo; yedeğin sunucu dışına kopyası; deneme bitmeden hatırlatma e-postası; kartla ödeme; kayıt formunda hız sınırından öte robot koruması; alış faturasını fotoğraftan okuma.
+- Kurumsal güvencede eksikler: yedeğin sunucu dışına kopyası ve geri yüklemenin denenmesi; verinin Türkiye'de barınması (sunucu Almanya'da); denetim kaydında saklama süresi; dışarıda barınan durum sayfası; uygulama içinde planlı bakım şeridi; iki adımlı girişte güvenilen cihaz ("bu cihazda 30 gün sorma"); tek oturum açma (SSO).
+- İnsan kaynaklarında: bordronun kendisi (ücret, SGK primi, vergi hesabı; kullanıcı kararı 29 Aralık 2026: bordro değil, bordro için gereken bilgi verilir). İşe alımda görüşme takvimi ve adaya e-posta; performansta 360 derece değerlendirme ve puanın ücrete bağlanması; çalışma planında masa ve oda ayırma.
+- Satış noktasında bağlantı yokken fatura kesme ve kasa sayımı; bekleyen satışın başka cihazdan görülmesi. Depoda raf adresinin göz düzeyinde (koridor, raf, göz) tutulması, toplamada kısmi miktar, mal kabulünde seri ve parti okutma.
+- Firmaya özel logo; deneme bitmeden hatırlatma e-postası; kartla ödeme; kayıt formunda hız sınırından öte robot koruması; alış faturasını fotoğraftan okuma.

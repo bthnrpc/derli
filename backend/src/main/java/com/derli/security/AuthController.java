@@ -34,14 +34,17 @@ public class AuthController {
     private final com.derli.tenant.Tenants tenants;
     private final com.derli.mail.MailController mail;
     private final org.springframework.jdbc.core.simple.JdbcClient jdbc;
+    private final TwoFactor twoFactor;
+    private final Audit audit;
     private final HttpSessionSecurityContextRepository contexts = new HttpSessionSecurityContextRepository();
 
-    public record Login(@NotBlank String username, @NotBlank String password) {}
+    /** code: iki adımlı girişi açık olan kullanıcının doğrulama kodu ya da yedek kodu. */
+    public record Login(@NotBlank String username, @NotBlank String password, @Size(max = 20) String code) {}
     /** modules: anlaşmada açık olup kullanıcının da görebildiği modüller. access: alan başına yetki düzeyi. */
     /** features: açık uygulama içi özellikler (fiyat listesi, sevk irsaliyesi gibi). */
     /** perms: özel izinler. office: paylaşılan kayıtlarla çalışır (yalnız kendi işini, mesaisini gören değildir). */
     public record Me(Long id, String username, String fullName, AppUser.Role role, java.util.Set<String> modules, java.util.Map<String, Access.Level> access, java.util.Set<String> features,
-                     java.util.Set<String> perms, boolean office, String roleName, Trial trial, boolean platform, String email) {}
+                     java.util.Set<String> perms, boolean office, String roleName, Trial trial, boolean platform, String email, String twoFactor) {}
     /** Deneme sürümündeki firma: kalan gün ve süre doldu mu (dolduysa firma yalnız okunur). */
     public record Trial(long daysLeft, boolean expired, java.time.LocalDate until) {}
     public record Forgot(@NotBlank @Size(max = 160) String user) {}
@@ -61,16 +64,30 @@ public class AuthController {
         try {
             var auth = authManager.authenticate(
                     UsernamePasswordAuthenticationToken.unauthenticated(body.username().trim(), body.password()));
+            long userId = users.findByUsername(auth.getName()).orElseThrow().getId();
+            boolean second = twoFactor.on(userId);
+            if (second) {
+                // Şifre doğru ama ikinci adım eksik: oturum açılmaz, ekran kodu sorar (428). Hatalı kod hatalı şifre gibi sayılır
+                if (body.code() == null || body.code().isBlank()) throw new ApiException(HttpStatus.PRECONDITION_REQUIRED, "Doğrulama kodunu yazın");
+                if (!twoFactor.accept(userId, body.code())) {
+                    guard.failed(body.username());
+                    audit.logAs(body.username(), "Hatalı giriş", "Doğrulama kodu hatalı");
+                    throw new ApiException(HttpStatus.UNAUTHORIZED, "Doğrulama kodu hatalı");
+                }
+            }
             if (req.getSession(false) != null) req.changeSessionId(); // session fixation önlemi
             var ctx = SecurityContextHolder.createEmptyContext();
             ctx.setAuthentication(auth);
             SecurityContextHolder.setContext(ctx);
             contexts.saveContext(ctx, req, res);
             guard.succeeded(body.username());
+            twoFactor.mark(userId);
             tenants.seen();
+            audit.logAs(auth.getName(), "Giriş", second ? "İki adımlı" : null);
             return me();
         } catch (AuthenticationException e) {
             guard.failed(body.username());
+            audit.logAs(body.username(), "Hatalı giriş", "Şifre hatalı ya da kullanıcı yok");
             throw new ApiException(HttpStatus.UNAUTHORIZED, "Kullanıcı adı veya şifre hatalı");
         }
     }
@@ -78,6 +95,8 @@ public class AuthController {
     @PostMapping("/logout")
     void logout(HttpServletRequest req) {
         var session = req.getSession(false);
+        if (session != null && SecurityContextHolder.getContext().getAuthentication() != null && SecurityContextHolder.getContext().getAuthentication().isAuthenticated()
+                && !(SecurityContextHolder.getContext().getAuthentication() instanceof org.springframework.security.authentication.AnonymousAuthenticationToken)) audit.log("Çıkış", null);
         if (session != null) session.invalidate();
         SecurityContextHolder.clearContext();
     }
@@ -93,7 +112,7 @@ public class AuthController {
         var state = tenants.state();
         Trial trial = state == null || state.daysLeft() == null ? null : new Trial(state.daysLeft(), state.expired(), state.trialUntil());
         return new Me(u.getId(), u.getUsername(), u.getFullName(), u.getRole(), open, levels, features.open(), grant.perms(), Access.office(grant), roles.nameOf(u), trial,
-                tenants.enabled() && com.derli.tenant.Tenants.current() == null, u.getEmail());
+                tenants.enabled() && com.derli.tenant.Tenants.current() == null, u.getEmail(), TwoFactor.pending() ? "MUST" : twoFactor.on(u.getId()) ? "ON" : "OFF");
     }
 
     @PostMapping("/password")
@@ -102,6 +121,7 @@ public class AuthController {
         if (!encoder.matches(body.current(), u.getPasswordHash())) throw ApiException.rule("Mevcut şifre hatalı");
         u.setPasswordHash(encoder.encode(body.next()));
         users.save(u);
+        audit.log("Güvenlik", "Şifre değiştirildi");
     }
 
     /** Kullanıcı kendi e-postasını yazar; şifre sıfırlama bağlantısı buraya gider. */
@@ -151,6 +171,7 @@ public class AuthController {
         AppUser u = users.findById(userId).filter(AppUser::isActive).orElseThrow(() -> ApiException.rule("Bu hesap kullanılamıyor"));
         u.setPasswordHash(encoder.encode(body.password()));
         users.save(u);
+        audit.logAs(u.getUsername(), "Güvenlik", "Şifre e-postadaki bağlantıyla yenilendi");
         // Bu kullanıcının bekleyen bütün bağlantıları geçersiz olur
         jdbc.sql("update password_reset set used_at = now() where user_id = :u and used_at is null").param("u", userId).update();
     }

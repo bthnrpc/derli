@@ -40,7 +40,7 @@ import { ConnectPage, publicAiNotice } from './pages/Connect';
 import { BankLines } from './pages/Bank';
 import { Reports } from './pages/Reports';
 import { ServicePlan } from './pages/Planning';
-import { BomForm, Boms, NewProduction, ProductionOrders, ProductionPage } from './pages/Production';
+import { BomForm, Boms, NewProduction, ProductionOrders, ProductionPage, ProductionShortage, ShopFloor, WorkCenters } from './pages/Production';
 import { DepotPage, Depots } from './pages/Depots';
 import { StockCount, UnitFind } from './pages/Units';
 import { OrderForm, OrderPage, Orders, OrderSuggestions } from './pages/Orders';
@@ -61,22 +61,44 @@ import { JiraBoard, JiraHome, JiraSettings } from './pages/jira/Jira';
 import { MyTasks, NewTask, TaskPage } from './pages/work/Tasks';
 import { SearchBody, SearchPage } from './pages/Search';
 import { SettingsPage } from './pages/Settings';
+import { CandidatePage, Candidates, NewCandidate, NewOpening, OpeningPage, Openings, publicApplyPage } from './pages/Recruit';
+import { CyclePage, NewCycle, ReviewPage, Reviews } from './pages/Reviews';
+import { IdleStock, Picking, Receive, WarehouseBoard } from './pages/Warehouse';
+import { Payroll } from './pages/staff/Payroll';
+import { WorkPlan } from './pages/staff/WorkPlan';
+import { TwoFactorBody } from './pages/Security';
 import { NewTicket, TicketPage, Tickets, Workshop } from './pages/Tickets';
+
+/** Son giren kullanıcının bilgisi bu cihazda saklanır (şifre ya da oturum anahtarı değil): bağlantı yokken program açılabilsin diye. */
+const ME = 'derli-ben';
+const lastMe = (): Me | null => { try { const v = localStorage.getItem(ME); return v ? (JSON.parse(v) as Me) : null; } catch { return null; } };
+const forgetMe = () => { try { localStorage.removeItem(ME); } catch { /* saklanamıyorsa silinecek de yoktur */ } };
 
 /** Sunucunun sayfaya koyduğu ilk bilgi (tenant/SeoController): kayıt açık mı, ziyaretçinin oturumu var mı. */
 const boot = (window as unknown as { __derli?: { signup?: SignupInfo; guest?: boolean } }).__derli;
 
 export function App() {
   const me = useGet<Me>('/auth/me');
+  useEffect(() => { if (me.data) try { localStorage.setItem(ME, JSON.stringify(me.data)); } catch { /* yer yoksa bağlantısız açılış olmaz */ } }, [me.data]);
   // Herkese açık destek formu ve izleme sayfası oturum aramaz
-  const open = publicHelpPage() ?? publicPortalPage() ?? publicApiDocs() ?? publicAiNotice() ?? publicAuthPage() ?? publicLegalPage();
+  const open = publicHelpPage() ?? publicPortalPage() ?? publicApiDocs() ?? publicAiNotice() ?? publicAuthPage() ?? publicApplyPage() ?? publicLegalPage();
   if (open) return open;
   // Sunucu sayfayla birlikte ziyaretçinin oturumu olmadığını söylediyse cevabı beklemeden giriş ya da tanıtım çizilir; arada başka ekran görünüp kaybolmaz
   if (me.isPending) return boot?.guest ? <Login /> : <p className="hint">Yükleniyor…</p>;
-  if (me.error instanceof ApiError && me.error.status === 401) return <Login />;
+  if (me.error instanceof ApiError && me.error.status === 401) { forgetMe(); return <Login />; }
+  // Bağlantı yokken açıldıysa en son giren kullanıcının bilgisiyle açılır: satış noktası bağlantısız çalışır, diğer ekranlar bağlantı gelince dolar
+  if (!me.data && me.error instanceof ApiError && me.error.status === 0) { const last = lastMe(); if (last) return <Shell user={last} />; }
   // Bağlantı anlık koparsa eldeki veriyle devam edilir
   if (!me.data) return <div className="hint"><p>{me.error?.message}</p><button className="btn" onClick={() => me.refetch()}>Tekrar dene</button></div>;
+  // Firma iki adımlı girişi zorunlu tutuyor ve bu kullanıcı kurmadı: kurana kadar başka ekran açılmaz
+  if (me.data.twoFactor === 'MUST') return <MustSetup />;
   return <Shell user={me.data} />;
+}
+
+function MustSetup() {
+  const client = useQueryClient();
+  const out = async () => { await api('/auth/logout', 'POST', {}); await client.resetQueries(); };
+  return <main className="tf-must"><p className="brand">derlip</p><TwoFactorBody forced /><p><button className="btn quiet" onClick={out}>Çıkış yap</button></p></main>;
 }
 
 function Shell({ user }: { user: Me }) {
@@ -161,7 +183,11 @@ function Shell({ user }: { user: Me }) {
         <Route path="/ara" element={<SearchPage me={user} />} />
         <Route path="/baglan" element={<ConnectPage me={user} />} />
         <Route path="/bildirimler" element={<Notifications />} />
-        {has('personel') && <Route path="/mesaim" element={<MyTime me={user} />} />}
+        {has('personel') && <><Route path="/mesaim" element={<MyTime me={user} />} /><Route path="/calisma-plani" element={<WorkPlan />} /></>}
+        {has('personel') && may(user, 'ik.hepsi') && may(user, 'ik.bordro') && <Route path="/bordro" element={<Payroll />} />}
+        {has('isealim') && <><Route path="/ise-alim" element={<Candidates />} /><Route path="/ise-alim/yeni" element={<NewCandidate />} /><Route path="/ise-alim/aday/:id" element={<CandidatePage />} /><Route path="/ise-alim/pozisyonlar" element={<Openings />} /><Route path="/ise-alim/pozisyon/yeni" element={<NewOpening />} /><Route path="/ise-alim/pozisyon/:id" element={<OpeningPage />} /></>}
+        {has('performans') && <><Route path="/performans" element={<Reviews />} />{may(user, 'performans.hepsi') && <Route path="/performans/donem/yeni" element={<NewCycle />} />}<Route path="/performans/donem/:id" element={<CyclePage />} /><Route path="/performans/degerlendirme/:id" element={<ReviewPage />} /></>}
+        {has('stok') && <><Route path="/depo" element={<WarehouseBoard />} /><Route path="/depo/kabul/:id" element={<Receive />} /><Route path="/depo/toplama" element={<Picking />} /><Route path="/depo/hareketsiz" element={<IdleStock />} /></>}
         <Route path="/hesap" element={<Account me={user} />} />
         {has('servis') && (
           <>
@@ -237,7 +263,7 @@ function Shell({ user }: { user: Me }) {
             <Route path="/musteriler/:id/mahsup" element={<OffsetPage />} />
           </>
         )}
-        {has('uretim') && <><Route path="/uretim" element={<ProductionOrders />} /><Route path="/uretim/yeni" element={<NewProduction />} /><Route path="/uretim/:id" element={<ProductionPage />} /><Route path="/receteler" element={<Boms />} /><Route path="/receteler/yeni" element={<BomForm />} /><Route path="/receteler/:id" element={<BomForm />} /></>}
+        {has('uretim') && <><Route path="/uretim/atolye" element={<ShopFloor />} /><Route path="/uretim/eksik" element={<ProductionShortage me={user} />} /><Route path="/uretim/istasyonlar" element={<WorkCenters />} /><Route path="/uretim" element={<ProductionOrders />} /><Route path="/uretim/yeni" element={<NewProduction />} /><Route path="/uretim/:id" element={<ProductionPage />} /><Route path="/receteler" element={<Boms />} /><Route path="/receteler/yeni" element={<BomForm />} /><Route path="/receteler/:id" element={<BomForm />} /></>}
         {has('portal') && <Route path="/musteri-portali" element={<PortalLinks />} />}
         {has('firsat') && <><Route path="/firsatlar" element={<Leads />} /><Route path="/firsatlar/yeni" element={<NewLead />} /><Route path="/firsatlar/:id" element={<LeadPage />} /></>}
         {has('destek') && <><Route path="/destek" element={<HelpRequests />} /><Route path="/destek/yeni" element={<NewHelp />} /><Route path="/destek/:id" element={<HelpPage />} /></>}
@@ -372,17 +398,19 @@ function Login() {
   const setRegister = (on: boolean) => go(on ? '/kayit' : '/giris');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  // Şifre doğru, hesapta iki adımlı giriş açık: aynı formda kod da sorulur
+  const [needCode, setNeedCode] = useState(false);
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     setBusy(true);
     try {
-      const me = await api<Me>('/auth/login', 'POST', { username: f.get('username'), password: f.get('password') });
+      const me = await api<Me>('/auth/login', 'POST', { username: f.get('username'), password: f.get('password'), code: f.get('code') || undefined });
       // Önceki kullanıcının verisi kalmasın; /auth/me silinmez, yoksa App güncellemeyi duymaz
       client.removeQueries({ predicate: (q) => q.queryKey[0] !== '/auth/me' });
       client.setQueryData(['/auth/me'], me);
     } catch (err) {
-      setError((err as Error).message);
+      if (err instanceof ApiError && err.status === 428) { setNeedCode(true); setError(''); } else setError((err as Error).message);
       setBusy(false);
     }
   };
@@ -398,8 +426,10 @@ function Login() {
         <p className="muted">Hesabınızla giriş yapın</p>
         <div className="field"><label htmlFor="u">Kullanıcı adı</label><input id="u" name="username" autoComplete="username" autoCapitalize="none" required /></div>
         <div className="field"><label htmlFor="p">Şifre</label><input id="p" name="password" type="password" autoComplete="current-password" required /></div>
+        {needCode && <div className="field"><label htmlFor="c">Doğrulama kodu</label><input id="c" name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={12} required autoFocus />
+          <small className="muted">Telefonunuzdaki doğrulama uygulamasının gösterdiği altı haneli kod. Telefonunuz yanınızda değilse yedek kodlarınızdan birini yazın.</small></div>}
         {error && <p className="form-error" role="alert">{error}</p>}
-        <button className="btn primary" disabled={busy}>{busy ? 'Giriş yapılıyor…' : 'Giriş yap'}</button>
+        <button className="btn primary" disabled={busy}>{busy ? 'Giriş yapılıyor…' : needCode ? 'Doğrula ve gir' : 'Giriş yap'}</button>
         <button type="button" className="btn quiet" onClick={() => setForgot(true)}>Şifremi unuttum</button>
         {signup?.open && <button type="button" className="btn" onClick={() => setRegister(true)}>{signup.trialDays} gün ücretsiz deneyin</button>}
       </form>

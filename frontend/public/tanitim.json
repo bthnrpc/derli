@@ -19,7 +19,7 @@
    "key": "stok",
    "name": "Stok",
    "tag": "Rafta ne var, bilin",
-   "text": "Miktar, maliyet, depolar, seri ve parti takibi. Telefonla barkod okutun; azalan ürün için sipariş taslağı kendiliğinden hazırlansın."
+   "text": "Miktar, maliyet, depolar, seri ve parti takibi. Gelen malı barkodla sayın, satışları raf sırasıyla toplayın; azalan ürün için sipariş taslağı kendiliğinden hazırlansın."
   },
   {
    "key": "musteri",
@@ -49,7 +49,19 @@
    "key": "calisan",
    "name": "İnsan kaynakları",
    "tag": "Ekibiniz tek yerde",
-   "text": "Puantaj, mesai, izin, özlük ve zimmet. Ay sonu hesabı kendiliğinden çıkar."
+   "text": "Puantaj, mesai, izin, özlük ve zimmet. Kim ofiste, kim uzaktan, tek bakışta; ay sonunda bordro için gereken bilgi mali müşavirinize hazır."
+  },
+  {
+   "key": "isealim",
+   "name": "İşe alım",
+   "tag": "Doğru kişiyi kaçırmayın",
+   "text": "Açık pozisyonlar, adaylar ve görüşme aşamaları tek panoda. Başvuru formunun bağlantısını paylaşın; aday tek dokunuşla çalışan olsun."
+  },
+  {
+   "key": "performans",
+   "name": "Performans",
+   "tag": "Hedef belli, sonuç açık",
+   "text": "Dönem başında hedefi yazın, sonunda puanlayın. Çalışan kendi değerlendirmesini yazar, sonucu yöneticisiyle birlikte görür."
   },
   {
    "key": "talep",
@@ -79,7 +91,7 @@
    "key": "pos",
    "name": "Satış noktası",
    "tag": "Tezgâhta saniyeler",
-   "text": "Arayın, ekleyin, tahsil edin. Parçalı ödeme, kasa sayımı ve gün sonu."
+   "text": "Arayın, ekleyin, tahsil edin. Parçalı ödeme, kasa sayımı ve gün sonu. İnternet kesilse de satış durmaz."
   },
   {
    "key": "destek",
@@ -91,7 +103,7 @@
    "key": "uretim",
    "name": "Üretim",
    "tag": "Reçeteden rafa",
-   "text": "Ürünün reçetesini yazın, üretim emrini açın. Malzeme stoktan düşer, ürün gerçek maliyetiyle rafa girer."
+   "text": "Reçeteyi yazın, emri açın. Adımlar atölyedeki ekrandan başlatılıp bitirilir; malzeme stoktan düşer, ürün gerçek maliyetiyle rafa girer."
   },
   {
    "key": "portal",

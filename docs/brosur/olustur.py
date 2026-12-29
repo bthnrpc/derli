@@ -45,8 +45,8 @@ footer .brand {{ color: #0a3d50; font-size: 11pt; }}
 .tiles {{ display: grid; grid-template-columns: repeat(6, 1fr); gap: 4mm 3mm; }} .tile {{ text-align: center; color: #2a3945; font-size: 7.6pt; line-height: 1.2; }}
 .tile i {{ display: flex; align-items: center; justify-content: center; width: 11mm; height: 11mm; margin: 0 auto 1.5mm; border-radius: 1.6mm; color: #fff; font-style: normal; font-weight: 700; font-size: 12pt; }}
 .cover .web {{ position: absolute; left: 18mm; bottom: 14mm; font-size: 12pt; font-weight: 700; color: #ffc845; }} .cover .try {{ position: absolute; right: 18mm; bottom: 14mm; font-size: 10.5pt; color: #cfe3eb; }}
-.apps {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 3mm 6mm; }} .app {{ display: flex; gap: 2.5mm; }} .app i {{ flex: none; width: 1.6mm; border-radius: 1mm; }}
-.app b {{ display: block; font-size: 10.6pt; color: #10222c; }} .app em {{ display: block; margin-bottom: 0.8mm; font-style: normal; font-weight: 600; font-size: 8.4pt; color: #0f6a88; }} .app p {{ font-size: 8.5pt; line-height: 1.38; color: #51636f; }}
+.apps {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.8mm 6mm; }} .app {{ display: flex; gap: 2.5mm; }} .app i {{ flex: none; width: 1.6mm; border-radius: 1mm; }}
+.app b {{ display: block; font-size: 10pt; color: #10222c; }} .app em {{ display: block; margin-bottom: 0.4mm; font-style: normal; font-weight: 600; font-size: 8pt; color: #0f6a88; }} .app p {{ font-size: 8pt; line-height: 1.3; color: #51636f; }}
 .steps {{ display: grid; grid-template-columns: repeat(5, 1fr); gap: 3mm; margin-bottom: 9mm; }} .step {{ padding: 3.2mm 3.5mm; background: #f3f7fa; border-top: 1mm solid #0f6a88; }}
 .step span {{ display: block; margin-bottom: 1.5mm; font-size: 16pt; font-weight: 800; color: #0f6a88; line-height: 1; }} .step b {{ display: block; margin-bottom: 1mm; font-size: 10pt; }} .step p {{ font-size: 8.5pt; line-height: 1.38; color: #51636f; }}
 .grid3 {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 5mm 7mm; margin-bottom: 9mm; }} .grid2 {{ display: grid; grid-template-columns: repeat(2, 1fr); gap: 4mm 7mm; }}

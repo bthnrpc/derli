@@ -1,3 +1,4 @@
+import { SecuritySettings } from './Security';
 import { Link, useParams } from 'react-router-dom';
 import { type Definition, type DefinitionKind, type Me, type Org, type Settings, useDefs, useGet, type User, useSend, useVatRates } from '../api';
 import { money, num } from '../format';
@@ -17,6 +18,7 @@ import { ApiSettings } from './ApiSettings';
 import { EInvoiceSettings } from './Incoming';
 import { ChannelSettings } from './Channels';
 import { GoogleSettings } from './Google';
+import { RecruitNotice } from './Recruit';
 
 const SECTIONS: { key: string; name: string; desc: string; needs?: string; admin?: boolean; lists: DefinitionKind[]; fields: (keyof Settings)[] }[] = [
   { key: 'genel', name: 'Genel', desc: 'Firma bilgileri ve adres', lists: [], fields: ['companyName', 'taxNo', 'taxOffice', 'address', 'district', 'city', 'phone', 'email'] },
@@ -26,11 +28,14 @@ const SECTIONS: { key: string; name: string; desc: string; needs?: string; admin
   { key: 'satis', name: 'Satış ve finans', desc: 'KDV oranları, tevkifat kodları, ödeme yöntemleri, gider türleri, e-Fatura', needs: 'satis', lists: ['PAYMENT_METHOD', 'EXPENSE_TYPE'], fields: ['vatRates', 'chequeNoticeDays', 'einvoicePrefix', 'serviceAccountingCode'] },
   { key: 'proje', name: 'Projeler', desc: 'Şablonlar, durumlar, iş türleri, özel alanlar', needs: 'proje', lists: ['TASK_TYPE'], fields: [] },
   { key: 'bilgi', name: 'Bilgi defteri', desc: 'Yazı türleri ve her türün alanları', lists: ['KB_TOPIC'], fields: [] },
-  { key: 'personel', name: 'İnsan kaynakları', desc: 'Çalışma saatleri, mesai, izin ve belge türleri', needs: 'personel', lists: ['LEAVE_TYPE', 'DOCUMENT_TYPE', 'EMPLOYMENT_TYPE'], fields: ['documentNoticeDays'] },
+  { key: 'personel', name: 'İnsan kaynakları', desc: 'Çalışma saatleri, mesai, izin ve belge türleri', needs: 'personel', lists: ['LEAVE_TYPE', 'DOCUMENT_TYPE', 'EMPLOYMENT_TYPE', 'WORK_PLACE', 'PAY_ITEM'], fields: ['documentNoticeDays'] },
+  { key: 'isealim', name: 'İşe alım', desc: 'Adayın geçtiği aşamalar, başvuru formundaki bilgilendirme', needs: 'isealim', lists: ['RECRUIT_STAGE'], fields: [] },
+  { key: 'performans', name: 'Performans', desc: 'Değerlendirmede puan verilen ölçütler', needs: 'performans', lists: ['PERF_CRITERION'], fields: [] },
   { key: 'talep', name: 'Talep ve onay', desc: 'Talep türleri ve kimin onaylayacağı', needs: 'talep', lists: ['REQUEST_TYPE'], fields: [] },
   { key: 'firsat', name: 'Fırsat takibi', desc: 'Fırsatın aşamaları ve kaybetme nedenleri', needs: 'firsat', lists: ['LEAD_STAGE', 'LEAD_LOST_REASON'], fields: [] },
   { key: 'abonelik', name: 'Abonelik', desc: 'Vadesi gelenlerin kendiliğinden faturalanması', needs: 'abonelik', lists: [], fields: [] },
   { key: 'destek', name: 'Yardım masası', desc: 'Konu türleri, cevap süresi hedefi, herkese açık form', needs: 'destek', lists: ['HELP_TYPE'], fields: [] },
+  { key: 'guvenlik', name: 'Güvenlik ve veriler', desc: 'İki adımlı giriş, denetim kaydı, bütün verinizi indirme', admin: true, lists: [], fields: [] },
   { key: 'kullanici', name: 'Kullanıcılar', desc: 'Kim girebilir, hangi rolde', admin: true, lists: [], fields: [] },
   { key: 'otomasyon', name: 'Otomasyon', desc: 'Şu olunca şunu yap: hatırlatma, bildirim, müşteriye e-posta', admin: true, lists: [], fields: [] },
   { key: 'efatura', name: 'e-Fatura bağlantısı', desc: 'Entegratör hesabınız: fatura gönderme ve gelen faturaları alma', admin: true, lists: [], fields: [] },
@@ -46,6 +51,8 @@ const LIST: Record<DefinitionKind, [string, string]> = {
   REQUEST_TYPE: ['Talep türleri', 'Örn. Satınalma talebi, Masraf talebi, Eğitim talebi'],
   LEAD_STAGE: ['Fırsat aşamaları', 'Açık fırsatın geçtiği adımlar, sırasıyla. Örn. Yeni, Görüşülüyor, Teklif verildi'], LEAD_LOST_REASON: ['Kaybetme nedenleri', 'Örn. Fiyat yüksek bulundu, Rakip tercih edildi'],
   HELP_TYPE: ['Destek konu türleri', 'Örn. Soru, Şikayet, İstek'],
+  WORK_PLACE: ['Çalışma yerleri', 'Çalışma planında seçilen yerler, sırasıyla. Örn. Ofis, Uzaktan, Sahada, Müşteride'], PAY_ITEM: ['Ek ödeme ve kesinti türleri', 'Bordro verilerinde ay için yazılanlar. Örn. Prim, Yemek yardımı, Avans'],
+  RECRUIT_STAGE: ['İşe alım aşamaları', 'Adayın geçtiği adımlar, sırasıyla. Örn. Başvuru, Mülakat, Teklif'], PERF_CRITERION: ['Değerlendirme ölçütleri', 'Her çalışana 1-5 puan verilen başlıklar. Örn. İş kalitesi, Ekip çalışması'],
   PRODUCT_TYPE: ['Ürün türleri', 'Örn. Toner, Drum, Yazıcı'], UNIT: ['Birimler', 'Örn. Adet, Kutu, Litre'], TICKET_TYPE: ['Servis türleri', 'Örn. Arıza, Keşif, Eğitim'],
   PAYMENT_METHOD: ['Ödeme yöntemleri', 'Örn. Nakit, Kapıda ödeme'], CUSTOMER_GROUP: ['Müşteri türleri', 'Örn. Kamu, Okul, Bayi'], CUSTOMER_SOURCE: ['Müşteri edinme şekilleri', 'Müşteriyi nasıl kazandınız? Örn. Referans, Saha satışı, İnternet'],
   TASK_TYPE: ['İş türleri', 'Örn. Görev, Hata, İyileştirme'], EXPENSE_TYPE: ['Gider türleri', 'Örn. Kira, Yakıt, Maaş'], LEAVE_TYPE: ['İzin türleri', 'Örn. Yıllık izin, Rapor, Babalık izni'],
@@ -84,6 +91,7 @@ export function SettingsPage({ me }: { me: Me }) {
   const s = visible.find((x) => x.key === section);
   if (!s) return <Page title="Ayarlar" narrow><Card>{visible.map((x) => <Row key={x.key} to={`/ayarlar/${x.key}`} title={x.name} sub={x.desc} right="›" />)}</Card>{!admin && <p className="muted">Ayarları yalnızca yönetici değiştirebilir.</p>}</Page>;
   if (s.key === 'kullanici') return <Users />;
+  if (s.key === 'guvenlik') return <SecuritySettings />;
   if (s.key === 'rol') return <Roles />;
   if (s.key === 'eposta') return <MailSettings />;
   if (s.key === 'otomasyon') return <AutomationSettings />;
@@ -120,6 +128,7 @@ function Section({ s, admin }: { s: (typeof SECTIONS)[number]; admin: boolean })
       {s.key === 'servis' && <TicketWorkflow admin={admin} sub={null} onOpen={open} />}
       {s.key === 'talep' && <ApprovalRules admin={admin} sub={null} onOpen={open} />}
       {s.key === 'destek' && <HelpSettings admin={admin} />}
+      {s.key === 'isealim' && <RecruitNotice />}
       {s.key === 'abonelik' && <SubscriptionSettings admin={admin} />}
       {s.key === 'satis' && <WithholdingCodes admin={admin} onOpen={(code) => open(`tevkifat:${code}`)} />}
       {(FIELDS[s.key] ?? []).map(([e, title]) => <FieldList key={e} entity={e} title={title} admin={admin} />)}
@@ -143,10 +152,11 @@ function DefinitionForm({ kind, id, onClose }: { kind: DefinitionKind; id: strin
   const send = useSend<Definition>('Kaydedildi');
   const d = all.find((x) => String(x.id) === id);
   if (!ready) return null;
-  return <FormPage title={d ? d.name : 'Yeni ekle'} sub={LIST[kind][0]} busy={send.isPending} onClose={onClose} initial={d ?? { active: true, sort: (all[all.length - 1]?.sort ?? 0) + 1, behavior: kind === 'LEAVE_TYPE' ? 'PAID' : kind === 'CUSTOMER_SOURCE' ? 'NONE' : 'OTHER' }}
+  return <FormPage title={d ? d.name : 'Yeni ekle'} sub={LIST[kind][0]} busy={send.isPending} onClose={onClose} initial={d ?? { active: true, sort: (all[all.length - 1]?.sort ?? 0) + 1, behavior: kind === 'LEAVE_TYPE' ? 'PAID' : kind === 'CUSTOMER_SOURCE' ? 'NONE' : kind === 'PAY_ITEM' ? 'EARN' : 'OTHER' }}
     fields={[{ name: 'name', label: 'Ad', required: true }, ...(kind === 'TICKET_TYPE' ? [{ name: 'behavior', label: 'Program bunu nasıl değerlendirsin?', type: 'select' as const, options: [{ value: 'REPAIR', label: 'Arıza: cihazın arıza sıklığına sayılır' }, { value: 'MAINTENANCE', label: 'Bakım: kapanınca sonraki bakım tarihi ilerler' }, { value: 'OTHER', label: 'Diğer' }] }] : []),
       ...(kind === 'LEAVE_TYPE' ? [{ name: 'behavior', label: 'Nasıl hesaplansın?', type: 'select' as const, options: [{ value: 'ANNUAL', label: 'Yıllık izin hakkından düşer' }, { value: 'PAID', label: 'Ücretli, haktan düşmez' }, { value: 'UNPAID', label: 'Ücretsiz, SGK gününden düşer' }, { value: 'COMP', label: 'Kazanılan mesai izninden düşer' }] }] : []),
       ...(kind === 'REQUEST_TYPE' ? [{ name: 'behavior', label: 'Onaylanınca ne olsun?', type: 'select' as const, options: [{ value: 'PURCHASE', label: 'Satınalma: tutar, bütçe ve nereye gideceği sorulur; onaylanınca alış girilir' }, { value: 'OTHER', label: 'Yalnızca onay alınır' }, { value: 'EXPENSE', label: 'Masraf: çalışanın cebinden yaptığı harcama; onaylanınca kendisine ödenir' }, { value: 'LEAVE', label: 'İzin: Mesaim ekranından istenen izin bu zincirden geçer, onaylanınca kesinleşir' }] }] : []),
+      ...(kind === 'PAY_ITEM' ? [{ name: 'behavior', label: 'Çalışana ödenir mi, ücretinden kesilir mi?', type: 'select' as const, options: [{ value: 'EARN', label: 'Ek ödeme (prim, yardım)' }, { value: 'CUT', label: 'Kesinti (avans, ceza)' }] }] : []),
       ...(kind === 'CUSTOMER_SOURCE' ? [{ name: 'behavior', label: 'Bu şekilde müşteri kartında ne sorulsun?', type: 'select' as const, options: [{ value: 'NONE', label: 'Ek bilgi sorulmaz' }, { value: 'REFERRAL', label: 'Referans eden (müşteri ya da ad)' }, { value: 'STAFF', label: 'Müşteriyi kazandıran personel' }] }] : []),
       { name: 'sort', label: 'Listedeki sırası', type: 'int', required: true }, { name: 'active', label: 'Aktif', type: 'check', hint: 'Pasif olan yeni kayıtlarda seçilemez, eski kayıtlarda görünür.' }]}
     extra={d && !d.used && <div className="actions"><ConfirmButton className="btn danger" label="Sil" confirm="Sil" question={`"${d.name}" silinsin mi?`} onConfirm={() => send.mutate({ path: `/definitions/${d.id}`, method: 'DELETE' }, { onSuccess: onClose })} /></div>}
@@ -185,9 +195,11 @@ function Users() {
   const branches = (org.data?.companies ?? []).flatMap((c) => c.branches.filter((b) => b.active).map((b) => ({ id: b.id, label: (org.data!.companies.length > 1 ? `${c.name}, ` : '') + b.name })));
   const [sub, open] = useSub();
   const send = useSend('Kullanıcı kaydedildi');
+  const reset = useSend('İki adımlı giriş sıfırlandı');
   const user = list.data?.find((u) => String(u.id) === sub);
   if (sub && list.data && roles.data) return <FormPage title={user ? user.fullName : 'Yeni kullanıcı'} busy={send.isPending} onClose={() => open(null)} initial={user ?? { active: true }}
     fields={[{ name: 'fullName', label: 'Ad soyad', required: true }, { name: 'username', label: 'Kullanıcı adı', required: true, half: true }, { name: 'email', label: 'E-posta', type: 'email', half: true, hint: 'Şifresini unutursa yenileme bağlantısı bu adrese gider.' }, { name: 'roleId', label: 'Rol', type: 'select', half: true, required: true, options: [{ value: '', label: 'Rol seçin' }, ...roles.data.map((r) => ({ value: String(r.id), label: r.name }))], hint: 'Rol seçilmeden kullanıcı açılmaz; hazır yetki yoktur. Rolün neyi görüp neyi değiştirebildiği Ayarlar, Roller ve yetkiler bölümünde tanımlanır.' }, ...(branches.length > 1 ? [{ name: 'branchIds', label: 'Görebildiği şubeler', type: 'multi' as const, pick: branches, hint: 'Boş bırakırsanız bütün şubeleri görür.' }] : []), { name: 'password', label: 'Şifre', type: 'password', required: !user, hint: user ? 'Değiştirmeyecekseniz boş bırakın.' : 'En az 8 karakter.' }, { name: 'active', label: 'Aktif', type: 'check' }]}
+    extra={user ? <p><ConfirmButton label="İki adımlı girişi sıfırla" question={`${user.fullName} telefonunu kaybettiyse ya da değiştirdiyse sıfırlayın. Kullanıcı şifresiyle girer ve iki adımlı girişi yeniden kurar.`} confirm="Sıfırla" onConfirm={() => reset.mutate({ path: `/users/${user.id}/two-factor/reset` })} /></p> : undefined}
     onSubmit={(v) => send.mutate({ path: user ? `/users/${user.id}` : '/users', method: user ? 'PUT' : 'POST', body: { ...v, roleId: v.roleId ? Number(v.roleId) : null } }, { onSuccess: () => open(null) })} />;
   return <Page title="Kullanıcılar" sub={seats?.limit != null ? `Paketinizde ${seats.limit} kullanıcı var, ${seats.used} tanesi dolu` : undefined} back="/ayarlar" narrow action={<button className="btn primary small" onClick={() => open('yeni')}>Yeni</button>}><Loaded q={list}>{(r) => <Card>{r.map((u) => <Row key={u.id} onClick={() => open(String(u.id))} faded={!u.active} title={u.fullName} sub={u.username} right={<small>{u.roleName}</small>} />)}</Card>}</Loaded></Page>;
 }

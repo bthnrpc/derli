@@ -6,6 +6,7 @@ import { api, type Me, type Org, pickBranches, usePickedBranches, useGet, useSen
 import type { Inbox } from './Notifications';
 import { toast } from '../toast';
 import { Card, FormPage, Page, useSub } from '../ui';
+import { TwoFactorPage } from './Security';
 
 /** Hesap satırları; hem sayfada hem sağdan açılan panelde kullanılır. onInbox verilirse bildirimler panelde açılır. */
 export function AccountRows({ me, onInbox, inboxLink }: { me: Me; onInbox?: () => void; inboxLink?: boolean }) {
@@ -47,6 +48,7 @@ export function AccountRows({ me, onInbox, inboxLink }: { me: Me; onInbox?: () =
       {!onInbox && inboxLink && <Link to="/bildirimler">Bildirimler{news && <i>{news}</i>}</Link>}
       {me.modules.includes('personel') && <Link to="/mesaim">Mesaim ve izinlerim</Link>}
       <Link to="/hesap?s=sifre">Şifre değiştir</Link>
+      <Link to="/hesap?s=ikiadim">İki adımlı giriş: {me.twoFactor === 'ON' ? 'açık' : 'kapalı'}</Link>
       <Link to="/hesap?s=eposta">{me.email ? `E-posta: ${me.email}` : 'E-posta adresi ekle'}</Link>
       <Link to="/baglan">Yapay zekâ bağlantılarım</Link>
       <Link to={`/yardim?s=yeni&sayfa=${encodeURIComponent(window.location.pathname)}`}>Derlip'e yaz: hata bildir, yardım iste</Link>
@@ -67,6 +69,7 @@ export function Account({ me }: { me: Me }) {
     return <FormPage title="Şifre değiştir" busy={send.isPending} onClose={() => open(null)}
       fields={[{ name: 'current', label: 'Mevcut şifre', type: 'password', required: true }, { name: 'next', label: 'Yeni şifre', type: 'password', required: true, hint: 'En az 8 karakter.' }]}
       onSubmit={(v) => send.mutate({ path: '/auth/password', body: v }, { onSuccess: () => open(null) })} />;
+  if (sub === 'ikiadim') return <TwoFactorPage />;
   if (sub === 'eposta')
     return <FormPage title="E-posta adresim" busy={mail.isPending} onClose={() => open(null)} initial={{ email: me.email }}
       fields={[{ name: 'email', label: 'E-posta', type: 'email', hint: 'Şifrenizi unutursanız yenileme bağlantısı bu adrese gönderilir.' }]}

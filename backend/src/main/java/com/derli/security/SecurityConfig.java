@@ -33,9 +33,11 @@ public class SecurityConfig implements WebMvcConfigurer {
     private final Access access;
     private final org.springframework.web.servlet.HandlerInterceptor branches;
     private final org.springframework.jdbc.core.simple.JdbcClient jdbc;
+    private final Audit audit;
 
-    SecurityConfig(org.springframework.jdbc.core.simple.JdbcClient jdbc, CurrentUser currentUser, Modules modules, Access access, @org.springframework.beans.factory.annotation.Qualifier("branchInterceptor") org.springframework.web.servlet.HandlerInterceptor branches) {
+    SecurityConfig(Audit audit, org.springframework.jdbc.core.simple.JdbcClient jdbc, CurrentUser currentUser, Modules modules, Access access, @org.springframework.beans.factory.annotation.Qualifier("branchInterceptor") org.springframework.web.servlet.HandlerInterceptor branches) {
         this.branches = branches;
+        this.audit = audit;
         this.jdbc = jdbc;
         this.access = access;
         this.currentUser = currentUser;
@@ -52,7 +54,7 @@ public class SecurityConfig implements WebMvcConfigurer {
                         .requestMatchers("/api/auth/login", "/api/auth/csrf", "/api/auth/forgot", "/api/auth/reset", "/api/signup", "/api/signup/**", "/api/public/**").permitAll()
                         // Onay zincirini yalnız yönetici değiştirir
                         .requestMatchers(HttpMethod.PUT, "/api/requests/rules/**").hasRole("ADMIN")
-                        .requestMatchers("/api/automation/**", "/api/keys/**", "/api/keys", "/api/assistant/config", "/api/assistant/log", "/api/einvoice/config", "/api/einvoice/config/**", "/api/channels/connections", "/api/channels/connections/**", "/api/google", "/api/google/**").hasRole("ADMIN")
+                        .requestMatchers("/api/automation/**", "/api/keys/**", "/api/keys", "/api/assistant/config", "/api/assistant/log", "/api/einvoice/config", "/api/einvoice/config/**", "/api/channels/connections", "/api/channels/connections/**", "/api/google", "/api/google/**", "/api/audit/**", "/api/export/**", "/api/export").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/org").authenticated()
                         .requestMatchers("/api/users/**", "/api/roles/**", "/api/org/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/settings").hasRole("ADMIN")
@@ -98,9 +100,12 @@ public class SecurityConfig implements WebMvcConfigurer {
             @Override
             public boolean preHandle(HttpServletRequest req, HttpServletResponse res, Object handler) {
                 currentUser.get();
+                // Firma iki adımlı girişi zorunlu tutuyorsa kurmamış kullanıcı yalnızca kurulum uçlarına erişir
+                if (TwoFactor.pending() && !req.getRequestURI().startsWith("/api/auth/")) throw new com.derli.common.ApiException(HttpStatus.FORBIDDEN, "Önce iki adımlı girişi kurun");
                 return true;
             }
         }).addPathPatterns("/api/**").excludePathPatterns("/api/auth/login", "/api/auth/csrf", "/api/auth/logout", "/api/auth/forgot", "/api/auth/reset", "/api/signup", "/api/signup/**", "/api/public/**");
+        registry.addInterceptor(audit).addPathPatterns("/api/**");
         registry.addInterceptor(modules).addPathPatterns("/api/**");
         registry.addInterceptor(access).addPathPatterns("/api/**");
         registry.addInterceptor(branches).addPathPatterns("/api/**").excludePathPatterns("/api/auth/login", "/api/auth/csrf", "/api/auth/logout", "/api/auth/forgot", "/api/auth/reset", "/api/signup", "/api/signup/**", "/api/public/**");

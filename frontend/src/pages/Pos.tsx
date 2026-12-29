@@ -1,14 +1,17 @@
-import { useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { type Option, type ProductOption, useDefs, useGet, useMay, useSend } from '../api';
+import { api, type Definition, type Option, type ProductOption, useGet, useMay, useSend } from '../api';
 import { PrintButton } from '../doc';
 import { editNumber, fold, moment, money, num, parseNumber, today } from '../format';
 import { ScanButton } from '../scan';
-import { Card, Chips, Loaded, Page, Picker, Row, Stat, Table } from '../ui';
+import { toast } from '../toast';
+import { Card, Chips, ConfirmButton, Loaded, Page, Picker, Row, Stat, Table } from '../ui';
+import { addPending, dropPending, flush, keep, kept, newKey, unreachable, usePending } from './posOffline';
 import { type PriceItem, listPrice } from './PriceLists';
 
 interface CartLine { productId: number; name: string; unit: string; qty: string; price: string; vat: number }
-interface Done { saleId: number; saleNo: string; invoiceId: number | null; invoiceNo: string | null; amount: number; customerTitle: string; method: string }
+interface Done { saleId: number; saleNo: string; invoiceId: number | null; invoiceNo: string | null; amount: number; customerTitle: string; method: string; /** Bağlantı yoktu: satış bu cihazda bekliyor. */ waiting?: boolean }
 interface DayRow { id: number; soldAt: string; saleId: number; saleNo: string; saleStatus: string; invoiceId: number | null; invoiceNo: string | null; customerTitle: string; method: string; amount: number; soldBy: string }
 /** Kasa sayımı: açılıştaki nakit, o ana kadarki nakit satış ve beklenen; kapanınca sayılan ve fark. */
 interface Session { id: number; openedAt: string; openedBy: string; openingCash: number; cashSales: number; expectedCash: number; closedAt: string | null; countedCash: number | null; difference: number | null; note: string | null; sales: number }
@@ -16,15 +19,39 @@ interface Day { date: string; rows: DayRow[]; totals: { method: string; count: n
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
+/** Sunucudan okunan liste bu cihazda da saklanır; bağlantı yokken saklanan döner. */
+function useStored<T>(name: string, path: string) {
+  const q = useGet<T>(path);
+  useEffect(() => { if (q.data) keep(name, q.data); }, [q.data, name]);
+  return q.data ?? kept<T>(name);
+}
+
 /**
  * Satış noktası: ürün aranır ya da barkodu (stok kodu) okutulur, sepete girer, ödeme yöntemi seçilir, tek tuşla satış ve tahsilat yazılır.
  * Fatura istenirse fatura kesilir ve KDV eklenir; istenmezse cari satış olur, KDV yazılmaz.
  */
 export function Pos() {
-  const products = useGet<ProductOption[]>('/lookup/products').data ?? [];
-  const customers = useGet<Option[]>('/lookup/customers').data ?? [];
-  const methods = useDefs('PAYMENT_METHOD');
-  const walkin = useGet<{ id: number | null; title: string }>('/pos/walkin').data;
+  // Listeler her başarılı açılışta bu cihazda saklanır; bağlantı yokken oradan okunur
+  const products = useStored<ProductOption[]>('urun', '/lookup/products') ?? [];
+  const customers = useStored<Option[]>('musteri', '/lookup/customers') ?? [];
+  const defs = useStored<Definition[]>('tanim', '/lookup/definitions') ?? [];
+  const methods = { active: defs.filter((d) => d.kind === 'PAYMENT_METHOD' && d.active) };
+  const walkin = useStored<{ id: number | null; title: string }>('perakende', '/pos/walkin');
+  const client = useQueryClient();
+  const pending = usePending();
+  const [busy, setBusy] = useState(false);
+  const [online, setOnline] = useState(navigator.onLine);
+  // Bekleyen satışlar: sayfa açılınca, bağlantı gelince ve yarım dakikada bir gönderilmeye çalışılır
+  useEffect(() => {
+    const go = () => { void flush().then((n) => { if (n) { toast(`${n} bekleyen satış gönderildi`); setOnline(true); void client.invalidateQueries(); } }); };
+    const up = () => { setOnline(true); go(); };
+    const down = () => setOnline(false);
+    go();
+    const t = setInterval(go, 30_000);
+    window.addEventListener('online', up);
+    window.addEventListener('offline', down);
+    return () => { clearInterval(t); window.removeEventListener('online', up); window.removeEventListener('offline', down); };
+  }, [client]);
   const [text, setText] = useState('');
   const [cart, setCart] = useState<CartLine[]>([]);
   const [customerId, setCustomer] = useState<number | null>(null);
@@ -37,7 +64,6 @@ export function Pos() {
   const [done, setDone] = useState<(Done & { lines: CartLine[]; invoice: boolean }) | null>(null);
   const box = useRef<HTMLInputElement>(null);
   const prices = useGet<{ listName: string | null; items: PriceItem[] }>(`/price-lists/prices?customerId=${customerId}`, !!customerId).data;
-  const send = useSend<Done>();
   const priceOf = (p: ProductOption, qty: number) => listPrice(prices?.items ?? [], p, qty) ?? p.salePrice;
   const add = (p: ProductOption) => {
     setCart((c) => (c.some((l) => l.productId === p.id) ? c.map((l) => (l.productId === p.id ? { ...l, qty: editNumber((parseNumber(l.qty) ?? 0) + 1) } : l))
@@ -59,20 +85,45 @@ export function Pos() {
   const left = round(total - paid);
   const payments = Object.entries(parts).map(([m, v]) => ({ methodId: Number(m), amount: parseNumber(v) ?? 0 })).filter((x) => x.amount > 0);
   const valid = cart.length > 0 && lines.every((l) => l.q > 0) && (split ? payments.length > 0 && left === 0 : !!methodId);
-  const sell = () => send.mutate({ path: '/pos/sales', body: { customerId, methodId: split ? null : Number(methodId), payments: split ? payments : null, invoice, lines: lines.map((l) => ({ productId: l.productId, qty: l.q, unitPrice: l.p, vatRate: l.vat })) } },
-    { onSuccess: (d) => { setDone({ ...d, lines: cart, invoice }); setCart([]); setCustomer(null); setInvoice(false); setSplit(false); setParts({}); } });
+  const clear = () => { setCart([]); setCustomer(null); setInvoice(false); setSplit(false); setParts({}); };
+  const sell = async () => {
+    const key = newKey();
+    const body = { customerId, methodId: split ? null : Number(methodId), payments: split ? payments : null, invoice, lines: lines.map((l) => ({ productId: l.productId, qty: l.q, unitPrice: l.p, vatRate: l.vat })) };
+    const customerTitle = customers.find((c) => c.id === customerId)?.label ?? walkin?.title ?? 'Perakende müşteri';
+    const methodName = split ? payments.map((x) => methods.active.find((m) => m.id === x.methodId)?.name).join(' + ') : methods.active.find((m) => String(m.id) === methodId)?.name ?? '';
+    setBusy(true);
+    try {
+      const d = await api<Done>('/pos/sales', 'POST', { ...body, clientKey: key });
+      setDone({ ...d, lines: cart, invoice });
+      clear();
+      setOnline(true);
+      void client.invalidateQueries();
+    } catch (e) {
+      // Bağlantı yok: satış cihazda bekler, bağlantı gelince gönderilir. Fatura numarasını sunucu verdiği için bekleyen satış fatura kesmez
+      if (!unreachable(e)) toast((e as Error).message, true);
+      else if (invoice) toast('Bağlantı yokken fatura kesilemez. "Fatura kes" kutusunu kaldırıp satışı tamamlayın; faturayı bağlantı gelince satışın sayfasından kesersiniz.', true);
+      else {
+        addPending({ key, at: new Date().toISOString(), body, total, customer: customerTitle, method: methodName, lines: lines.map((l) => ({ name: l.name, unit: l.unit, qty: l.q, price: l.p })) });
+        setDone({ saleId: 0, saleNo: 'Bekleyen satış', invoiceId: null, invoiceNo: null, amount: total, customerTitle, method: methodName, waiting: true, lines: cart, invoice: false });
+        clear();
+        setOnline(false);
+      }
+    }
+    setBusy(false);
+  };
   if (done) return (
     <Page title="Satış noktası">
       <div className="stack" style={{ maxWidth: 560 }}>
         <Card title="Satış tamamlandı" sub={`${done.customerTitle}, ${done.method}`}>
-          <div className="stats"><Stat label="Tahsil edilen" value={money(done.amount)} hint={done.invoiceNo ? `Fatura ${done.invoiceNo}` : `${done.saleNo}, cari satış`} /></div>
+          {done.waiting && <p className="pos-offline">Bağlantı yok. Satış bu cihazda bekliyor; bağlantı gelince kendiliğinden gönderilecek. O zamana kadar bu tarayıcının verilerini silmeyin.</p>}
+          <div className="stats"><Stat label="Tahsil edilen" value={money(done.amount)} hint={done.waiting ? 'Gönderilmeyi bekliyor' : done.invoiceNo ? `Fatura ${done.invoiceNo}` : `${done.saleNo}, cari satış`} /></div>
           {done.lines.map((l) => <Row key={l.productId} title={l.name} sub={`${l.qty} ${l.unit} × ${money(parseNumber(l.price) ?? 0)}`} right={money(round((parseNumber(l.qty) ?? 0) * (parseNumber(l.price) ?? 0)))} />)}
           <div className="actions">
             <button className="btn primary" autoFocus onClick={() => { setDone(null); setTimeout(() => box.current?.focus(), 0); }}>Yeni satış</button>
             <PrintButton className="btn" label="Fiş yazdır" doc={{ kind: done.invoiceNo ? 'Fatura' : 'Satış fişi', no: done.invoiceNo ?? done.saleNo, date: today(), noVat: !done.invoice, customer: { title: done.customerTitle },
               extra: [['Ödeme', done.method]], lines: done.lines.map((l) => ({ description: l.name, qty: parseNumber(l.qty) ?? 0, unit: l.unit, unitPrice: parseNumber(l.price) ?? 0, vatRate: l.vat, net: round((parseNumber(l.qty) ?? 0) * (parseNumber(l.price) ?? 0)) })),
               net: round(done.lines.reduce((n, l) => n + round((parseNumber(l.qty) ?? 0) * (parseNumber(l.price) ?? 0)), 0)), vat: round(done.amount - done.lines.reduce((n, l) => n + round((parseNumber(l.qty) ?? 0) * (parseNumber(l.price) ?? 0)), 0)), total: done.amount }} />
-            <Link className="btn quiet" to={done.invoiceId ? `/faturalar/${done.invoiceId}` : `/satislar/${done.saleId}`}>{done.invoiceId ? 'Faturayı aç' : 'Satışı aç'}</Link>
+            {!done.waiting && <Link className="btn quiet" to={done.invoiceId ? `/faturalar/${done.invoiceId}` : `/satislar/${done.saleId}`}>{done.invoiceId ? 'Faturayı aç' : 'Satışı aç'}</Link>}
           </div>
         </Card>
       </div>
@@ -113,9 +164,14 @@ export function Pos() {
               <small className={left === 0 ? 'muted' : 'neg'}>{left === 0 ? 'Tutar tamam' : left > 0 ? `Kalan ${money(left)}` : `${money(-left)} fazla yazıldı`}</small>
             </div>}
             <div className="pad"><button type="button" className="link-btn link-plain" onClick={() => { setSplit(!split); setParts({}); }}>{split ? 'Tek yöntemle öde' : 'Parçalı ödeme (birden çok yöntem)'}</button></div>
-            <div className="actions"><button className="btn primary" style={{ flex: 1, minHeight: 52, fontSize: '1.1rem' }} disabled={!valid || send.isPending} onClick={sell}>{send.isPending ? 'Kaydediliyor…' : `Satışı tamamla, ${money(total)}`}</button></div>
+            <div className="actions"><button className="btn primary" style={{ flex: 1, minHeight: 52, fontSize: '1.1rem' }} disabled={!valid || busy} onClick={() => void sell()}>{busy ? 'Kaydediliyor…' : `Satışı tamamla, ${money(total)}`}</button></div>
           </Card>
-          <CashBox />
+          {(pending.length > 0 || !online) && <Card title={pending.length ? `Gönderilmeyi bekleyen ${pending.length} satış` : 'Bağlantı yok'} sub={online ? 'Bağlantı gelince kendiliğinden gönderilir' : 'Bağlantı yok: satış yapmaya devam edebilirsiniz, satışlar bu cihazda bekler'}
+            action={pending.length > 0 && <button data-view className="btn small" onClick={() => void flush().then((n) => { toast(n ? `${n} satış gönderildi` : 'Gönderilemedi; bağlantı gelince yeniden denenecek', !n); if (n) setOnline(true); void client.invalidateQueries(); })}>Şimdi gönder</button>}>
+            {pending.map((p) => <Row key={p.key} title={`${money(p.total)}, ${p.customer}`} sub={<>{moment(p.at)}, {p.method}, {p.lines.map((l) => `${num(l.qty)} ${l.name}`).join(', ')}{p.error && <b className="neg"> Gönderilemedi: {p.error}</b>}</>}
+              right={p.error && <ConfirmButton className="btn small quiet" label="Sil" confirm="Sil" question={`${money(p.total)} tutarındaki bekleyen satış bu cihazdan silinecek ve hiçbir yere yazılmayacak. Satışı elle girdiyseniz silin.`} onConfirm={() => dropPending(p.key)} />} />)}
+          </Card>}
+          {online && <CashBox />}
         </div>
       </div>
     </Page>

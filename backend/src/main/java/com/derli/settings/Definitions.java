@@ -17,14 +17,14 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 @Transactional
 public class Definitions {
-    public enum Kind { PRODUCT_TYPE, UNIT, TICKET_TYPE, PAYMENT_METHOD, CUSTOMER_GROUP, TASK_TYPE, EXPENSE_TYPE, LEAVE_TYPE, DOCUMENT_TYPE, EMPLOYMENT_TYPE, CONTRACT_TYPE, WORKSHOP_STAGE, FAULT_GROUP, KB_TOPIC, CUSTOMER_SOURCE, REQUEST_TYPE, LEAD_STAGE, LEAD_LOST_REASON, HELP_TYPE }
+    public enum Kind { PRODUCT_TYPE, UNIT, TICKET_TYPE, PAYMENT_METHOD, CUSTOMER_GROUP, TASK_TYPE, EXPENSE_TYPE, LEAVE_TYPE, DOCUMENT_TYPE, EMPLOYMENT_TYPE, CONTRACT_TYPE, WORKSHOP_STAGE, FAULT_GROUP, KB_TOPIC, CUSTOMER_SOURCE, REQUEST_TYPE, LEAD_STAGE, LEAD_LOST_REASON, HELP_TYPE, WORK_PLACE, PAY_ITEM, RECRUIT_STAGE, PERF_CRITERION }
 
     private final JdbcClient jdbc;
 
     /** used: en az bir kayıtta kullanılıyor; silinemez, yalnızca pasife alınır. */
     /** cash: ödeme yöntemi bir kasaya bağlı (nakit); tahsilatta gönderen hesap yalnızca bankaya gelen parada sorulur. */
     public record Definition(Long id, Kind kind, String name, String behavior, int sort, boolean active, boolean used, Boolean cash) {}
-    public record Input(@NotNull Kind kind, @NotBlank @Size(max = 80) String name, @Pattern(regexp = "REPAIR|MAINTENANCE|OTHER|ANNUAL|PAID|UNPAID|COMP|REFERRAL|STAFF|PURCHASE|LEAVE|EXPENSE|WON|LOST|NONE") String behavior,
+    public record Input(@NotNull Kind kind, @NotBlank @Size(max = 80) String name, @Pattern(regexp = "REPAIR|MAINTENANCE|OTHER|ANNUAL|PAID|UNPAID|COMP|REFERRAL|STAFF|PURCHASE|LEAVE|EXPENSE|WON|LOST|EARN|CUT|NONE") String behavior,
                         @Min(0) @Max(10000) int sort, boolean active) {}
 
     /** Formlardaki seçimler için; teknisyen de okuyabilir. */
@@ -46,6 +46,10 @@ public class Definitions {
                     when 'FAULT_GROUP' then exists (select 1 from ticket x where x.fault_group_id = d.id) or exists (select 1 from kb_article x where x.fault_group_id = d.id)
                     when 'CUSTOMER_SOURCE' then exists (select 1 from customer x where x.source_id = d.id)
                     when 'KB_TOPIC' then exists (select 1 from kb_article x where x.topic_id = d.id)
+                    when 'WORK_PLACE' then exists (select 1 from work_place_plan x where x.place_id = d.id) or exists (select 1 from person_place_default x where x.place_id = d.id)
+                    when 'PAY_ITEM' then exists (select 1 from payroll_item x where x.type_id = d.id)
+                    when 'RECRUIT_STAGE' then exists (select 1 from candidate x where x.stage_id = d.id)
+                    when 'PERF_CRITERION' then exists (select 1 from review_score x where x.criterion_id = d.id)
                     else false end as used,
                     (select a.kind = 'CASH' from money_account a where a.id = d.account_id) as cash
                 from definition d order by d.kind, d.sort, d.id
@@ -100,6 +104,7 @@ public class Definitions {
             case TICKET_TYPE -> in.behavior() != null && in.behavior().matches("REPAIR|MAINTENANCE") ? in.behavior() : "OTHER";
             case CUSTOMER_SOURCE -> in.behavior() != null && in.behavior().matches("REFERRAL|STAFF") ? in.behavior() : null;
             case LEAVE_TYPE -> in.behavior() != null && in.behavior().matches("ANNUAL|UNPAID|COMP") ? in.behavior() : "PAID";
+            case PAY_ITEM -> "CUT".equals(in.behavior()) ? "CUT" : "EARN";
             default -> null;
         };
     }

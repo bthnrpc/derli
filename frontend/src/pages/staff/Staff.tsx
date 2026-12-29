@@ -5,6 +5,7 @@ import { type Me, type Option, useDefs, useGet, useSend, may } from '../../api';
 import { Bars, Chart, seriesColor } from '../../charts';
 import { day, duration, fold, moment, num, today } from '../../format';
 import { Card, ConfirmButton, Facts, type FieldSpec, FormPage, Loaded, Page, Row, Stat, Table, useSub, Tabs } from '../../ui';
+import { PlacesToday } from './WorkPlan';
 import { ExtraCard } from '../Extra';
 import { Files } from '../Collab';
 import type { Department } from './Organization';
@@ -241,7 +242,7 @@ export function MyTime({ me }: { me: Me }) {
   if (sub === 'izin') return <LeaveForm me={me} personId={q.data?.personId ?? undefined} onClose={() => open(null)} />;
   return (
     <Page title="Mesaim ve izinlerim" action={!!q.data?.personId && <button className="btn small" onClick={() => open('izin')}>İzin iste</button>}>
-      <Loaded q={q}>{(d) => d.personId ? <><Clock here /><PersonMonth personId={d.personId} month={month} onMonth={setMonth} manager={false} /></> : <div className="card hint">Hesabınız bir çalışan kaydına bağlı değil. Yönetici Çalışanlar ekranından bağlayabilir.</div>}</Loaded>
+      <Loaded q={q}>{(d) => d.personId ? <><Clock here /><Card title="Bugün kim nerede"><PlacesToday link /></Card><PersonMonth personId={d.personId} month={month} onMonth={setMonth} manager={false} /></> : <div className="card hint">Hesabınız bir çalışan kaydına bağlı değil. Yönetici Çalışanlar ekranından bağlayabilir.</div>}</Loaded>
     </Page>
   );
 }

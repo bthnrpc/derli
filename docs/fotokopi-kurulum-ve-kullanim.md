@@ -287,6 +287,99 @@ Trendyol, Hepsiburada, N11, Amazon ve idefix mağazanızdaki ya da kendi siteniz
 - **İstatistik:** son 30 günde kaç kez görüldünüz, kaç kişi aradı, yol tarifi istedi, sitenize tıkladı; sizi hangi sözlerle buldular.
 - **İşletme bilgileri:** Google'da görünen bilgileriniz; site adresi ve açıklama buradan güncellenir.
 
+### 3.22 Güvenlik: iki adımlı giriş, denetim kaydı, verilerinizi indirme
+
+**İki adımlı giriş.** Şifreniz ele geçse bile hesabınıza girilemesin diye girişte ikinci bir kod sorulur. Kod telefonunuzdaki doğrulama uygulamasında üretilir (Google Authenticator, Microsoft Authenticator ya da benzeri); mesaj ya da e-posta beklemezsiniz.
+
+1. Sağ üstteki hesap menüsü > **İki adımlı giriş** > **Kurulumu başlat**.
+2. Telefonunuzdaki uygulamada "hesap ekle" deyip ekrandaki kare kodu okutun.
+3. Uygulamanın gösterdiği altı haneli kodu yazın, **Doğrula ve aç** deyin.
+4. Ekrana gelen on **yedek kodu** yazdırın ya da not edin. Telefonunuz yanınızda değilken girişte kod yerine bunlardan birini yazarsınız; her biri bir kez kullanılır. Liste bir daha gösterilmez.
+
+Bundan sonra girişte şifreden sonra kod sorulur. Yönetici, **Ayarlar > Güvenlik ve veriler**'den iki adımlı girişi herkes için zorunlu tutabilir; o zaman henüz açmamış kullanıcı bir sonraki girişinde önce kurulumu yapar. Telefonunu kaybeden ve yedek kodu da olmayan kullanıcı için yönetici **Ayarlar > Kullanıcılar**'da kullanıcıyı açıp **İki adımlı girişi sıfırla** der.
+
+**Denetim kaydı** (yalnız yönetici; Ayarlar > Güvenlik ve veriler > Denetim kaydını aç). İki sekmesi vardır:
+- **Girişler ve yönetim:** kim ne zaman girdi, hatalı giriş denemeleri, şifre değişiklikleri, kullanıcı, rol ve ayar değişiklikleri, veri indirmeler.
+- **Kayıt değişiklikleri:** fatura, satış, servis kaydı gibi kayıtlarda kimin ne yaptığı.
+
+Kişiye, işleme ve tarihe göre süzülür, Excel'e aktarılır. Kayıtlar silinemez.
+
+**Verilerimi indir** (yalnız yönetici; aynı sayfa). **Bütün veriyi indir** düğmesi firmanızın bütün kayıtlarını ve eklediğiniz dosyaları tek bir arşiv dosyası olarak indirir. İçinde her kayıt türü için Excel'de açılan bir dosya ve neyin ne olduğunu anlatan bir açıklama vardır. Şifreler ve bağlantı anahtarları arşive konmaz. Arşiv bütün müşteri ve çalışan bilgilerinizi içerir; güvenli bir yerde saklayın.
+
+### 3.23 Çalışma planı: kim ofiste, kim uzaktan
+
+**İnsan kaynakları > Çalışma planı** (çalışan için: Mesaim > Çalışma planı). Haftanın her günü kimin nerede çalıştığı tek tabloda görünür.
+
+- **Kendi gününüz:** üstteki "Benim haftam" kutusunda güne dokunup yeri seçin (Ofis, Uzaktan, Sahada). "Bütün hafta uzaktan" gibi düğmeler haftayı tek dokunuşla doldurur.
+- **Her hafta böyle olsun:** o haftanın düzenini sonraki haftalara da uygular. Sonra yalnızca değişen günü yazarsınız.
+- İzinli olduğunuz gün ve resmî tatil kendiliğinden görünür.
+- Yönetici herkesin gününü tablodan değiştirebilir. Yerlerin listesi **Ayarlar > İnsan kaynakları > Çalışma yerleri**'nden değişir.
+- Ana ekrandaki **Bugün kim nerede** kutusu o günü özetler.
+
+Plan bilgidir; puantajı ve mesaiyi değiştirmez.
+
+### 3.24 Bordro verileri: mali müşavirinize ay sonu dosyası
+
+Program bordro yapmaz: ücret, SGK primi ve vergi hesaplamaz. Bordroyu hazırlayan mali müşavirinizin her ay sorduğu bilgiyi tek dosyada verir.
+
+**İnsan kaynakları > Bordro verileri** (rolde "Ücretleri ve bordro verilerini görür" izni gerekir).
+
+1. Ayı seçin. Her çalışan için SGK gün önerisi, gelmediği gün, izinleri ve fazla çalışma saatleri puantajdan gelir.
+2. Çalışanın satırına dokunup **bordro bilgisini** bir kez yazın: kimlik numarası, SGK sicil numarası, ücret (net ya da brüt), IBAN.
+3. O aya özel prim, yardım, avans ya da kesinti varsa **Ek ödeme ya da kesinti** ile ekleyin.
+4. Kırmızı yazan eksikleri düzeltin (çıkışı yapılmamış gün, kapatılmamış ay).
+5. **Dosyayı indir**: içinde Excel'de açılan dört liste ve bir açıklama vardır. Dosyayı mali müşavirinize gönderin.
+
+"SGK günü" programın önerisidir; rapor gibi özel durumları mali müşaviriniz değerlendirir. Ek ödeme ve kesinti yalnızca dosyada yer alır; kasaya ya da bir hesaba yazılmaz.
+
+### 3.25 İşe alım
+
+Mağaza'dan **İşe alım** uygulamasını açın.
+
+1. **Pozisyonlar > Yeni pozisyon:** aranan görevi, bölümü ve iş tanımını yazın.
+2. İsterseniz **Başvuru formu açık** kutusunu işaretleyin. Pozisyonun sayfasında bir bağlantı çıkar; bağlantıyı ilan sitesine, sosyal medyaya ya da sitenize koyun. Adaylar giriş yapmadan başvurur, başvuru sorumluya bildirim olarak düşer.
+3. **Adaylar:** başvuranlar listede ve aşamalara göre panoda görünür. Adayı bir sonraki aşamaya panodaki oktan ya da sayfasındaki aşama kutusundan geçirin. Özgeçmişini ve görüşme notunu adayın sayfasına ekleyin.
+4. **İşe al:** giriş gününü yazın; çalışan kartı kendiliğinden açılır. **Ele:** nedenini yazıp kapatın.
+
+Başvuru formunda adaya gösterilen bilgilendirme yazısını siz yazarsınız: **Ayarlar > İşe alım**. Elenen adayın bilgisini saklamak istemiyorsanız adayın sayfasının altındaki **Adayı sil** ile silin.
+
+### 3.26 Performans değerlendirmesi
+
+Mağaza'dan **Performans** uygulamasını açın.
+
+1. **Yeni dönem:** adını ve tarihlerini yazın (örneğin "2027 ilk yarı"). Her çalışana bir değerlendirme açılır; değerlendiren bölüm yöneticisidir.
+2. **Dönem başında** değerlendiren, çalışanın hedeflerini yazar.
+3. **Dönem sonunda** çalışan hedeflerinin sonucunu ve kendi değerlendirmesini yazar. Değerlendiren hedeflere ve ölçütlere 1'den 5'e puan verir, yorumunu yazar.
+4. **Tamamla ve paylaş:** puan hesaplanır ve çalışan görür. Ondan önce çalışan puanı ve yorumu göremez.
+
+Ölçütler **Ayarlar > Performans**'tan değişir. Çalışanın değerlendirmesini görebilmesi için rolünde Performans bölümü "düzenler" açık olmalıdır.
+
+### 3.27 Satış noktası: internet kesilince
+
+İnternet kesilse de satış noktasında satışa devam edersiniz.
+
+- Satış o cihazda bekler; ekranda "Gönderilmeyi bekleyen satış" kutusu çıkar.
+- İnternet gelince bekleyen satışlar kendiliğinden gönderilir. Beklemeden **Şimdi gönder** de diyebilirsiniz.
+- Bağlantı yokken fatura kesilmez: satışı "Fatura kes" kutusu kapalıyken tamamlayın, faturayı sonra satışın sayfasından kesin.
+- Bekleyen satış varken **o tarayıcının verilerini silmeyin**; satışlar gönderilene kadar yalnızca o cihazda durur.
+- İnternet yokken yalnızca satış noktası çalışır. Bunun için satış noktasını o cihazda en az bir kez internet varken açmış olmanız gerekir.
+
+### 3.28 Üretimde adımlar ve atölye ekranı
+
+- **Reçeteler > reçete > Adımlar:** üretimin adımlarını (kesim, montaj, boya gibi), yapıldığı iş istasyonunu ve süresini yazın. İş istasyonları Reçeteler menüsündedir.
+- **Atölye:** tezgâhtaki tablet ya da telefon içindir. Sıradaki adımlar büyük düğmelerle gelir: **Başla**, **Duraklat**, **Bitir**. Süre kendiliğinden tutulur.
+- **Üretim > Pano görünümü:** bekleyen, üretimde ve tamamlanan emirler; hangisinin malzemesi hazır, hangisi kaç adımda.
+- **Eksik malzemeler:** açık emirler için stokta yetmeyen malzemeler ve yoldaki siparişler.
+- **Tamamlarken** sağlam çıkan adedi ve fireyi yazın; fire stoğa girmez, maliyeti sağlam ürünlere dağılır. Reçeteden farklı miktarda malzeme kullandıysanız onu da yazabilirsiniz.
+
+### 3.29 Depo işleri
+
+**Stok > Depo işleri** depocunun güne bakacağı ekrandır.
+
+- **Bekleyen mal kabulü:** verdiğiniz siparişler. Siparişe dokunun, gelen kolileri barkod okuyucuyla ya da telefonun kamerasıyla okutun; her okutma bir adet sayar, eksik ve fazla hemen görünür. **Alış faturasını aç** sayılan miktarlarla dolu alış formunu getirir; kaydedince mal stoğa girer.
+- **Sevk bekleyen satışlar** ("Sevk irsaliyesi" ek özelliği açıkken): birlikte toplayacaklarınızı işaretleyip **topla** deyin. Ürünler raf sırasıyla listelenir; okuttukça ya da dokundukça "toplandı" olur. Hepsi toplanınca **İrsaliyeleri kes**.
+- **Hareketsiz stok:** rafta duran ama uzun süredir satılmayan ürünler ve bağladıkları para.
+
 ## 4. Bilinmesi gerekenler
 
 Bu sürümde aşağıdakiler **gerçek ortamda henüz denenmedi**. Firmada ilk hafta bunları birlikte denemek gerekir:

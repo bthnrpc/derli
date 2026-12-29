@@ -42,7 +42,7 @@ java -jar build/libs/derli.jar
 | `DERLI_TRIAL_DAYS`, `DERLI_SIGNUP_VERIFY` | `10`, `true` | Online kullanım: yeni firmanın deneme süresi (gün; bitince firma yalnız okunur olur) ve kaydın e-postadaki bağlantıyla tamamlanması. Doğrulama iletisi ana adresteki Ayarlar > E-posta hesabından gider |
 | `DERLI_AI_KEY`, `DERLI_AI_MODEL`, `DERLI_AI_DAILY` | boş, `claude-opus-5-6`, `40` | "Soruyla sor" kutusu: kurulumun Claude API anahtarı, model ve bu anahtarı kullanan firmanın günlük soru hakkı. Anahtar boşsa kutuyu yalnızca Ayarlar'dan kendi anahtarını giren firma kullanır. Kutu firma başına Ayarlar > API ve yapay zekâ'dan açılır |
 | `DERLI_GOOGLE_CLIENT_ID`, `DERLI_GOOGLE_CLIENT_SECRET` | boş | Google İşletme Profili bağlantısı: Google'ın onayladığı OAuth uygulamasının kimliği ve gizli anahtarı (adımlar `docs/google-isletme-profili.md`). Boşsa "Google ile bağlan" çıkmaz; yorum isteme yine çalışır |
-| `DERLI_MODULES` | `servis,stok,satis,proje,personel,talep,firsat,abonelik,kiralama,pos,destek,uretim,portal` | Kurulumun sunduğu uygulamalar (firma Mağaza'dan açıp kapatır) |
+| `DERLI_MODULES` | `servis,stok,satis,proje,personel,talep,firsat,abonelik,kiralama,pos,destek,uretim,portal,isealim,performans` | Kurulumun sunduğu uygulamalar (firma Mağaza'dan açıp kapatır) |
 | `DERLI_FILES_DIR` | `./data/files` | Yüklenen dosya ve fotoğraflar. **Veritabanıyla birlikte yedeklenmeli** |
 | `DERLI_EINVOICE_PROVIDER` | boş | Boşsa XML indirilir; `nilvera` veya `uyumsoft` ise doğrudan gönderilir |
 | `DERLI_MIKRO_URL`, `_KEY`, `_COMPANY`, `_USER`, `_PASSWORD` | boş | Mikro API bağlantısı; URL boşsa kapalı |

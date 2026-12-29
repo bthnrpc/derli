@@ -184,6 +184,16 @@ public class Tools {
                 body.put("filters", a.get("suzgec") instanceof Map<?, ?> m ? m : null);
                 return t.post("/api/pivot/run", body);
             }),
+            new Tool("calisma_plani", "Çalışma planı", "Bugün kim nerede çalışıyor: ofiste, uzaktan, sahada, izinde olanlar ve planını yazmamış olanlar.", Access.IK, false, schema(List.of()),
+                    (a, t) -> t.get("/api/staff/places/today", Map.of())),
+            new Tool("acik_pozisyonlar", "Açık pozisyonlar", "İşe alım yapılan pozisyonlar: kaç aday açık, kaç kişi işe alındı.", Access.ISEALIM, false, schema(List.of()), (a, t) -> t.get("/api/recruit/openings", Map.of())),
+            new Tool("adaylar", "İşe alım adayları", "Adayları arar: hangi pozisyona başvurdu, hangi aşamada. acik: süreci süren, alinan: işe alınan, elenen.", Access.ISEALIM, false,
+                    schema(List.of(), "q", Q, "durum", pick("Süzgeç", "acik", "alinan", "elenen", "hepsi"), "sayfa", PAGE), (a, t) -> t.list("/api/recruit/candidates/page", a, "durum")),
+            new Tool("uretim_eksik_malzeme", "Üretimde eksik malzeme", "Açık üretim emirlerinin ihtiyacına stokta yetmeyen malzemeler: gereken, stoktaki, yoldaki ve eksik miktar.", Access.URETIM, false, schema(List.of()),
+                    (a, t) -> t.get("/api/production/shortage", Map.of())),
+            new Tool("depo_isleri", "Depo işleri", "Bekleyen mal kabulleri (verilmiş siparişler), sevk bekleyen satışlar, azalan ve hareketsiz ürün sayısı, bugünkü giriş çıkış sayısı.", Access.STOK, false, schema(List.of()),
+                    (a, t) -> t.get("/api/warehouse/board", Map.of())),
+            new Tool("hareketsiz_stok", "Hareketsiz stok", "Stokta duran ama son 90 gündür hiç çıkışı olmayan ürünler, değeri büyük olan önce.", Access.STOK, false, schema(List.of()), (a, t) -> t.get("/api/warehouse/idle", Map.of())),
             new Tool("tanimlar", "Tanım listeleri", "Firmanın tanım listeleri: servis türleri, ödeme yöntemleri, ürün türleri gibi. Kayıt açarken gereken tür numaraları buradan bulunur.", null, false,
                     schema(List.of(), "tur", p("string", "Yalnızca bu listenin tanımları, örn. TICKET_TYPE, PAYMENT_METHOD, PRODUCT_TYPE")), (a, t) -> {
                 List<?> rows = (List<?>) t.get("/api/lookup/definitions", Map.of());

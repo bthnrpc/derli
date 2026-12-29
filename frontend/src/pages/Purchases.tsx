@@ -86,7 +86,10 @@ export function NewPurchase() {
     setSupplier(order.order.supplierId);
     const left = order.lines.filter((l) => l.qty > l.receivedQty);
     // Gelen faturadan açıldıysa kalemler faturadan gelir; sipariş yalnızca bağlanır (gelen miktar siparişe sayılır)
-    if (left.length && !incomingId) setLines(left.map((l) => ({ ...line(), productId: l.productId, free: !l.productId, text: l.productId ? '' : l.description, qty: String(l.qty - l.receivedQty).replace('.', ','), price: String(l.unitPrice).replace('.', ','), vat: String(l.vatRate) })));
+    // Depodaki barkodla mal kabulünden gelindiyse (sayilan=satır:miktar,...) yalnızca sayılan satırlar, sayılan miktarla dolar
+    const counted = new Map((params.get('sayilan') ?? '').split(',').filter(Boolean).map((x) => { const [id, n] = x.split(':'); return [Number(id), Number(n)] as [number, number]; }));
+    const rows = counted.size ? order.lines.filter((l) => (counted.get(l.id) ?? 0) > 0) : left;
+    if (rows.length && !incomingId) setLines(rows.map((l) => ({ ...line(), productId: l.productId, free: !l.productId, text: l.productId ? '' : l.description, qty: String(counted.get(l.id) ?? l.qty - l.receivedQty).replace('.', ','), price: String(l.unitPrice).replace('.', ','), vat: String(l.vatRate) })));
   }, [order]);
   // Gelen e-Faturadan açıldıysa tedarikçi, numara, tarih ve kalemler faturadan dolar; kaydedilince fatura alışa bağlanır
   useEffect(() => {

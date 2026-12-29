@@ -114,7 +114,8 @@ export type Level = 'NONE' | 'READ' | 'WRITE' | 'FULL';
 export interface Age { key: string; label: string; count: number; amount: number }
 export interface Me { id: number; username: string; fullName: string; role: Role; modules: string[]; access: Record<string, Level>; features: string[]; /** Özel izinler (musteri.tahsilat, servis.hepsi gibi). */ perms: string[]; /** Paylaşılan kayıtlarla çalışır; yalnız kendi işini ve mesaisini gören değildir. */ office: boolean; roleName: string;
   /** Deneme sürümündeki firma: kalan gün; süresi dolduysa firma yalnız okunur. Deneme değilse boş. */ trial: { daysLeft: number; expired: boolean; until: string } | null;
-  /** Ortak bulutun ana adresi: firmaların yönetildiği yer. */ platform: boolean; email: string | null }
+  /** Ortak bulutun ana adresi: firmaların yönetildiği yer. */ platform: boolean; email: string | null;
+  /** İki adımlı giriş: ON açık, OFF kapalı, MUST firma zorunlu tutuyor ve bu kullanıcı henüz kurmadı. */ twoFactor: 'ON' | 'OFF' | 'MUST' }
 export interface Option { id: number; label: string }
 export interface DeviceOption extends Option { customerId: number }
 export interface ProductOption extends Option { unit: string; stockQty: number; salePrice: number; vatRate: number; tracked: boolean; typeId: number | null }
@@ -213,7 +214,7 @@ export interface Given {
   date: string; source: 'SALE' | 'SERVICE' | 'CONTRACT' | 'FREE'; document: string; invoiceId: number | null; ticketId: number | null; saleId: number | null;
   name: string; qty: number; unit: string; amount: number;
 }
-export type DefinitionKind = 'PRODUCT_TYPE' | 'UNIT' | 'TICKET_TYPE' | 'PAYMENT_METHOD' | 'CUSTOMER_GROUP' | 'TASK_TYPE' | 'EXPENSE_TYPE' | 'LEAVE_TYPE' | 'DOCUMENT_TYPE' | 'EMPLOYMENT_TYPE' | 'CONTRACT_TYPE' | 'WORKSHOP_STAGE' | 'FAULT_GROUP' | 'KB_TOPIC' | 'CUSTOMER_SOURCE' | 'REQUEST_TYPE' | 'LEAD_STAGE' | 'LEAD_LOST_REASON' | 'HELP_TYPE';
+export type DefinitionKind = 'PRODUCT_TYPE' | 'UNIT' | 'TICKET_TYPE' | 'PAYMENT_METHOD' | 'CUSTOMER_GROUP' | 'TASK_TYPE' | 'EXPENSE_TYPE' | 'LEAVE_TYPE' | 'DOCUMENT_TYPE' | 'EMPLOYMENT_TYPE' | 'CONTRACT_TYPE' | 'WORKSHOP_STAGE' | 'FAULT_GROUP' | 'KB_TOPIC' | 'CUSTOMER_SOURCE' | 'REQUEST_TYPE' | 'LEAD_STAGE' | 'LEAD_LOST_REASON' | 'HELP_TYPE' | 'WORK_PLACE' | 'PAY_ITEM' | 'RECRUIT_STAGE' | 'PERF_CRITERION';
 /** cash: ödeme yöntemi bir kasaya (nakit) bağlı. */
 export interface Definition { id: number; kind: DefinitionKind; name: string; behavior: string | null; sort: number; active: boolean; used: boolean; cash: boolean | null }
 export interface Settings {

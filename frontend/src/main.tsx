@@ -23,6 +23,8 @@ const client: QueryClient = new QueryClient({
 });
 
 applyTheme();
+// Bağlantı yokken programın açılabilmesi için (public/sw.js); geliştirme sunucusunda kurulmaz
+if (import.meta.env.PROD && 'serviceWorker' in navigator) window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => undefined); });
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={client}>

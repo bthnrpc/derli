@@ -33,12 +33,22 @@ export const MODULES: (Module & { needs?: string; office?: boolean; /** Yalnızc
   },
   {
     key: 'calisan', area: 'ik', perm: 'ik.hepsi', name: 'İnsan kaynakları', path: '/calisanlar', color: '#946200', desc: 'Çalışan, organizasyon, mesai, izin',
-    icon: 'M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21v-1c0-4 3.500-6 8-6M17.500 21a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM17.500 15.500V17l1 1', links: [['/calisanlar', 'Çalışanlar', [['/calisanlar', 'Çalışan listesi'], ['/calisanlar/yeni', 'Yeni çalışan']]], ['/organizasyon', 'Organizasyon'], ['/mesaim', 'Mesaim'], ['/ayarlar/personel', 'Ayarlar']],
+    icon: 'M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21v-1c0-4 3.500-6 8-6M17.500 21a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM17.500 15.500V17l1 1', links: [['/calisanlar', 'Çalışanlar', [['/calisanlar', 'Çalışan listesi'], ['/calisanlar/yeni', 'Yeni çalışan']]], ['/organizasyon', 'Organizasyon'], ['/calisma-plani', 'Çalışma planı'], ['/bordro', 'Bordro verileri'], ['/mesaim', 'Mesaim'], ['/ayarlar/personel', 'Ayarlar']],
     status: (d) => (d.office?.leaveRequests ? { text: `${d.office.leaveRequests} izin onay bekliyor`, alert: true } : d.office?.expiringDocuments ? { text: `${d.office.expiringDocuments} belgenin süresi doluyor`, alert: true } : { text: `${d.office?.people ?? 0} çalışan` }),
   },
   {
     key: 'mesai', area: 'ik', needs: 'personel', without: 'ik.hepsi', name: 'Mesaim', path: '/mesaim', color: '#946200', desc: 'Giriş çıkış, puantaj ve izin',
-    icon: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2', links: [['/mesaim', 'Mesaim']], status: () => null,
+    icon: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2', links: [['/mesaim', 'Mesaim'], ['/calisma-plani', 'Çalışma planı']], status: () => null,
+  },
+  {
+    key: 'isealim', area: 'isealim', needs: 'isealim', name: 'İşe alım', path: '/ise-alim', color: '#7d4a9a', desc: 'Açık pozisyonlar, adaylar, başvuru formu',
+    icon: 'M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM3 21c0-4 3-6 7-6 1.300 0 2.500.200 3.500.600M18 14v6M15 17h6',
+    links: [['/ise-alim', 'Adaylar', [['/ise-alim', 'Aday listesi'], ['/ise-alim?g=pano', 'Pano'], ['/ise-alim/yeni', 'Yeni aday']]], ['/ise-alim/pozisyonlar', 'Pozisyonlar', [['/ise-alim/pozisyonlar', 'Pozisyon listesi'], ['/ise-alim/pozisyon/yeni', 'Yeni pozisyon']]], ['/ayarlar/isealim', 'Ayarlar']],
+    status: () => null,
+  },
+  {
+    key: 'performans', area: 'performans', needs: 'performans', name: 'Performans', path: '/performans', color: '#a8563b', desc: 'Hedefler, dönem değerlendirmesi, kendi değerlendirmem',
+    icon: 'M4 20V10M10 20V4M16 20v-7M21 20H3M16 8l2-2 3 3', links: [['/performans', 'Değerlendirmeler'], ['/ayarlar/performans', 'Ayarlar']], status: () => null,
   },
   {
     key: 'musteri', area: 'musteri', name: 'Müşteriler', path: '/musteriler', color: '#0b7285', desc: 'Kartlar, bakiye ve hareketler',
@@ -47,13 +57,13 @@ export const MODULES: (Module & { needs?: string; office?: boolean; /** Yalnızc
   },
   {
     key: 'stok', area: 'stok', needs: 'stok', name: 'Stok', path: '/stok', color: '#2b7a4b', desc: 'Ürünler, giriş ve sayım',
-    icon: 'M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10', links: [['/stok', 'Ürünler', [['/stok', 'Ürün listesi'], ['/stok/yeni', 'Yeni ürün']]], ['/depolar', 'Depolar'], ['/stok/sayim', 'Barkodla sayım'], ['/stok/seri', 'Seri ve parti'], ['/ayarlar/stok', 'Ayarlar']],
+    icon: 'M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10', links: [['/stok', 'Ürünler', [['/stok', 'Ürün listesi'], ['/stok/yeni', 'Yeni ürün']]], ['/depo', 'Depo işleri', [['/depo', 'Bugünün işleri'], ['/depo/hareketsiz', 'Hareketsiz stok']]], ['/depolar', 'Depolar'], ['/stok/sayim', 'Barkodla sayım'], ['/stok/seri', 'Seri ve parti'], ['/ayarlar/stok', 'Ayarlar']],
     status: (d) => (d.office?.lowStockCount ? { text: `${d.office.lowStockCount} ürün azaldı`, alert: true } : { text: `${d.office?.products ?? 0} ürün` }),
   },
   {
     key: 'uretim', area: 'uretim', needs: 'uretim', name: 'Üretim', path: '/uretim', color: '#6a5a1c', desc: 'Reçete ve üretim emirleri',
     icon: 'M3 21V11l6 3.500V11l6 3.500V5h6v16zM7.500 17.500h1M12.500 17.500h1M17.500 9v9',
-    links: [['/uretim', 'Üretim emirleri', [['/uretim', 'Emir listesi'], ['/uretim/yeni', 'Yeni üretim emri']]], ['/receteler', 'Reçeteler', [['/receteler', 'Reçete listesi'], ['/receteler/yeni', 'Yeni reçete']]]],
+    links: [['/uretim', 'Üretim emirleri', [['/uretim', 'Emir listesi'], ['/uretim?g=pano', 'Pano'], ['/uretim/yeni', 'Yeni üretim emri']]], ['/uretim/atolye', 'Atölye'], ['/uretim/eksik', 'Eksik malzemeler'], ['/receteler', 'Reçeteler', [['/receteler', 'Reçete listesi'], ['/receteler/yeni', 'Yeni reçete'], ['/uretim/istasyonlar', 'İş istasyonları']]]],
     status: () => null,
   },
   {
@@ -128,14 +138,14 @@ export const MODULES: (Module & { needs?: string; office?: boolean; /** Yalnızc
 /** Menü maddesini açmak için gereken özel izin; yazılmayan madde bölümü gören herkese açıktır. Ayar sayfaları ofis ister. */
 const LINK_PERM: Record<string, string> = {
   '/cihazlar': 'servis.hepsi', '/sozlesmeler': 'servis.ucret', '/planlar': 'proje.hepsi', '/sablonlar': 'proje.hepsi', '/projeler/yeni': 'proje.hepsi', '/projeler/jira': 'proje.hepsi',
-  '/calisanlar': 'ik.hepsi', '/organizasyon': 'ik.hepsi', '/kazanc': 'finans.rapor', '/muhasebe': 'finans.muhasebe', '/satis-noktasi/gun-sonu': 'pos.gunsonu', '/butceler/yeni': 'satinalma.butce', '/stok/sayim': 'stok.hareket', '/finans/banka': 'finans.hareket',
+  '/calisanlar': 'ik.hepsi', '/organizasyon': 'ik.hepsi', '/bordro': 'ik.bordro', '/kazanc': 'finans.rapor', '/muhasebe': 'finans.muhasebe', '/satis-noktasi/gun-sonu': 'pos.gunsonu', '/butceler/yeni': 'satinalma.butce', '/stok/sayim': 'stok.hareket', '/finans/banka': 'finans.hareket',
 };
 const linkOk = (me: Me, p: string) => (!LINK_PERM[p] || may(me, LINK_PERM[p])) && (!p.startsWith('/ayarlar') || me.role === 'ADMIN');
 
 export const modulesFor = (me: Me): Module[] =>
   MODULES.filter((m) => (!m.area || can(me, m.area)) && (!m.needs || me.modules.includes(m.needs)) && (!m.office || isOffice(me)) && (!m.admin || me.role === 'ADMIN') && (!m.platform || me.platform) && (!m.perm || may(me, m.perm)) && (!m.without || !may(me, m.without))).map((m) => ({
     ...m,
-    links: m.links.filter(([p]) => linkOk(me, p)).map(([p, l, sub]): NavDef => [p, l, sub?.filter(([x]) => (!m.area || canWrite(me, m.area) || !/\/(yeni|jira|teklif)$/.test(x)) && linkOk(me, x))]).filter(([p]) => (p !== '/fiyat-listeleri' || me.features?.includes('fiyat-listesi')) && (p !== '/depolar' || me.features?.includes('depo')) && (p !== '/stok/seri' || me.features?.includes('seri')) && (p !== '/stok' || m.key === 'stok' || !me.modules.includes('stok')) && (p !== '/sozlesmeler' || me.modules.includes('satis')) && (!['/mesaim', '/ayarlar/personel'].includes(p) || me.modules.includes('personel'))),
+    links: m.links.filter(([p]) => linkOk(me, p)).map(([p, l, sub]): NavDef => [p, l, sub?.filter(([x]) => (!m.area || canWrite(me, m.area) || !/\/(yeni|jira|teklif|istasyonlar)$/.test(x)) && linkOk(me, x))]).filter(([p]) => (p !== '/fiyat-listeleri' || me.features?.includes('fiyat-listesi')) && (p !== '/depolar' || me.features?.includes('depo')) && (p !== '/stok/seri' || me.features?.includes('seri')) && (p !== '/stok' || m.key === 'stok' || !me.modules.includes('stok')) && (p !== '/sozlesmeler' || me.modules.includes('satis')) && (!['/mesaim', '/ayarlar/personel', '/calisma-plani', '/bordro'].includes(p) || me.modules.includes('personel'))),
   }));
 
 export const ModuleIcon = ({ m, size = 52 }: { m: Module; size?: number }) => (

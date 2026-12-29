@@ -325,7 +325,7 @@ public class StaffController {
 
     /** Ay sonundan sonra hafta bitmediyse o haftanın fazla mesaisi gelecek ayın puantajına yazılır. */
     @GetMapping("/month/{month}")
-    Month month(@PathVariable String month, @RequestParam(defaultValue = "0") long personId) {
+    public Month month(@PathVariable String month, @RequestParam(defaultValue = "0") long personId) {
         Long only = manager() ? (personId == 0 ? null : personId) : requireMe();
         YearMonth m = parse(month);
         Rules rules = rules();

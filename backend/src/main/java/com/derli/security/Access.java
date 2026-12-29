@@ -32,7 +32,7 @@ public class Access implements HandlerInterceptor {
     public enum Level { NONE, READ, WRITE, FULL }
 
     public static final String MUSTERI = "musteri", SERVIS = "servis", STOK = "stok", SATIS = "satis", SATINALMA = "satinalma", FINANS = "finans", PROJE = "proje", IK = "ik",
-            TALEP = "talep", FIRSAT = "firsat", ABONELIK = "abonelik", KIRALAMA = "kiralama", POS = "pos", DESTEK = "destek", BILGI = "bilgi", URETIM = "uretim", PORTAL = "portal";
+            TALEP = "talep", FIRSAT = "firsat", ABONELIK = "abonelik", KIRALAMA = "kiralama", POS = "pos", DESTEK = "destek", BILGI = "bilgi", URETIM = "uretim", PORTAL = "portal", ISEALIM = "isealim", PERFORMANS = "performans";
 
     /** module: bölümün ait olduğu uygulama; boşsa her kurulumda vardır. Uygulaması kapalı bölüm rol ekranında görünmez. */
     public record Area(String key, String module, String name, String desc) {}
@@ -40,7 +40,8 @@ public class Access implements HandlerInterceptor {
             Map.entry(SERVIS, "Servis kayıtları, atölye, müşteri cihazları, sözleşmeler"), Map.entry(STOK, "Ürünler, giriş, sayım"), Map.entry(SATIS, "Teklif, satış, fatura"),
             Map.entry(SATINALMA, "Sipariş, alış faturası, tedarikçi, bütçe, demirbaş"), Map.entry(FINANS, "Kasa, banka, çek, kazanç, muhasebe"), Map.entry(PROJE, "Proje, iş, plan ve şablon"),
             Map.entry(IK, "Çalışan listesi, organizasyon, puantaj, mesai, izin"), Map.entry(TALEP, "Talep açma ve onay"), Map.entry(FIRSAT, "Fırsatlar ve pano"), Map.entry(ABONELIK, "Abonelikler ve dönemleri"),
-            Map.entry(KIRALAMA, "Kiraya verme ve geri alma"), Map.entry(POS, "Tezgâhta satış ve tahsilat"), Map.entry(DESTEK, "Destek talepleri ve yazışma"), Map.entry(URETIM, "Reçeteler ve üretim emirleri"), Map.entry(PORTAL, "Müşteriye portal bağlantısı verme, kapatma"));
+            Map.entry(KIRALAMA, "Kiraya verme ve geri alma"), Map.entry(POS, "Tezgâhta satış ve tahsilat"), Map.entry(DESTEK, "Destek talepleri ve yazışma"), Map.entry(URETIM, "Reçeteler ve üretim emirleri"), Map.entry(PORTAL, "Müşteriye portal bağlantısı verme, kapatma"),
+            Map.entry(ISEALIM, "Açık pozisyonlar ve adaylar"), Map.entry(PERFORMANS, "Değerlendirme dönemleri ve değerlendirmeler"));
     public static final List<Area> AREAS = areas();
     public static final List<String> KEYS = AREAS.stream().map(Area::key).toList();
 
@@ -92,6 +93,8 @@ public class Access implements HandlerInterceptor {
                     List.of("* /api/plans/**", "* /api/details/**", "* /api/templates/**", "* /api/jira/**")),
             new Perm("ik.hepsi", IK, "Bütün çalışanları yönetir", "Herkesin puantajı, izni, özlüğü, organizasyon ve ay kapanışı. Verilmezse yalnızca kendi mesaisini ve iznini görür",
                     List.of("* /api/hr/**", "* /api/departments/**", "W /api/people/**", "W /api/teams/**")),
+            new Perm("ik.bordro", IK, "Ücretleri ve bordro verilerini görür", "Çalışanın ücreti, kimlik ve banka bilgisi; ay sonu mali müşavire verilen bordro dosyası; ek ödeme ve kesinti girişi", List.of("* /api/staff/payroll/**")),
+            new Perm("performans.hepsi", PERFORMANS, "Bütün değerlendirmeleri görür ve dönem açar", "Verilmezse yalnızca kendi değerlendirmesini ve değerlendirdiği kişileri görür", List.of("W /api/reviews/cycles/**")),
             new Perm("talep.hepsi", TALEP, "Bütün talepleri görür", "Onaylanan talebi alışa ve ödemeye çevirir. Verilmezse kendi taleplerini ve onayına gelenleri görür", List.of()),
             new Perm("firsat.hepsi", FIRSAT, "Bütün fırsatları görür", "Verilmezse yalnızca sorumlusu olduğu ve sorumlusu olmayan fırsatları görür", List.of()),
             new Perm("abonelik.fatura", ABONELIK, "Dönem faturalar", "Tek aboneliği ya da vadesi gelenlerin hepsini faturalar",
@@ -131,7 +134,7 @@ public class Access implements HandlerInterceptor {
             new Template("Proje yöneticisi", Modules.PROJE, "Bütün projeleri ve planları yönetir",
                     Map.of(PROJE, Level.FULL, MUSTERI, Level.READ, IK, Level.WRITE, TALEP, Level.WRITE, BILGI, Level.WRITE), List.of("proje.hepsi")),
             new Template("İnsan kaynakları sorumlusu", Modules.PERSONEL, "Çalışan, puantaj, izin ve özlük",
-                    Map.of(IK, Level.FULL, TALEP, Level.WRITE), List.of("ik.hepsi", "talep.hepsi")));
+                    Map.of(IK, Level.FULL, TALEP, Level.WRITE, ISEALIM, Level.FULL, PERFORMANS, Level.FULL), List.of("ik.hepsi", "ik.bordro", "talep.hepsi", "performans.hepsi")));
 
     private static Map<String, Level> full() {
         Map<String, Level> out = new LinkedHashMap<>();
@@ -148,7 +151,8 @@ public class Access implements HandlerInterceptor {
             Map.entry("/api/projects", PROJE), Map.entry("/api/tasks", PROJE), Map.entry("/api/plans", PROJE), Map.entry("/api/details", PROJE), Map.entry("/api/templates", PROJE), Map.entry("/api/jira", PROJE),
             Map.entry("/api/staff", IK), Map.entry("/api/hr", IK), Map.entry("/api/departments", IK),
             Map.entry("/api/requests", TALEP), Map.entry("/api/leads", FIRSAT), Map.entry("/api/subscriptions", ABONELIK), Map.entry("/api/rentals", KIRALAMA), Map.entry("/api/pos", POS),
-            Map.entry("/api/help", DESTEK), Map.entry("/api/kb", BILGI), Map.entry("/api/depots", STOK), Map.entry("/api/production", URETIM), Map.entry("/api/portal", PORTAL), Map.entry("/api/stock-units", STOK));
+            Map.entry("/api/help", DESTEK), Map.entry("/api/kb", BILGI), Map.entry("/api/depots", STOK), Map.entry("/api/production", URETIM), Map.entry("/api/portal", PORTAL), Map.entry("/api/stock-units", STOK),
+            Map.entry("/api/recruit", ISEALIM), Map.entry("/api/reviews", PERFORMANS), Map.entry("/api/warehouse", STOK));
     /**
      * Birden çok uygulamanın kullandığı uçlar: sayılan bölümlerden en yüksek düzey geçerlidir. Ürün listesi stok kapalıyken de vardır;
      * satış noktası ve satış formu fiyat önerisini fiyat listesinden okur.
@@ -165,7 +169,7 @@ public class Access implements HandlerInterceptor {
     /** Müşteri, cihaz ve ürün seçim listeleri: paylaşılan kayıtlarla çalışan bir bölümü olan görür (yalnız kendi mesaisini tutan çalışan görmez). */
     private static final List<String> SHARED_LOOKUPS = List.of("/api/lookup/customers", "/api/lookup/devices", "/api/lookup/products", "/api/lookup/customer-sites");
     /** Yalnızca kendi kaydını gösterebilen bölümler: bunlardan başka yetkisi olmayan kullanıcı "ofis" sayılmaz. */
-    private static final Map<String, String> OWN_SCOPE = Map.of(SERVIS, "servis.hepsi", PROJE, "proje.hepsi", IK, "ik.hepsi", TALEP, "talep.hepsi");
+    private static final Map<String, String> OWN_SCOPE = Map.of(SERVIS, "servis.hepsi", PROJE, "proje.hepsi", IK, "ik.hepsi", TALEP, "talep.hepsi", PERFORMANS, "performans.hepsi");
 
     private record Rule(Perm perm, String method, Pattern path) {}
     private static final List<Rule> RULES = PERMS.stream().flatMap(p -> p.rules().stream().map(r -> {
@@ -177,7 +181,7 @@ public class Access implements HandlerInterceptor {
      * (servis kaydından parça ya da çalışma çıkarmak, kendi giriş çıkışını ve izin isteğini silmek, kendi talebinden vazgeçmek).
      */
     private static final List<Pattern> LINES = java.util.stream.Stream.of("/api/tickets/*/parts/*", "/api/tickets/*/work/*", "/api/tasks/*/links/*", "/api/tasks/*/work/*",
-            "/api/staff/entries/*", "/api/staff/leaves/*", "/api/requests/*/cancel", "/api/kb/*/tickets/*").map(Access::glob).toList();
+            "/api/staff/entries/*", "/api/staff/leaves/*", "/api/requests/*/cancel", "/api/kb/*/tickets/*", "/api/reviews/*/goals/*", "/api/staff/payroll/items/*").map(Access::glob).toList();
 
     /** Adres kalıbı: * tek parça, sondaki ** kalan her şey. */
     private static Pattern glob(String path) {
@@ -202,8 +206,8 @@ public class Access implements HandlerInterceptor {
 
     /** SQL koşulu: takma adı verilen app_user satırı paylaşılan kayıtlarla çalışıyor mu (office() ile aynı kural). */
     public static String sqlOffice(String alias) {
-        return ("(%s.role = 'ADMIN' or exists (select 1 from access_role_area ax where ax.role_id = %s.access_role_id and ax.level <> 'NONE' and ax.area not in ('servis','proje','ik','talep','bilgi'))"
-                + " or exists (select 1 from access_role_perm ap where ap.role_id = %s.access_role_id and ap.perm in ('servis.hepsi','proje.hepsi','ik.hepsi','talep.hepsi')))").formatted(alias, alias, alias);
+        return ("(%s.role = 'ADMIN' or exists (select 1 from access_role_area ax where ax.role_id = %s.access_role_id and ax.level <> 'NONE' and ax.area not in ('servis','proje','ik','talep','bilgi','performans'))"
+                + " or exists (select 1 from access_role_perm ap where ap.role_id = %s.access_role_id and ap.perm in ('servis.hepsi','proje.hepsi','ik.hepsi','talep.hepsi','performans.hepsi')))").formatted(alias, alias, alias);
     }
 
     /** Kullanıcının yetkisi: bölüm düzeyleri ve özel izinler. */

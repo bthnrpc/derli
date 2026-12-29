@@ -48,7 +48,7 @@ public class SeoController {
     String robots(HttpServletRequest req) {
         if (!showcase()) return "User-agent: *\nDisallow: /\n";
         // Tanıtım, kayıt ve koşul sayfaları açık; programın kendisi (oturum isteyen her şey) kapalı
-        return "User-agent: *\nAllow: /$\nAllow: /kayit$\nAllow: /kosullar$\nAllow: /kvkk$\nAllow: /assets/\nAllow: /og.png\nAllow: /icon.svg\nDisallow: /\n\nSitemap: " + origin(req) + "/sitemap.xml\n";
+        return "User-agent: *\nAllow: /$\nAllow: /kayit$\nAllow: /kosullar$\nAllow: /kvkk$\nAllow: /hizmet-taahhudu$\nAllow: /veri-isleme$\nAllow: /durum$\nAllow: /assets/\nAllow: /og.png\nAllow: /icon.svg\nDisallow: /\n\nSitemap: " + origin(req) + "/sitemap.xml\n";
     }
 
     @GetMapping(value = "/sitemap.xml", produces = MediaType.APPLICATION_XML_VALUE)
@@ -58,13 +58,16 @@ public class SeoController {
         List<String> paths = new ArrayList<>(List.of("/", "/kayit"));
         if (legal.terms() != null) paths.add("/kosullar");
         if (legal.privacy() != null) paths.add("/kvkk");
+        if (legal.sla() != null) paths.add("/hizmet-taahhudu");
+        if (legal.dpa() != null) paths.add("/veri-isleme");
+        paths.add("/durum");
         StringBuilder xml = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n");
         for (String p : paths) xml.append("  <url><loc>").append(origin(req)).append(p).append("</loc></url>\n");
         return ResponseEntity.ok(xml.append("</urlset>\n").toString());
     }
 
     /** Arayüzün giriş sayfası; ana adreste arama motoruna göre zenginleştirilir, başka her yerde dizine kapatılır. */
-    @GetMapping(value = {"/", "/giris", "/kayit", "/kosullar", "/kvkk"}, produces = "text/html;charset=UTF-8")
+    @GetMapping(value = {"/", "/giris", "/kayit", "/kosullar", "/kvkk", "/hizmet-taahhudu", "/veri-isleme", "/durum"}, produces = "text/html;charset=UTF-8")
     ResponseEntity<String> page(HttpServletRequest req) throws java.io.IOException {
         String html = index();
         if (html == null) return ResponseEntity.notFound().build();
@@ -109,6 +112,9 @@ public class SeoController {
             case "/kayit" -> "Ücretsiz deneyin | Derlip";
             case "/kosullar" -> "Kullanım koşulları | Derlip";
             case "/kvkk" -> "Kişisel verilerin korunması | Derlip";
+            case "/hizmet-taahhudu" -> "Hizmet taahhüdü | Derlip";
+            case "/veri-isleme" -> "Veri işleme sözleşmesi | Derlip";
+            case "/durum" -> "Sistem durumu | Derlip";
             default -> c.get("title").asString();
         };
         String url = origin + (path.equals("/") ? "/" : path);
